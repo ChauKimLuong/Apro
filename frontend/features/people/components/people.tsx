@@ -1,0 +1,568 @@
+'use client';
+import {
+  Avatar,
+  Badge,
+  Empty,
+  ErrorBox,
+  Loading,
+  Modal,
+  Pagination,
+  Search,
+} from '@/components/shared';
+import { FilterSelect } from '@/components/shared/filter-controls';
+import { HelpPopover } from '@/components/shared/help-popover';
+import '@/components/shared/directory-page.css';
+import { useAction } from '@/components/shared/use-action';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { can } from '@/features/permissions/can';
+import { api } from '@/lib/api/client';
+import { useResource } from '@/lib/api/use-resource';
+import { fmtDate } from '@/lib/format';
+import { normalizeSearchText } from '@/lib/format/search-text';
+import {
+  TbArrowRight as ArrowRight,
+  TbLock as LockKey,
+  TbPlus as Plus,
+  TbUserPlus as UserPlus,
+} from 'react-icons/tb';
+import Link from 'next/link';
+import { useState } from 'react';
+import { activeAssignment } from '@/features/people/lib/active-assignment';
+
+const currentRoles = (roles: any[] = []) =>
+  roles.filter(
+    (role) =>
+      !role.revoked_at &&
+      (!role.valid_from || new Date(role.valid_from) <= new Date()) &&
+      (!role.valid_until || new Date(role.valid_until) > new Date()),
+  );
+
+export function People() {
+  const people = useResource<any[]>('people'),
+    directory = useResource<any>('organization'),
+    { actor, confirm } = useSession(),
+    action = useAction();
+  const [search, setSearch] = useState(''),
+    [unit, setUnit] = useState(''),
+    [status, setStatus] = useState(''),
+    [page, setPage] = useState(1),
+    [selectedId, setSelectedId] = useState<string | null>(null),
+    [mode, setMode] = useState<string | null>(null),
+    [form, setForm] = useState<any>({});
+  const selected = people.data?.find((p) => p.id === selectedId),
+    editable = can(actor, 'USER_MANAGE');
+  const query = normalizeSearchText(search.trim());
+  const rows = (people.data || []).filter(
+    (person) =>
+      normalizeSearchText(person.full_name + ' ' + person.email).includes(query) &&
+      (!status || person.status === status) &&
+      (!unit ||
+        person.assignments.some(
+          (assignment: any) => assignment.unit_id === unit && activeAssignment(assignment),
+        )),
+  );
+  const activePage = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
+  const visibleRows = rows.slice((activePage - 1) * 10, activePage * 10);
+  const hasFilters = Boolean(query || unit || status);
+  function clearFilters() {
+    setSearch('');
+    setUnit('');
+    setStatus('');
+    setPage(1);
+  }
+  function openPerson(person: any) {
+    action.setError('');
+    setSelectedId(person.id);
+    setMode('detail');
+  }
+  const assignments =
+    people.data?.flatMap((p) =>
+      p.assignments
+        .filter(activeAssignment)
+        .map((a: any) => ({ ...a, full_name: p.full_name, user_id: p.id })),
+    ) || [];
+  function newAssignment(person: any) {
+    action.setError('');
+    setSelectedId(person.id);
+    setForm({
+      userId: person.id,
+      unitId: '',
+      positionId: '',
+      managerAssignmentId: '',
+      isPrimary: !person.assignments.some((a: any) => a.is_primary && activeAssignment(a)),
+      isUnitHead: false,
+      type: 'REGULAR',
+    });
+    setMode('assignment');
+  }
+  const pageActions = (
+    <>
+      <HelpPopover label="Cách quản lý nhân sự và phân công">
+        Mở hồ sơ nhân sự để xem vị trí công tác, quản lý trực tiếp và lịch sử phân công. Sau khi tạo
+        tài khoản, thêm phân công rồi cấp vai trò để nhân sự sử dụng hệ thống.
+      </HelpPopover>
+      {editable && (
+        <button
+          type="button"
+          className="button primary"
+          onClick={() => {
+            action.setError('');
+            setForm({ fullName: '', email: '', password: '' });
+            setMode('new');
+          }}
+        >
+          <UserPlus size={19} />
+          Thêm nhân sự
+        </button>
+      )}
+    </>
+  );
+  return (
+    <section className="directory-page workspace-list" aria-label="Nhân sự và phân công">
+      <h1 className="sr-only">Nhân sự & phân công</h1>
+      <ErrorBox message={people.error || directory.error || action.error} />
+      <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhân sự">
+        <Search
+          size="large"
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          placeholder="Tìm theo họ tên hoặc email…"
+        />
+        <FilterSelect
+          size="large"
+          label="Đơn vị công tác"
+          value={unit}
+          disabled={directory.loading || Boolean(directory.error)}
+          onChange={(event) => {
+            setUnit(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Tất cả đơn vị</option>
+          {directory.data?.units.map((item: any) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          size="large"
+          label="Trạng thái tài khoản"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="INACTIVE">Chờ kích hoạt</option>
+          <option value="LOCKED">Đã khóa</option>
+        </FilterSelect>
+        {hasFilters && (
+          <button type="button" className="button" onClick={clearFilters}>
+            Xóa bộ lọc
+          </button>
+        )}
+        <span className="directory-count" role="status">
+          {!people.loading && !people.error && `${rows.length} nhân sự`}
+        </span>
+        <div className="toolbar-actions">{pageActions}</div>
+      </div>
+      <div className="panel directory-results" aria-busy={people.loading}>
+        {people.loading ? (
+          <Loading />
+        ) : people.error ? (
+          <div className="directory-retry">
+            <button type="button" className="button" onClick={people.reload}>
+              Thử lại
+            </button>
+          </div>
+        ) : !rows.length ? (
+          <Empty
+            title={hasFilters ? 'Không tìm thấy nhân sự' : 'Chưa có nhân sự'}
+            description={
+              hasFilters
+                ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+                : 'Thêm tài khoản và phân công công tác để bắt đầu.'
+            }
+            action={
+              hasFilters && (
+                <button type="button" className="button" onClick={clearFilters}>
+                  Xóa bộ lọc
+                </button>
+              )
+            }
+          />
+        ) : (
+          <>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nhân sự</th>
+                    <th>Đơn vị / chức danh</th>
+                    <th>Quản lý trực tiếp</th>
+                    <th>Vai trò đang có</th>
+                    <th>Trạng thái</th>
+                    <th>
+                      <span className="sr-only">Chi tiết</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.map((p) => {
+                    const activeAssignments = p.assignments.filter(activeAssignment);
+                    const a =
+                      activeAssignments.find((assignment: any) =>
+                        unit ? assignment.unit_id === unit : assignment.is_primary,
+                      ) || activeAssignments[0];
+                    const roles = currentRoles(a?.roles);
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <button
+                            className="person-cell row-button"
+                            type="button"
+                            onClick={() => openPerson(p)}
+                          >
+                            <Avatar name={p.full_name} />
+                            <div>
+                              <b>{p.full_name}</b>
+                              <span className="subtext">{p.email}</span>
+                            </div>
+                          </button>
+                        </td>
+                        <td>
+                          {a ? (
+                            <>
+                              <b>{a.unit_name}</b>
+                              <span className="subtext">{a.position_name}</span>
+                              {activeAssignments.length > 1 && (
+                                <span className="directory-assignment-note">
+                                  +{activeAssignments.length - 1} phân công khác
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="muted">Chưa phân công</span>
+                          )}
+                        </td>
+                        <td>{a?.manager_name || <span className="muted">—</span>}</td>
+                        <td>
+                          <div className="tag-wrap">
+                            {roles.length ? (
+                              roles.map((r: any) => (
+                                <span className="tag" key={r.id}>
+                                  {r.name}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="muted">Chưa có vai trò</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <Badge status={p.status} />
+                        </td>
+                        <td>
+                          <button
+                            className="icon-button"
+                            type="button"
+                            title={'Xem hồ sơ ' + p.full_name}
+                            aria-label={'Chi tiết ' + p.full_name}
+                            onClick={() => openPerson(p)}
+                          >
+                            <ArrowRight size={18} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
+          </>
+        )}
+      </div>
+      {mode === 'new' && (
+        <Modal title="Thêm nhân sự" onClose={() => setMode(null)}>
+          <form
+            className="directory-dialog-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await action.run(async () => {
+                const person = await api('people', 'POST', form);
+                people.reload();
+                newAssignment({ ...person, assignments: [] });
+              }, 'Đã tạo tài khoản. Tiếp tục thiết lập phân công.');
+            }}
+          >
+            <label className="field-label">
+              Họ và tên *
+              <input
+                required
+                maxLength={150}
+                value={form.fullName}
+                onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+              />
+            </label>
+            <label className="field-label">
+              Email công việc *
+              <input
+                type="email"
+                required
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </label>
+            <label className="field-label">
+              Mật khẩu ban đầu *
+              <input
+                type="password"
+                minLength={10}
+                autoComplete="new-password"
+                required
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+              />
+              <small>Tối thiểu 10 ký tự. Nhân sự có thể đổi trong cài đặt tài khoản.</small>
+            </label>
+            <ErrorBox message={action.error} />
+            <div className="modal-actions">
+              <button className="button" type="button" onClick={() => setMode(null)}>
+                Hủy
+              </button>
+              <button className="button primary" disabled={action.busy}>
+                Tạo và phân công <ArrowRight size={18} />
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {mode === 'assignment' && (
+        <Modal
+          title={'Phân công công tác' + (selected ? ' · ' + selected.full_name : '')}
+          onClose={() => setMode(null)}
+        >
+          <form
+            className="directory-dialog-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await action.run(async () => {
+                  await api('assignments', 'POST', form);
+                  people.reload();
+                }, 'Đã tạo phân công. Cấp vai trò trong mục Vai trò & quyền để nhân sự sử dụng hệ thống.')
+              )
+                setMode('detail');
+            }}
+          >
+            <label className="field-label">
+              Đơn vị *
+              <select
+                required
+                value={form.unitId}
+                onChange={(e) => setForm({ ...form, unitId: e.target.value })}
+              >
+                <option value="">Chọn đơn vị</option>
+                {directory.data?.units
+                  .filter((u: any) => u.status === 'ACTIVE')
+                  .map((u: any) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="field-label">
+              Chức danh *
+              <select
+                required
+                value={form.positionId}
+                onChange={(e) => setForm({ ...form, positionId: e.target.value })}
+              >
+                <option value="">Chọn chức danh</option>
+                {directory.data?.positions
+                  .filter((p: any) => p.status === 'ACTIVE')
+                  .map((p: any) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="field-label">
+              Quản lý trực tiếp
+              <select
+                value={form.managerAssignmentId}
+                onChange={(e) => setForm({ ...form, managerAssignmentId: e.target.value })}
+              >
+                <option value="">Không có</option>
+                {assignments
+                  .filter((a) => a.user_id !== form.userId)
+                  .map((a) => (
+                    <option value={a.id} key={a.id}>
+                      {a.full_name} · {a.position_name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="field-label">
+              Loại phân công
+              <select
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
+              >
+                <option value="REGULAR">Chính thức</option>
+                <option value="ACTING">Quyền / tạm thời</option>
+                <option value="SECONDMENT">Biệt phái</option>
+              </select>
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={form.isPrimary}
+                onChange={(e) => setForm({ ...form, isPrimary: e.target.checked })}
+              />
+              Phân công chính
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={form.isUnitHead}
+                onChange={(e) => setForm({ ...form, isUnitHead: e.target.checked })}
+              />
+              Người đứng đầu đơn vị
+            </label>
+            <ErrorBox message={action.error} />
+            <div className="modal-actions">
+              <button type="button" className="button" onClick={() => setMode(null)}>
+                Hủy
+              </button>
+              <button className="button primary" disabled={action.busy}>
+                Lưu phân công
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {mode === 'detail' && selected && (
+        <Modal title="Hồ sơ nhân sự" wide onClose={() => setMode(null)}>
+          <div className="directory-person-profile">
+            <div className="profile-heading">
+              <Avatar name={selected.full_name} />
+              <div>
+                <h2>{selected.full_name}</h2>
+                <p>{selected.email}</p>
+              </div>
+              <Badge status={selected.status} />
+            </div>
+            <div className="section-heading">
+              <h3>Lịch sử phân công</h3>
+              {editable && (
+                <button className="button small-button" onClick={() => newAssignment(selected)}>
+                  <Plus size={17} />
+                  Thêm phân công
+                </button>
+              )}
+            </div>
+            {selected.assignments.length ? (
+              <div className="directory-assignment-list">
+                {selected.assignments.map((a: any) => (
+                  <div className="assignment-card" key={a.id}>
+                    <div className="section-heading">
+                      <div>
+                        <b>{a.position_name}</b>
+                        <p>{a.unit_name}</p>
+                      </div>
+                      <Badge status={activeAssignment(a) ? 'ACTIVE' : 'INACTIVE'} />
+                    </div>
+                    <p className="muted">
+                      Quản lý: {a.manager_name || 'Không có'} ·{' '}
+                      {a.is_primary ? 'Phân công chính' : 'Kiêm nhiệm'}
+                    </p>
+                    <p className="subtext">
+                      {fmtDate(a.started_at)} → {a.ended_at ? fmtDate(a.ended_at) : 'Hiện tại'}
+                    </p>
+                    <div className="tag-wrap">
+                      {currentRoles(a.roles).map((r: any) => (
+                        <span className="tag" key={r.id}>
+                          {r.name}
+                        </span>
+                      ))}
+                    </div>
+                    {editable && activeAssignment(a) && (
+                      <button
+                        className="text-link danger-text"
+                        disabled={action.busy}
+                        onClick={async () => {
+                          if (
+                            await confirm(
+                              'Kết thúc phân công?',
+                              'Quyền gắn với phân công này sẽ được thu hồi. Lịch sử hồ sơ được giữ nguyên.',
+                            )
+                          )
+                            action.run(async () => {
+                              await api('assignments/' + a.id + '/end', 'POST');
+                              people.reload();
+                            }, 'Đã kết thúc phân công.');
+                        }}
+                      >
+                        Kết thúc phân công
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Empty
+                title="Chưa có phân công"
+                description="Thêm phân công trước khi cấp vai trò và đăng nhập."
+              />
+            )}
+            <ErrorBox message={action.error} />
+            <div className="modal-actions">
+              {editable && (
+                <button
+                  className="button danger-outline"
+                  disabled={action.busy || selected.id === actor.userId}
+                  onClick={async () => {
+                    const status = selected.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+                    if (
+                      await confirm(
+                        status === 'LOCKED' ? 'Khóa tài khoản?' : 'Mở tài khoản?',
+                        status === 'LOCKED'
+                          ? 'Nhân sự sẽ bị đăng xuất và không thể đăng nhập.'
+                          : 'Nhân sự có thể đăng nhập với phân công đang hiệu lực.',
+                      )
+                    )
+                      action.run(async () => {
+                        await api('people/' + selected.id + '/status', 'PATCH', { status });
+                        people.reload();
+                      }, 'Đã cập nhật tài khoản.');
+                  }}
+                >
+                  <LockKey size={17} />
+                  {selected.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở tài khoản'}
+                </button>
+              )}
+              {can(actor, 'ROLE_ASSIGN') && (
+                <Link className="button primary" href="/roles">
+                  Quản lý vai trò <ArrowRight size={17} />
+                </Link>
+              )}
+              <button type="button" className="button" onClick={() => setMode(null)}>
+                Đóng hồ sơ
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}

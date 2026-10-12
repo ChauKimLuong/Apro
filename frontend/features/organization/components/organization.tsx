@@ -1,0 +1,449 @@
+'use client';
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Loading,
+  Modal,
+  Pagination,
+  Search,
+} from '@/components/shared';
+import { FilterSelect } from '@/components/shared/filter-controls';
+import { HelpPopover } from '@/components/shared/help-popover';
+import '@/components/shared/directory-page.css';
+import { useAction } from '@/components/shared/use-action';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { can } from '@/features/permissions/can';
+import { api } from '@/lib/api/client';
+import { useResource } from '@/lib/api/use-resource';
+import { normalizeSearchText } from '@/lib/format/search-text';
+import {
+  TbBuildings as Buildings,
+  TbPencil as PencilSimple,
+  TbPlus as Plus,
+  TbUsers as Users,
+} from 'react-icons/tb';
+import { useState } from 'react';
+const unitTypes: Record<string, string> = {
+  COMPANY: 'Công ty',
+  DIVISION: 'Khối',
+  DEPARTMENT: 'Phòng ban',
+  TEAM: 'Nhóm',
+};
+const positionTypes: Record<string, string> = {
+  EXECUTIVE: 'Điều hành',
+  MANAGEMENT: 'Quản lý',
+  STAFF: 'Nhân viên',
+};
+export function Organization() {
+  const resource = useResource<any>('organization'),
+    { actor } = useSession(),
+    action = useAction();
+  const [tab, setTab] = useState('units'),
+    [search, setSearch] = useState(''),
+    [status, setStatus] = useState(''),
+    [type, setType] = useState(''),
+    [page, setPage] = useState(1),
+    [editing, setEditing] = useState<any>(null);
+  const editable = can(actor, 'ORGANIZATION_MANAGE');
+  const query = normalizeSearchText(search.trim());
+  const rows = (resource.data?.[tab] || []).filter(
+    (r: any) =>
+      normalizeSearchText(r.name + ' ' + r.code).includes(query) &&
+      (!status || r.status === status) &&
+      (!type || r.type === type),
+  );
+  const activePage = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
+  const visibleRows = rows.slice((activePage - 1) * 10, activePage * 10);
+  const hasFilters = Boolean(query || status || type);
+  function clearFilters() {
+    setSearch('');
+    setStatus('');
+    setType('');
+    setPage(1);
+  }
+  function create() {
+    action.setError('');
+    setEditing(
+      tab === 'units'
+        ? {
+            name: '',
+            code: '',
+            type: 'DEPARTMENT',
+            status: 'ACTIVE',
+            parentId: resource.data?.units.find((u: any) => u.type === 'COMPANY')?.id || '',
+            kind: 'units',
+          }
+        : { name: '', code: '', type: 'STAFF', status: 'ACTIVE', rankLevel: 1, kind: 'positions' },
+    );
+  }
+  const pageActions = (
+    <>
+      <HelpPopover label="Cách quản lý cơ cấu tổ chức">
+        Quản lý đơn vị theo cấp công ty, khối, phòng ban và nhóm. Danh mục chức danh được dùng khi
+        phân công nhân sự. Ngừng hoạt động để giữ lại lịch sử thay vì xóa danh mục.
+      </HelpPopover>
+      {editable && (
+        <button
+          type="button"
+          className="button primary"
+          disabled={!resource.data || Boolean(resource.error)}
+          onClick={create}
+        >
+          <Plus size={18} aria-hidden="true" />
+          Thêm {tab === 'units' ? 'đơn vị' : 'chức danh'}
+        </button>
+      )}
+    </>
+  );
+  return (
+    <section className="directory-page workspace-list" aria-label="Cơ cấu tổ chức">
+      <h1 className="sr-only">Cơ cấu tổ chức</h1>
+      <ErrorBox message={resource.error || action.error} />
+      <div className="directory-tabs" role="group" aria-label="Danh mục tổ chức">
+        <button
+          type="button"
+          aria-pressed={tab === 'units'}
+          onClick={() => {
+            setTab('units');
+            setType('');
+            setPage(1);
+          }}
+        >
+          <Buildings size={18} aria-hidden="true" />
+          Đơn vị tổ chức
+          {resource.data && (
+            <span className="directory-tab-count">{resource.data.units.length}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === 'positions'}
+          onClick={() => {
+            setTab('positions');
+            setType('');
+            setPage(1);
+          }}
+        >
+          <Users size={18} aria-hidden="true" />
+          Chức danh
+          {resource.data && (
+            <span className="directory-tab-count">{resource.data.positions.length}</span>
+          )}
+        </button>
+      </div>
+      <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
+        <Search
+          size="large"
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          placeholder={
+            tab === 'units' ? 'Tìm theo tên hoặc mã đơn vị…' : 'Tìm theo tên hoặc mã chức danh…'
+          }
+        />
+        <FilterSelect
+          size="large"
+          label="Phân loại danh mục"
+          value={type}
+          onChange={(event) => {
+            setType(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Tất cả phân loại</option>
+          {Object.entries(tab === 'units' ? unitTypes : positionTypes).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          size="large"
+          label="Trạng thái danh mục"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="INACTIVE">Ngừng hoạt động</option>
+        </FilterSelect>
+        {hasFilters && (
+          <button type="button" className="button" onClick={clearFilters}>
+            Xóa bộ lọc
+          </button>
+        )}
+        <span className="directory-count" role="status">
+          {!resource.loading &&
+            !resource.error &&
+            `${rows.length} ${tab === 'units' ? 'đơn vị' : 'chức danh'}`}
+        </span>
+        <div className="toolbar-actions">{pageActions}</div>
+      </div>
+      <div className="panel directory-results" aria-busy={resource.loading}>
+        {resource.loading ? (
+          <Loading />
+        ) : resource.error ? (
+          <div className="directory-retry">
+            <button type="button" className="button" onClick={resource.reload}>
+              Thử lại
+            </button>
+          </div>
+        ) : !rows.length ? (
+          <Empty
+            title={
+              hasFilters
+                ? 'Không tìm thấy kết quả'
+                : tab === 'units'
+                  ? 'Chưa có đơn vị tổ chức'
+                  : 'Chưa có chức danh'
+            }
+            description={
+              hasFilters
+                ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+                : 'Thêm danh mục để thiết lập cơ cấu và phân công nhân sự.'
+            }
+            action={
+              hasFilters ? (
+                <button type="button" className="button" onClick={clearFilters}>
+                  Xóa bộ lọc
+                </button>
+              ) : editable ? (
+                <button type="button" className="button primary" onClick={create}>
+                  Thêm {tab === 'units' ? 'đơn vị' : 'chức danh'}
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{tab === 'units' ? 'Đơn vị' : 'Chức danh'}</th>
+                    <th>Phân loại</th>
+                    <th>{tab === 'units' ? 'Đơn vị cấp trên' : 'Cấp bậc'}</th>
+                    <th>Trạng thái</th>
+                    <th>
+                      <span className="sr-only">Thao tác</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.map((r: any) => (
+                    <tr key={r.id}>
+                      <td>
+                        <div className="person-cell">
+                          <span className="table-icon">
+                            {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
+                          </span>
+                          <div>
+                            <b>{r.name}</b>
+                            <span className="subtext mono">{r.code}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="directory-type">
+                          {(tab === 'units' ? unitTypes : positionTypes)[r.type]}
+                        </span>
+                      </td>
+                      <td>
+                        {tab === 'units'
+                          ? resource.data.units.find((u: any) => u.id === r.parent_id)?.name ||
+                            'Cấp cao nhất'
+                          : r.rank_level}
+                      </td>
+                      <td>
+                        <Badge status={r.status} />
+                      </td>
+                      <td>
+                        {editable && (
+                          <button
+                            className="icon-button"
+                            type="button"
+                            title={'Chỉnh sửa ' + r.name}
+                            aria-label={'Sửa ' + r.name}
+                            onClick={() => {
+                              action.setError('');
+                              setEditing({
+                                ...r,
+                                kind: tab,
+                                parentId: r.parent_id || '',
+                                rankLevel: r.rank_level,
+                              });
+                            }}
+                          >
+                            <PencilSimple size={19} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
+          </>
+        )}
+      </div>
+      {editing && (
+        <Modal
+          title={
+            (editing.id ? 'Chỉnh sửa ' : 'Thêm ') +
+            (editing.kind === 'units' ? 'đơn vị' : 'chức danh')
+          }
+          onClose={() => setEditing(null)}
+        >
+          <form
+            className="directory-dialog-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await action.run(async () => {
+                  await api(
+                    'organization/' + editing.kind + (editing.id ? '/' + editing.id : ''),
+                    editing.id ? 'PUT' : 'POST',
+                    editing,
+                  );
+                  resource.reload();
+                }, 'Đã lưu danh mục tổ chức.')
+              )
+                setEditing(null);
+            }}
+          >
+            <label className="field-label">
+              Tên {editing.kind === 'units' ? 'đơn vị' : 'chức danh'} *
+              <input
+                required
+                maxLength={150}
+                value={editing.name}
+                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              />
+            </label>
+            <div className="form-fields">
+              <label className="field-label">
+                Mã *
+                <input
+                  required
+                  maxLength={30}
+                  value={editing.code}
+                  onChange={(e) => setEditing({ ...editing, code: e.target.value.toUpperCase() })}
+                />
+              </label>
+              <label className="field-label">
+                Phân loại
+                <select
+                  value={editing.type}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    const parentTypes = (
+                      {
+                        COMPANY: [],
+                        DIVISION: ['COMPANY'],
+                        DEPARTMENT: ['COMPANY', 'DIVISION'],
+                        TEAM: ['DEPARTMENT'],
+                      } as Record<string, string[]>
+                    )[next];
+                    setEditing({
+                      ...editing,
+                      type: next,
+                      parentId:
+                        editing.kind === 'units'
+                          ? resource.data?.units.find(
+                              (u: any) => u.id === editing.parentId && parentTypes.includes(u.type),
+                            )?.id ||
+                            resource.data?.units.find((u: any) => parentTypes.includes(u.type))
+                              ?.id ||
+                            ''
+                          : editing.parentId,
+                    });
+                  }}
+                >
+                  {Object.entries(editing.kind === 'units' ? unitTypes : positionTypes).map(
+                    ([v, l]) => (
+                      <option value={v} key={v}>
+                        {l}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+            </div>
+            {editing.kind === 'units' ? (
+              <label className="field-label">
+                Đơn vị cấp trên
+                <select
+                  value={editing.parentId}
+                  onChange={(e) => setEditing({ ...editing, parentId: e.target.value })}
+                  required={editing.type !== 'COMPANY'}
+                  disabled={editing.type === 'COMPANY'}
+                >
+                  <option value="">
+                    {editing.type === 'COMPANY' ? 'Cấp cao nhất' : 'Chọn đơn vị cấp trên'}
+                  </option>
+                  {resource.data?.units
+                    .filter(
+                      (u: any) =>
+                        u.id !== editing.id &&
+                        u.status === 'ACTIVE' &&
+                        (
+                          {
+                            COMPANY: [],
+                            DIVISION: ['COMPANY'],
+                            DEPARTMENT: ['COMPANY', 'DIVISION'],
+                            TEAM: ['DEPARTMENT'],
+                          } as Record<string, string[]>
+                        )[editing.type]?.includes(u.type),
+                    )
+                    .map((u: any) => (
+                      <option value={u.id} key={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : (
+              <label className="field-label">
+                Cấp bậc
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={editing.rankLevel}
+                  onChange={(e) => setEditing({ ...editing, rankLevel: Number(e.target.value) })}
+                />
+              </label>
+            )}
+            <label className="field-label">
+              Trạng thái
+              <select
+                value={editing.status}
+                onChange={(e) => setEditing({ ...editing, status: e.target.value })}
+              >
+                <option value="ACTIVE">Đang hoạt động</option>
+                <option value="INACTIVE">Ngừng hoạt động</option>
+              </select>
+            </label>
+            <ErrorBox message={action.error} />
+            <div className="modal-actions">
+              <button type="button" className="button" onClick={() => setEditing(null)}>
+                Hủy
+              </button>
+              <button className="button primary" disabled={action.busy}>
+                Lưu thay đổi
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}

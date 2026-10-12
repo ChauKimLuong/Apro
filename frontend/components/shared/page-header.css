@@ -1,0 +1,83 @@
+/* Keep the document heading accessible when the topbar supplies its visible name. */
+.page-heading > .page-heading-title-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.main-content .page-heading.page-heading-compact {
+  position: relative;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 0;
+  margin-bottom: 14px;
+}
+.main-content .page-heading-compact > .actions {
+  width: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.main-content .page-heading.page-heading-empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.toolbar-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.toolbar-actions .help-popover {
+  position: static;
+}
+.toolbar-actions .help-popover-trigger {
+  width: 38px;
+  height: 38px;
+}
+.toolbar-actions .help-popover-content {
+  inset-inline: auto 0;
+  width: min(280px, calc(100vw - 48px));
+  font-size: 12px;
+}
+:is(.directory-toolbar, .requests-toolbar, .form-library-toolbar):has(> .toolbar-actions) {
+  position: relative;
+  gap: 10px;
+}
+:is(.directory-toolbar, .requests-toolbar, .form-library-toolbar)
+  > [role='status']:has(+ .toolbar-actions) {
+  margin-inline-start: auto;
+}
+:is(.directory-toolbar, .requests-toolbar, .form-library-toolbar)
+  > [role='status']
+  + .toolbar-actions {
+  margin-inline-start: 0;
+}
+.metrics-range-form:has(.toolbar-actions),
+.account-panel:has(.toolbar-actions) {
+  overflow: visible;
+}
+@media (max-width: 700px) {
+  :is(.directory-toolbar, .requests-toolbar, .form-library-toolbar)
+    > [role='status']
+    + .toolbar-actions {
+    margin-inline-start: auto;
+  }
+  .toolbar-actions .button {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+}

@@ -1,0 +1,111 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import Link from 'next/link';
+import { ErrorBox, Loading } from '@/components/shared';
+import { useResource } from '@/lib/api/use-resource';
+import type { RequestItem } from '@/features/requests/types';
+import { requestHref } from '@/features/requests/request-navigation';
+import { DocumentPaper } from './document-paper';
+import { DocumentViewport } from './document-viewport';
+import { printDocument } from '../print-document';
+import { DocumentAppearance, DocumentInkSelect, type DocumentInkMode } from './document-appearance';
+
+export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; backHref?: string }) {
+  const resource = useResource<RequestItem>('requests/' + id);
+  const source = useRef<HTMLDivElement>(null);
+  const [history, setHistory] = useState(false);
+  const [zoom, setZoom] = useState<number | 'fit'>('fit');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [inkMode, setInkMode] = useState<DocumentInkMode>('template');
+  if (resource.loading && !resource.data) return <Loading />;
+  if (resource.error)
+    return (
+      <div className="no-print">
+        <ErrorBox message={resource.error} />
+        <button className="button" onClick={resource.reload}>
+          Thử lại
+        </button>
+        <Link className="button" href={backHref}>
+          Về hồ sơ
+        </Link>
+      </div>
+    );
+  const request = resource.data;
+  if (!request || request.id !== id) return <Loading />;
+  return (
+    <section className="document-print-page">
+      <div className="document-print-tools no-print">
+        <Link href={backHref} className="back-link">
+          ← Về hồ sơ
+        </Link>
+        <div className="document-print-options">
+          <DocumentInkSelect value={inkMode} onChange={setInkMode} />
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={history}
+              onChange={(e) => setHistory(e.target.checked)}
+            />
+            Kèm phụ lục lịch sử xử lý
+          </label>
+          <label className="document-zoom">
+            Thu phóng
+            <select
+              value={zoom}
+              onChange={(e) => setZoom(e.target.value === 'fit' ? 'fit' : Number(e.target.value))}
+            >
+              <option value="fit">Vừa khung</option>
+              <option value="0.75">75%</option>
+              <option value="1">100%</option>
+              <option value="1.25">125%</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={async () => {
+              if (!source.current) return;
+              setBusy(true);
+              setError('');
+              try {
+                await printDocument(source.current);
+              } catch (e) {
+                setError(e instanceof Error ? e.message : 'Không mở được bản in.');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Đang chuẩn bị…' : 'In / Lưu PDF'}
+          </button>
+        </div>
+      </div>
+      <p className="document-print-hint no-print">
+        A4 · Bố cục theo phiên bản mẫu của hồ sơ. Kiểm tra ngắt trang trong hộp in; chọn “Lưu dưới
+        dạng PDF” để tải tệp.
+      </p>
+      {error && (
+        <div className="no-print">
+          <ErrorBox message={error} />
+        </div>
+      )}
+      <div ref={source}>
+        <DocumentAppearance mode={inkMode}>
+          <DocumentViewport zoom={zoom}>
+            <DocumentPaper
+              name={request.form_name}
+              code={request.form_code}
+              fields={request.fields}
+              values={request.form_data}
+              request={request}
+              includeHistory={history}
+            />
+          </DocumentViewport>
+        </DocumentAppearance>
+      </div>
+    </section>
+  );
+}
