@@ -5,7 +5,7 @@ import { createContext, useContext } from 'react';
 export const SessionContext = createContext<{
   actor: Actor;
   session: Session | null;
-  signIn: (session: Session) => void;
+  signIn: (session: Session | null) => void;
   refresh: () => Promise<void>;
   notify: (message: string) => void;
   notifyAuth: (notice: AuthNotice) => void;

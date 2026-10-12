@@ -4,7 +4,7 @@ import { AppLoading } from '@/components/shared/loading-state';
 import { UnsavedChangesProvider } from '@/components/shared/unsaved-changes-provider';
 import { SessionContext } from '@/features/auth/hooks/use-session';
 import { Actor, Session } from '@/features/auth/types';
-import { getSession } from '@/features/auth/api';
+import { applySession, getSession } from '@/features/auth/api';
 import { AuthToast, type AuthNotice } from '@/features/auth/components/auth-toast';
 import { TbCircleCheckFilled as CheckCircle, TbX as X } from 'react-icons/tb';
 import { usePathname, useRouter } from 'next/navigation';
@@ -30,14 +30,19 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
       description: string;
       resolve: (v: boolean) => void;
     } | null>(null);
+  const changeSession = useCallback((value: Session | null) => {
+    applySession(value);
+    setSession(value);
+    setToast('');
+  }, []);
   async function refresh() {
     try {
-      setSession(await getSession());
+      changeSession(await getSession());
       setSessionError('');
     } catch (e: any) {
       if (e.status === 401) {
-        setSession(null);
-        if (path !== '/login' && path !== '/register') router.replace('/login');
+        changeSession(null);
+        if (!['/login', '/register', '/forgot-password'].includes(path)) router.replace('/login');
       } else setSessionError(e.message);
     } finally {
       setLoading(false);
@@ -51,12 +56,12 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => {
     const expired = () => {
-      setSession(null);
+      changeSession(null);
       router.replace('/login');
     };
     window.addEventListener('flowpilot:session-expired', expired);
     return () => window.removeEventListener('flowpilot:session-expired', expired);
-  }, [router]);
+  }, [changeSession, router]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 4500);
@@ -77,7 +82,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
       value={{
         actor: session?.actor as Actor,
         session,
-        signIn: setSession,
+        signIn: changeSession,
         refresh,
         notify: setToast,
         notifyAuth: setAuthNotice,

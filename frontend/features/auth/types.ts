@@ -16,4 +16,4 @@ export type Assignment = {
   positionName: string;
   isPrimary: boolean;
 };
-export type Session = { actor: Actor; assignments: Assignment[] };
+export type Session = { actor: Actor; assignments: Assignment[]; mustChangePassword?: boolean };

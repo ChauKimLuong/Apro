@@ -3,13 +3,16 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
+  if (path.some((segment) => segment === '.' || segment === '..')) {
+    return NextResponse.json({ message: 'Đường dẫn API không hợp lệ.' }, { status: 400 });
+  }
   const url =
-    (process.env.API_URL || 'http://localhost:3001') +
-    '/api/' +
+    (process.env.APRO_API_URL || 'http://127.0.0.1:3005').replace(/\/+$/, '') +
+    '/' +
     path.map(encodeURIComponent).join('/') +
     req.nextUrl.search;
   const headers = new Headers();
-  for (const h of ['content-type', 'cookie', 'origin']) {
+  for (const h of ['content-type', 'cookie', 'x-employee-assignment-id']) {
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
@@ -46,7 +49,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
       body: body as BodyInit | undefined,
       cache: 'no-store',
       redirect: 'manual',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(15000)]),
     });
     const result = new NextResponse(upstream.body, {
       status: upstream.status,
@@ -69,4 +72,4 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     );
   }
 }
-export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };
+export { proxy as GET, proxy as HEAD, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };
