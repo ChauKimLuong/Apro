@@ -154,6 +154,7 @@ export function Settings() {
                   }
                   void action.run(async () => {
                     await api('auth/password', 'POST', { currentPassword, newPassword });
+                    window.dispatchEvent(new Event('flowpilot:session-expired'));
                     setCurrent('');
                     setNew('');
                     setRepeat('');

@@ -62,7 +62,7 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
 
   return (
     <main className="auth-screen">
-      <section className="auth-visual" aria-label="Không gian làm việc ORVA">
+      <section className="auth-visual" aria-label="Không gian làm việc Apro">
         <Image
           className="auth-photo"
           src={publicMediaUrl('authentication')}
@@ -72,7 +72,7 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
           preload
         />
         <div className="auth-photo-shade" aria-hidden="true" />
-        <Link className="auth-brand" href="/" aria-label="ORVA, về trang chủ">
+        <Link className="auth-brand" href="/" aria-label="Apro, về trang chủ">
           <svg className="auth-brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
             <rect width="48" height="48" rx="13" fill="#173453" />
             <path
@@ -83,7 +83,7 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
             <rect x="30" y="30" width="10" height="10" rx="3" fill="#75CCD3" />
           </svg>
           <span className="auth-brand-type">
-            <strong>ORVA</strong>
+            <strong>Apro</strong>
             <small>APPROVAL WORKSPACE</small>
           </span>
         </Link>
@@ -109,15 +109,16 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
       <section className="auth-form-panel" aria-labelledby="auth-title">
         <div className="auth-form-wrap" key={register ? 'register-form' : 'login-form'}>
           <div className="auth-heading">
-            <span className="auth-eyebrow">ORVA WORKSPACE</span>
+            <span className="auth-eyebrow">Apro WORKSPACE</span>
             <h1 id="auth-title">{register ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
             <p>
               {register
-                ? 'Đăng ký để bắt đầu sử dụng ORVA.'
+                ? 'Đăng ký để bắt đầu sử dụng Apro.'
                 : 'Đăng nhập vào không gian làm việc của bạn.'}
             </p>
           </div>
 
+          {!register && <Link className="text-link" href="/forgot-password">Quên mật khẩu?</Link>}
           {complete && (
             <div className="info-banner" role="status">
               Đăng ký thành công. Tài khoản sẽ được kích hoạt sau khi quản trị viên phân quyền.{' '}

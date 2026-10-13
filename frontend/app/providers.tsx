@@ -5,6 +5,7 @@ import { UnsavedChangesProvider } from '@/components/shared/unsaved-changes-prov
 import { SessionContext } from '@/features/auth/hooks/use-session';
 import { Actor, Session } from '@/features/auth/types';
 import { applySession, getSession } from '@/features/auth/api';
+import { PasswordForm } from '@/features/auth/components/password-form';
 import { AuthToast, type AuthNotice } from '@/features/auth/components/auth-toast';
 import { TbCircleCheckFilled as CheckCircle, TbX as X } from 'react-icons/tb';
 import { usePathname, useRouter } from 'next/navigation';
@@ -90,7 +91,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
           new Promise((resolve) => setConfirmation({ title, description, resolve })),
       }}
     >
-      <UnsavedChangesProvider>{children}</UnsavedChangesProvider>
+      <UnsavedChangesProvider>{session?.mustChangePassword ? <PasswordForm temporary /> : children}</UnsavedChangesProvider>
       {authNotice &&
         (authNotice.kind === 'welcome' ? !!session && path === '/dashboard' : !session && path === '/login') && (
           <AuthToast key={authNotice.kind} notice={authNotice} onClose={closeAuthNotice} />
