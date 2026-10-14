@@ -28,11 +28,26 @@ export function applySession(session: Session | null) {
   else sessionStorage.removeItem(selectionKey);
 }
 
-export async function getSession(): Promise<Session> {
+export async function getSession(preferred?: string): Promise<Session> {
   const account = await api<Account>('auth/me', 'GET', undefined, independent);
+  const assignments = account.mustChangePassword ? { data: [] } : await api<{ data: AssignmentRecord[] }>('employee-assignments/me', 'GET', undefined, independent);
+  const usable: Assignment[] = assignments.data.filter((a) => a.canAct).map((a) => ({
+    id: a.id, unitId: a.organizationalUnit.id, unitName: a.organizationalUnit.name,
+    positionName: a.position.name, isPrimary: a.isPrimary,
+  }));
+  const preferredId = preferred ?? sessionStorage.getItem(selectionKey);
+  const selected = usable.find((a) => a.id === preferredId);
+  if (preferred && !selected) throw new ApiError('Phân công này hiện không thể thao tác.', 403);
+  const active = selected ?? usable.find((a) => a.isPrimary) ?? usable[0];
   return {
-    assignments: [], mustChangePassword: account.mustChangePassword,
-    actor: { userId: account.id, email: account.email, fullName: account.fullName, assignmentId: '', unitId: '', unitName: '', positionName: '', permissions: {}, roles: [] },
+    assignments: usable,
+    mustChangePassword: account.mustChangePassword,
+    actor: {
+      userId: account.id, email: account.email, fullName: account.fullName,
+      assignmentId: active?.id ?? '', unitId: active?.unitId ?? '',
+      unitName: active?.unitName ?? '', positionName: active?.positionName ?? 'Chưa có phân công',
+      permissions: {}, roles: [],
+    },
   };
 }
 

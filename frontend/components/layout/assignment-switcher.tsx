@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import { TbArrowRight, TbBriefcase } from 'react-icons/tb';
 import { ErrorBox, Modal } from '@/components/shared';
 import { useSession } from '@/features/auth/hooks/use-session';
-import type { Session } from '@/features/auth/types';
-import { api } from '@/lib/api/client';
+import { getSession } from '@/features/auth/api';
 import { useUnsavedChanges } from '@/components/shared/unsaved-changes-provider';
 
 export default function AssignmentSwitcher({ onClose }: { onClose: () => void }) {
@@ -41,9 +40,7 @@ export default function AssignmentSwitcher({ onClose }: { onClose: () => void })
           setError('');
           try {
             if (!(await requestLeave())) return;
-            const updated = await api<Session>('auth/assignment', 'POST', {
-              assignmentId: selected,
-            });
+            const updated = await getSession(selected);
             signIn(updated);
             onClose();
             router.replace('/dashboard');
