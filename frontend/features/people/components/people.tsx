@@ -15,6 +15,8 @@ import '@/components/shared/directory-page.css';
 import { useAction } from '@/components/shared/use-action';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
+import { loadPeople, loadProvisioning, saveAssignment } from '../api';
+import { loadOrganization } from '@/features/organization/api';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 import { fmtDate } from '@/lib/format';
@@ -38,9 +40,11 @@ const currentRoles = (roles: any[] = []) =>
   );
 
 export function People() {
-  const people = useResource<any[]>('people'),
-    directory = useResource<any>('organization'),
-    { actor, confirm } = useSession(),
+  const { actor, confirm } = useSession();
+  const people = useResource<any[]>(can(actor, 'ROLE_ASSIGN') ? 'people-with-roles' : 'people', loadPeople),
+    directory = useResource<any>(can(actor, 'ORGANIZATION_VIEW') ? 'organization' : null, loadOrganization),
+    provisioning = useResource<any>(can(actor, 'USER_CREATE') ? 'users/provisioning-options' : null, loadProvisioning),
+    options = useResource<any>(can(actor, 'USER_UPDATE') ? 'employee-assignments/options' : null, loadProvisioning),
     action = useAction();
   const [search, setSearch] = useState(''),
     [unit, setUnit] = useState(''),
@@ -50,7 +54,7 @@ export function People() {
     [mode, setMode] = useState<string | null>(null),
     [form, setForm] = useState<any>({});
   const selected = people.data?.find((p) => p.id === selectedId),
-    editable = can(actor, 'USER_MANAGE');
+    editable = can(actor, 'USER_UPDATE');
   const query = normalizeSearchText(search.trim());
   const rows = (people.data || []).filter(
     (person) =>
@@ -85,7 +89,7 @@ export function People() {
     action.setError('');
     setSelectedId(person.id);
     setForm({
-      userId: person.id,
+      userId: person.user_id,
       unitId: '',
       positionId: '',
       managerAssignmentId: '',
@@ -101,7 +105,7 @@ export function People() {
         Mở hồ sơ nhân sự để xem vị trí công tác, quản lý trực tiếp và lịch sử phân công. Sau khi tạo
         tài khoản, thêm phân công rồi cấp vai trò để nhân sự sử dụng hệ thống.
       </HelpPopover>
-      {editable && (
+      {can(actor, 'USER_CREATE') && (
         <button
           type="button"
           className="button primary"
@@ -296,10 +300,11 @@ export function People() {
             onSubmit={async (e) => {
               e.preventDefault();
               await action.run(async () => {
-                const person = await api('people', 'POST', form);
+                const result = await api('users', 'POST', { fullName: form.fullName, email: form.email, organizationalUnitId: form.unitId, positionId: form.positionId });
                 people.reload();
-                newAssignment({ ...person, assignments: [] });
-              }, 'Đã tạo tài khoản. Tiếp tục thiết lập phân công.');
+                setMode(null);
+                if (result.emailDelivery === 'FAILED') throw new Error('Đã tạo tài khoản, nhưng chưa gửi được email cấp mật khẩu.');
+              }, 'Đã tạo tài khoản và phân công chính.');
             }}
           >
             <label className="field-label">
@@ -320,18 +325,19 @@ export function People() {
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </label>
-            <label className="field-label">
-              Mật khẩu ban đầu *
-              <input
-                type="password"
-                minLength={10}
-                autoComplete="new-password"
-                required
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-              />
-              <small>Tối thiểu 10 ký tự. Nhân sự có thể đổi trong cài đặt tài khoản.</small>
+            <label className="field-label">Đơn vị *
+              <select required value={form.unitId ?? ''} onChange={(e) => setForm({ ...form, unitId: e.target.value })}>
+                <option value="">Chọn đơn vị</option>
+                {provisioning.data?.units.map((item: { id: string; name: string }) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
             </label>
+            <label className="field-label">Chức danh *
+              <select required value={form.positionId ?? ''} onChange={(e) => setForm({ ...form, positionId: e.target.value })}>
+                <option value="">Chọn chức danh</option>
+                {provisioning.data?.positions.map((item: { id: string; name: string }) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <ErrorBox message={provisioning.error} />
             <ErrorBox message={action.error} />
             <div className="modal-actions">
               <button className="button" type="button" onClick={() => setMode(null)}>
@@ -344,7 +350,7 @@ export function People() {
           </form>
         </Modal>
       )}
-      {mode === 'assignment' && (
+      {(mode === 'assignment' || mode === 'transfer') && (
         <Modal
           title={'Phân công công tác' + (selected ? ' · ' + selected.full_name : '')}
           onClose={() => setMode(null)}
@@ -355,7 +361,14 @@ export function People() {
               e.preventDefault();
               if (
                 await action.run(async () => {
-                  await api('assignments', 'POST', form);
+                  if (form.assignmentId) {
+                    const path = 'employee-assignments/' + form.assignmentId;
+                    if (form.unitId !== form.previousUnitId || form.positionId !== form.previousPositionId) {
+                      await api(path + '/transfer', 'PATCH', { organizationalUnitId: form.unitId, positionId: form.positionId });
+                    } else {
+                      await api(path + '/manager', 'PATCH', { managerAssignmentId: form.managerAssignmentId || null });
+                    }
+                  } else await saveAssignment(form);
                   people.reload();
                 }, 'Đã tạo phân công. Cấp vai trò trong mục Vai trò & quyền để nhân sự sử dụng hệ thống.')
               )
@@ -370,7 +383,7 @@ export function People() {
                 onChange={(e) => setForm({ ...form, unitId: e.target.value })}
               >
                 <option value="">Chọn đơn vị</option>
-                {directory.data?.units
+                {options.data?.units
                   .filter((u: any) => u.status === 'ACTIVE')
                   .map((u: any) => (
                     <option key={u.id} value={u.id}>
@@ -387,7 +400,7 @@ export function People() {
                 onChange={(e) => setForm({ ...form, positionId: e.target.value })}
               >
                 <option value="">Chọn chức danh</option>
-                {directory.data?.positions
+                {options.data?.positions
                   .filter((p: any) => p.status === 'ACTIVE')
                   .map((p: any) => (
                     <option key={p.id} value={p.id}>
@@ -400,6 +413,7 @@ export function People() {
               Quản lý trực tiếp
               <select
                 value={form.managerAssignmentId}
+                disabled={!!form.assignmentId && (form.unitId !== form.previousUnitId || form.positionId !== form.previousPositionId)}
                 onChange={(e) => setForm({ ...form, managerAssignmentId: e.target.value })}
               >
                 <option value="">Không có</option>
@@ -412,32 +426,10 @@ export function People() {
                   ))}
               </select>
             </label>
-            <label className="field-label">
-              Loại phân công
-              <select
-                value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value })}
-              >
-                <option value="REGULAR">Chính thức</option>
-                <option value="ACTING">Quyền / tạm thời</option>
-                <option value="SECONDMENT">Biệt phái</option>
-              </select>
-            </label>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={form.isPrimary}
+            <label className="checkbox-label"><input type="checkbox" disabled={!!form.assignmentId} checked={form.isPrimary}
                 onChange={(e) => setForm({ ...form, isPrimary: e.target.checked })}
               />
               Phân công chính
-            </label>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={form.isUnitHead}
-                onChange={(e) => setForm({ ...form, isUnitHead: e.target.checked })}
-              />
-              Người đứng đầu đơn vị
             </label>
             <ErrorBox message={action.error} />
             <div className="modal-actions">
@@ -497,6 +489,14 @@ export function People() {
                       ))}
                     </div>
                     {editable && activeAssignment(a) && (
+                      <button type="button" className="button small-button" onClick={() => {
+                        action.setError('');
+                        setForm({ assignmentId: a.id, userId: selected.user_id, unitId: a.unit_id, positionId: a.position_id,
+                          previousUnitId: a.unit_id, previousPositionId: a.position_id, managerAssignmentId: a.manager_assignment_id ?? '', isPrimary: a.is_primary });
+                        setMode('transfer');
+                      }}>Sửa phân công</button>
+                    )}
+                    {editable && !a.is_primary && activeAssignment(a) && (
                       <button
                         className="text-link danger-text"
                         disabled={action.busy}
@@ -508,7 +508,7 @@ export function People() {
                             )
                           )
                             action.run(async () => {
-                              await api('assignments/' + a.id + '/end', 'POST');
+                              await api('employee-assignments/' + a.id + '/end', 'PATCH');
                               people.reload();
                             }, 'Đã kết thúc phân công.');
                         }}
@@ -542,7 +542,7 @@ export function People() {
                       )
                     )
                       action.run(async () => {
-                        await api('people/' + selected.id + '/status', 'PATCH', { status });
+                        await api('users/' + selected.user_id + '/status', 'PATCH', { status });
                         people.reload();
                       }, 'Đã cập nhật tài khoản.');
                   }}

@@ -14,7 +14,7 @@ import '@/components/shared/directory-page.css';
 import { useAction } from '@/components/shared/use-action';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
-import { api } from '@/lib/api/client';
+import { loadOrganization, saveOrganizationEntry } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
@@ -32,11 +32,12 @@ const unitTypes: Record<string, string> = {
 };
 const positionTypes: Record<string, string> = {
   EXECUTIVE: 'Điều hành',
-  MANAGEMENT: 'Quản lý',
+  MANAGER: 'Quản lý',
+  LEADER: 'Trưởng nhóm',
   STAFF: 'Nhân viên',
 };
 export function Organization() {
-  const resource = useResource<any>('organization'),
+  const resource = useResource<any>('organization', loadOrganization),
     { actor } = useSession(),
     action = useAction();
   const [tab, setTab] = useState('units'),
@@ -258,7 +259,7 @@ export function Organization() {
                         {tab === 'units'
                           ? resource.data.units.find((u: any) => u.id === r.parent_id)?.name ||
                             'Cấp cao nhất'
-                          : r.rank_level}
+                          : '—'}
                       </td>
                       <td>
                         <Badge status={r.status} />
@@ -274,6 +275,7 @@ export function Organization() {
                               action.setError('');
                               setEditing({
                                 ...r,
+                                originalStatus: r.status,
                                 kind: tab,
                                 parentId: r.parent_id || '',
                                 rankLevel: r.rank_level,
@@ -307,11 +309,7 @@ export function Organization() {
               e.preventDefault();
               if (
                 await action.run(async () => {
-                  await api(
-                    'organization/' + editing.kind + (editing.id ? '/' + editing.id : ''),
-                    editing.id ? 'PUT' : 'POST',
-                    editing,
-                  );
+                  await saveOrganizationEntry(editing);
                   resource.reload();
                 }, 'Đã lưu danh mục tổ chức.')
               )
@@ -328,15 +326,6 @@ export function Organization() {
               />
             </label>
             <div className="form-fields">
-              <label className="field-label">
-                Mã *
-                <input
-                  required
-                  maxLength={30}
-                  value={editing.code}
-                  onChange={(e) => setEditing({ ...editing, code: e.target.value.toUpperCase() })}
-                />
-              </label>
               <label className="field-label">
                 Phân loại
                 <select
@@ -409,19 +398,7 @@ export function Organization() {
                     ))}
                 </select>
               </label>
-            ) : (
-              <label className="field-label">
-                Cấp bậc
-                <input
-                  required
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={editing.rankLevel}
-                  onChange={(e) => setEditing({ ...editing, rankLevel: Number(e.target.value) })}
-                />
-              </label>
-            )}
+            ) : null}
             <label className="field-label">
               Trạng thái
               <select
