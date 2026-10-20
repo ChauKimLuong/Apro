@@ -15,6 +15,22 @@ const systemRoleFields = {
   isActive: true,
 } satisfies Prisma.SystemRoleSelect;
 
+const systemRoleWithPermissionsFields = {
+  ...systemRoleFields,
+  rolePermissions: {
+    orderBy: { permission: { code: 'asc' } },
+    select: {
+      permission: {
+        select: { code: true, name: true },
+      },
+    },
+  },
+} satisfies Prisma.SystemRoleSelect;
+
+export type SystemRoleWithPermissions = Prisma.SystemRoleGetPayload<{
+  select: typeof systemRoleWithPermissionsFields;
+}>;
+
 const roleAssignmentFields = {
   id: true,
   scopeType: true,
@@ -86,18 +102,39 @@ export class AuthorizationRepository {
 
   listSystemRoles() {
     return this.database.systemRole.findMany({
-      select: {
-        ...systemRoleFields,
+      select: systemRoleWithPermissionsFields,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  listAssignablePermissions(codes?: PermissionCode[]) {
+    return this.database.permission.findMany({
+      where: {
+        code: { not: 'ROLE_ASSIGN', ...(codes && { in: codes }) },
+      },
+      select: { code: true, name: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  createSystemRole(input: {
+    code: string;
+    name: string;
+    description: string | null;
+    permissionCodes: PermissionCode[];
+  }) {
+    const { permissionCodes, ...role } = input;
+
+    return this.database.systemRole.create({
+      data: {
+        ...role,
         rolePermissions: {
-          orderBy: { permission: { code: 'asc' } },
-          select: {
-            permission: {
-              select: { code: true, name: true },
-            },
-          },
+          create: permissionCodes.map((code) => ({
+            permission: { connect: { code } },
+          })),
         },
       },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: systemRoleWithPermissionsFields,
     });
   }
 

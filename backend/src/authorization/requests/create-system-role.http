@@ -1,0 +1,116 @@
+@baseUrl = http://127.0.0.1:3005
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+# Đổi roleCode nếu đã từng chạy ca tạo vai trò thành công.
+@roleCode = INTERNAL_REQUEST_APPROVER
+
+### Khách xem danh mục quyền - 401
+# @no-cookie-jar
+GET {{baseUrl}}/system-roles/permissions
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Khách tạo vai trò - 401
+# @no-cookie-jar
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{roleCode}}",
+  "name": "Người duyệt hồ sơ nội bộ",
+  "permissionCodes": ["REQUEST_APPROVE", "REQUEST_REJECT"]
+}
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Nhập mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "chi@example.test",
+  "password": "{{chiPassword}}"
+}
+
+### Chi xem danh mục quyền - 403
+GET {{baseUrl}}/system-roles/permissions
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Chi tạo vai trò - 403
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{roleCode}}",
+  "name": "Người duyệt hồ sơ nội bộ",
+  "permissionCodes": ["REQUEST_APPROVE", "REQUEST_REJECT"]
+}
+
+### Đăng xuất Chi - 200
+POST {{baseUrl}}/auth/logout
+
+### Đăng nhập An - 200
+# @prompt anPassword Nhập mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "an@example.test",
+  "password": "{{anPassword}}"
+}
+
+### An xem danh mục quyền - 200, có code và name, danh mục loại ROLE_ASSIGN
+GET {{baseUrl}}/system-roles/permissions
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An tạo vai trò - 201, mã CUSTOM_ và đủ hai quyền
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{roleCode}}",
+  "name": "Người duyệt hồ sơ nội bộ",
+  "description": "Duyệt hoặc từ chối hồ sơ nội bộ",
+  "permissionCodes": ["REQUEST_APPROVE", "REQUEST_REJECT"]
+}
+
+### Tạo lại cùng mã - 409 SYSTEM_ROLE_CODE_EXISTS
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{roleCode}}",
+  "name": "Vai trò trùng mã",
+  "permissionCodes": ["REQUEST_APPROVE"]
+}
+
+### Quyền dành riêng cho quản trị - 400 ROLE_PERMISSION_NOT_ASSIGNABLE
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "RESERVED_PERMISSION_EXAMPLE",
+  "name": "Vai trò có quyền cấp vai trò",
+  "permissionCodes": ["ROLE_ASSIGN"]
+}
+
+### Mã có trong enum nhưng chưa seed - 400 với bộ seed hiện tại
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "UNSEEDED_PERMISSION_EXAMPLE",
+  "name": "Vai trò có quyền chưa seed",
+  "permissionCodes": ["FORM_VIEW"]
+}
+
+### An xem danh mục vai trò - 200, thấy vai trò mới với đúng hai quyền
+GET {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng xuất An - 200
+POST {{baseUrl}}/auth/logout
