@@ -86,7 +86,17 @@ export class AuthorizationRepository {
 
   listSystemRoles() {
     return this.database.systemRole.findMany({
-      select: systemRoleFields,
+      select: {
+        ...systemRoleFields,
+        rolePermissions: {
+          orderBy: { permission: { code: 'asc' } },
+          select: {
+            permission: {
+              select: { code: true, name: true },
+            },
+          },
+        },
+      },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
   }

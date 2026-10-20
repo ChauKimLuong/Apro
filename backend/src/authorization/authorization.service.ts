@@ -38,7 +38,14 @@ export class AuthorizationService {
   }
 
   async listSystemRoles() {
-    return { data: await this.authorization.listSystemRoles() };
+    const roles = await this.authorization.listSystemRoles();
+
+    return {
+      data: roles.map(({ rolePermissions, ...role }) => ({
+        ...role,
+        permissions: rolePermissions.map(({ permission }) => permission),
+      })),
+    };
   }
 
   async listRoleAssignments(employeeAssignmentId: string) {
