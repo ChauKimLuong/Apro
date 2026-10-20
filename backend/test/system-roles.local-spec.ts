@@ -18,6 +18,8 @@ describe('Custom system roles (local e2e)', () => {
   const approvalCodes = ['REQUEST_APPROVE', 'REQUEST_REJECT'];
   const rolesPath = '/system-roles';
   const catalogPath = '/system-roles/permissions';
+  const chiGrantsPath = `/employee-assignments/${chiId}/role-assignments`;
+  const templateIds: string[] = [];
   let app: INestApplication<App>;
   let database: DatabaseService;
   let an: ReturnType<typeof request.agent>;
@@ -32,11 +34,14 @@ describe('Custom system roles (local e2e)', () => {
     };
   }
 
-  async function createEditableRole(suffix: string) {
+  async function createEditableRole(
+    suffix: string,
+    permissionCodes = approvalCodes,
+  ) {
     const result = await an
       .post(rolesPath)
       .set(header, anId)
-      .send(rolePayload(suffix))
+      .send(rolePayload(suffix, permissionCodes))
       .expect(201);
     const { data } = result.body as {
       data: {
@@ -46,6 +51,13 @@ describe('Custom system roles (local e2e)', () => {
       };
     };
     return data;
+  }
+
+  function toggleRole(id: string, isActive: boolean) {
+    return an
+      .patch(`${rolesPath}/${id}/status`)
+      .set(header, anId)
+      .send({ isActive });
   }
 
   beforeAll(async () => {
@@ -79,10 +91,19 @@ describe('Custom system roles (local e2e)', () => {
       if (database) {
         const roleFilter = { code: { startsWith: `CUSTOM_${prefix}_` } };
         await database.$transaction([
+          database.roleAssignment.deleteMany({
+            where: { systemRole: roleFilter },
+          }),
           database.rolePermission.deleteMany({
             where: { systemRole: roleFilter },
           }),
           database.systemRole.deleteMany({ where: roleFilter }),
+          database.formTemplateRevision.deleteMany({
+            where: { formTemplateId: { in: templateIds } },
+          }),
+          database.formTemplate.deleteMany({
+            where: { id: { in: templateIds } },
+          }),
         ]);
       }
       await an?.post('/auth/logout');
@@ -353,4 +374,142 @@ describe('Custom system roles (local e2e)', () => {
       expect(directory.data.find(({ id }) => id === role.id)).toEqual(role);
     },
   );
+
+  it('ngừng và kích hoạt lại quyền trên một lần cấp còn hạn', async () => {
+    const role = await createEditableRole('STATUS_LIFECYCLE', [
+      'WORKFLOW_VIEW',
+    ]);
+    const assignment = await database.employeeAssignment.findUniqueOrThrow({
+      where: { id: chiId },
+      select: { startedAt: true, organizationalUnitId: true },
+    });
+    const template = await chi
+      .post('/form-templates')
+      .set(header, chiId)
+      .send({
+        code: `${prefix}_STATUS_FORM`,
+        name: 'Mẫu cho ca kiểm tra trạng thái vai trò',
+        targetOrganizationalUnitId: assignment.organizationalUnitId,
+        fields: [],
+      })
+      .expect(201);
+    const templateBody = template.body as { data: { id: string } };
+    const { id: templateId } = templateBody.data;
+    templateIds.push(templateId);
+    const workflows = () =>
+      chi
+        .get('/workflows')
+        .query({ formTemplateId: templateId })
+        .set(header, chiId);
+
+    await workflows().expect(403);
+    const grantPayload = {
+      systemRoleId: role.id,
+      scopeType: 'ORGANIZATIONAL_UNIT',
+    };
+    const grant = await an
+      .post(chiGrantsPath)
+      .set(header, anId)
+      .send(grantPayload)
+      .expect(201);
+    const grantBody = grant.body as { data: { id: string } };
+    const { id: grantId } = grantBody.data;
+    const originalGrant = await database.roleAssignment.findUniqueOrThrow({
+      where: { id: grantId },
+    });
+    await workflows().expect(200);
+
+    const stopped = await toggleRole(role.id, false).expect(200);
+    expect(stopped.body as unknown).toMatchObject({
+      code: 'SYSTEM_ROLE_STATUS_UPDATED',
+      data: { id: role.id, isActive: false, permissions: role.permissions },
+    });
+    await toggleRole(role.id, false).expect(200);
+    await workflows().expect(403);
+    const refusedGrant = await an
+      .post(chiGrantsPath)
+      .set(header, anId)
+      .send(grantPayload)
+      .expect(400);
+    expect(refusedGrant.body as unknown).toMatchObject({
+      code: 'INVALID_SYSTEM_ROLE',
+    });
+
+    const restored = await toggleRole(role.id, true).expect(200);
+    expect(restored.body as unknown).toMatchObject({
+      data: { id: role.id, isActive: true, permissions: role.permissions },
+    });
+    await workflows().expect(200);
+    await expect(
+      database.roleAssignment.findUnique({
+        where: { id: grantId },
+      }),
+    ).resolves.toEqual(originalGrant);
+
+    await toggleRole(role.id, false).expect(200);
+    await an
+      .patch(`${chiGrantsPath}/${grantId}/revoke`)
+      .set(header, anId)
+      .expect(200);
+    await database.roleAssignment.create({
+      data: {
+        employeeAssignmentId: chiId,
+        systemRoleId: role.id,
+        scopeType: 'GLOBAL',
+        validFrom: assignment.startedAt,
+        validUntil: new Date(),
+      },
+    });
+    await toggleRole(role.id, true).expect(200);
+    await workflows().expect(403);
+  });
+
+  it('khách nhận 401 và Chi nhận 403 khi đổi trạng thái', async () => {
+    const role = await createEditableRole('STATUS_DENIED');
+    const path = `${rolesPath}/${role.id}/status`;
+    await request(app.getHttpServer())
+      .patch(path)
+      .set(header, anId)
+      .send({ isActive: false })
+      .expect(401);
+    await chi
+      .patch(path)
+      .set(header, chiId)
+      .send({ isActive: false })
+      .expect(403);
+    await expect(
+      database.systemRole.findUnique({
+        where: { id: role.id },
+        select: { isActive: true },
+      }),
+    ).resolves.toEqual({ isActive: true });
+  });
+
+  it('vai trò SYSTEM_ADMIN được bảo vệ và trả 409', async () => {
+    const admin = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'SYSTEM_ADMIN' },
+      select: { id: true },
+    });
+    const result = await toggleRole(admin.id, false).expect(409);
+    expect(result.body as unknown).toMatchObject({
+      code: 'SYSTEM_ROLE_PROTECTED',
+    });
+  });
+
+  it('đổi trạng thái một vai trò không tồn tại trả 404', async () => {
+    const result = await toggleRole(randomUUID(), false).expect(404);
+    expect(result.body as unknown).toMatchObject({
+      code: 'SYSTEM_ROLE_NOT_FOUND',
+    });
+  });
+
+  it('chỉ nhận boolean khi đổi trạng thái vai trò', async () => {
+    const role = await createEditableRole('STATUS_INVALID_BODY');
+    const result = await an
+      .patch(`${rolesPath}/${role.id}/status`)
+      .set(header, anId)
+      .send({ isActive: 'false' })
+      .expect(400);
+    expect(result.body as unknown).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
 });

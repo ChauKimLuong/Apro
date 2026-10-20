@@ -2,6 +2,10 @@ const { hash } = require('bcrypt');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { PrismaClient } = require('../dist/generated/prisma/client.js');
 const {
+  seedPermissionCatalog,
+  seedRolePermissions,
+} = require('./seed-permissions.cjs');
+const {
   prepareOrganizationExample,
   seedOrganizationExample,
   seedExampleRequesters,
@@ -34,37 +38,22 @@ async function seedSystemAdmin(tx) {
     update: {},
     create: { code: 'SYSTEM_ADMIN', name: 'Quản trị hệ thống' },
   });
-  for (const data of [
-    { code: 'USER_CREATE', name: 'Cấp tài khoản' },
-    { code: 'USER_VIEW', name: 'Xem danh sách nhân viên' },
-    { code: 'USER_UPDATE', name: 'Cập nhật trạng thái tài khoản' },
-    { code: 'ORGANIZATION_VIEW', name: 'Xem cơ cấu tổ chức' },
-    { code: 'ORGANIZATION_MANAGE', name: 'Quản lý cơ cấu tổ chức' },
-    { code: 'ROLE_ASSIGN', name: 'Quản lý vai trò' },
-    { code: 'FORM_CREATE', name: 'Tạo mẫu biểu' },
-    { code: 'FORM_UPDATE', name: 'Chỉnh sửa mẫu biểu' },
-    { code: 'FORM_REVIEW', name: 'Kiểm duyệt mẫu biểu' },
-    { code: 'FORM_MANAGE', name: 'Quản lý mẫu biểu' },
-    { code: 'WORKFLOW_VIEW', name: 'Xem quy trình duyệt' },
-    { code: 'WORKFLOW_UPDATE', name: 'Cấu hình quy trình duyệt' },
-    { code: 'WORKFLOW_MANAGE', name: 'Kích hoạt quy trình duyệt' },
-    { code: 'AUDIT_LOG_VIEW', name: 'Xem nhật ký xử lý' },
-  ]) {
-    const permission = await tx.permission.upsert({
-      where: { code: data.code },
-      update: {},
-      create: data,
-    });
-    const rolePermission = {
-      systemRoleId: role.id,
-      permissionId: permission.id,
-    };
-    await tx.rolePermission.upsert({
-      where: { systemRoleId_permissionId: rolePermission },
-      update: {},
-      create: rolePermission,
-    });
-  }
+  await seedRolePermissions(tx, role.id, [
+    'USER_CREATE',
+    'USER_VIEW',
+    'USER_UPDATE',
+    'ORGANIZATION_VIEW',
+    'ORGANIZATION_MANAGE',
+    'ROLE_ASSIGN',
+    'FORM_CREATE',
+    'FORM_UPDATE',
+    'FORM_REVIEW',
+    'FORM_MANAGE',
+    'WORKFLOW_VIEW',
+    'WORKFLOW_UPDATE',
+    'WORKFLOW_MANAGE',
+    'AUDIT_LOG_VIEW',
+  ]);
   return role;
 }
 
@@ -128,6 +117,7 @@ async function main() {
     const effectiveFrom = new Date();
 
     await prisma.$transaction(async (tx) => {
+      await seedPermissionCatalog(tx);
       await tx.organizationalUnit.upsert({
         where: { id: unitId },
         update: {},

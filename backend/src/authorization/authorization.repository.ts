@@ -144,6 +144,7 @@ export class AuthorizationRepository {
       name?: string;
       description?: string | null;
       permissionCodes?: PermissionCode[];
+      isActive?: boolean;
     },
   ) {
     return this.database.$transaction(

@@ -1,0 +1,59 @@
+const permissionNames = {
+  USER_VIEW: 'Xem danh sách nhân viên',
+  USER_CREATE: 'Cấp tài khoản',
+  USER_UPDATE: 'Cập nhật trạng thái tài khoản',
+  ORGANIZATION_VIEW: 'Xem cơ cấu tổ chức',
+  ORGANIZATION_MANAGE: 'Quản lý cơ cấu tổ chức',
+  ROLE_ASSIGN: 'Quản lý vai trò',
+  FORM_CREATE: 'Tạo mẫu biểu',
+  FORM_UPDATE: 'Chỉnh sửa mẫu biểu',
+  FORM_REVIEW: 'Kiểm duyệt mẫu biểu',
+  FORM_MANAGE: 'Quản lý mẫu biểu',
+  WORKFLOW_VIEW: 'Xem quy trình duyệt',
+  WORKFLOW_UPDATE: 'Cấu hình quy trình duyệt',
+  WORKFLOW_MANAGE: 'Kích hoạt quy trình duyệt',
+  REQUEST_CREATE: 'Tạo đơn',
+  REQUEST_SUBMIT: 'Gửi đơn',
+  REQUEST_CANCEL: 'Hủy đơn',
+  REQUEST_APPROVE: 'Duyệt đơn',
+  REQUEST_REJECT: 'Từ chối đơn',
+  AUDIT_LOG_VIEW: 'Xem nhật ký xử lý',
+};
+
+const permissionCatalog = Object.entries(permissionNames).map(
+  ([code, name]) => ({
+    code,
+    name,
+  }),
+);
+
+function seedPermissionCatalog(db) {
+  return db.permission.createMany({
+    data: permissionCatalog,
+    skipDuplicates: true,
+  });
+}
+
+async function seedRolePermissions(tx, systemRoleId, codes) {
+  await tx.permission.createMany({
+    data: codes.map((code) => ({ code, name: permissionNames[code] })),
+    skipDuplicates: true,
+  });
+  const permissions = await tx.permission.findMany({
+    where: { code: { in: codes } },
+    select: { id: true },
+  });
+  await tx.rolePermission.createMany({
+    data: permissions.map(({ id: permissionId }) => ({
+      systemRoleId,
+      permissionId,
+    })),
+    skipDuplicates: true,
+  });
+}
+
+module.exports = {
+  permissionCatalog,
+  seedPermissionCatalog,
+  seedRolePermissions,
+};

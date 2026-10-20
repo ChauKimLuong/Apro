@@ -124,13 +124,38 @@ export class AuthorizationService {
       await this.assertAssignablePermissions(permissionCodes);
     }
 
+    const role = await this.writeCustomSystemRole(id, {
+      name,
+      permissionCodes,
+      description:
+        description === undefined ? undefined : description?.trim() || null,
+    });
+
+    return {
+      code: 'SYSTEM_ROLE_UPDATED',
+      message: 'Đã cập nhật vai trò.',
+      data: toRoleResponse(role),
+    };
+  }
+
+  async updateSystemRoleStatus(id: string, isActive: boolean) {
+    const role = await this.writeCustomSystemRole(id, { isActive });
+
+    return {
+      code: 'SYSTEM_ROLE_STATUS_UPDATED',
+      message: isActive
+        ? 'Đã kích hoạt lại vai trò.'
+        : 'Đã ngừng sử dụng vai trò.',
+      data: toRoleResponse(role),
+    };
+  }
+
+  private async writeCustomSystemRole(
+    id: string,
+    changes: Parameters<AuthorizationRepository['updateSystemRole']>[1],
+  ) {
     try {
-      const result = await this.authorization.updateSystemRole(id, {
-        name,
-        permissionCodes,
-        description:
-          description === undefined ? undefined : description?.trim() || null,
-      });
+      const result = await this.authorization.updateSystemRole(id, changes);
 
       if (result.kind === 'not-found') {
         throw new NotFoundException({
@@ -147,11 +172,7 @@ export class AuthorizationService {
         });
       }
 
-      return {
-        code: 'SYSTEM_ROLE_UPDATED',
-        message: 'Đã cập nhật vai trò.',
-        data: toRoleResponse(result.role),
-      };
+      return result.role;
     } catch (error) {
       if (isTransactionWriteConflict(error)) {
         throw new ConflictException({

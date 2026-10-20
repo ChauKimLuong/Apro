@@ -12,6 +12,7 @@ import {
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { AuthorizationService } from './authorization.service';
 import { CreateSystemRoleDto } from './dto/create-system-role.dto';
+import { UpdateSystemRoleStatusDto } from './dto/update-system-role-status.dto';
 import { UpdateSystemRoleDto } from './dto/update-system-role.dto';
 import { RoleAssignGuard } from './guards/role-assign.guard';
 
@@ -51,5 +52,16 @@ export class SystemRolesController {
     @Body() dto: UpdateSystemRoleDto,
   ) {
     return this.authorization.updateSystemRole(systemRoleId, dto);
+  }
+
+  @Patch(':systemRoleId/status')
+  updateSystemRoleStatus(
+    @Param('systemRoleId', systemRoleIdPipe) systemRoleId: string,
+    @Body() dto: UpdateSystemRoleStatusDto,
+  ) {
+    return this.authorization.updateSystemRoleStatus(
+      systemRoleId,
+      dto.isActive,
+    );
   }
 }

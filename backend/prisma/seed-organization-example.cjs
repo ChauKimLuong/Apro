@@ -1,4 +1,5 @@
 const { hash } = require('bcrypt');
+const { seedRolePermissions } = require('./seed-permissions.cjs');
 
 function exampleId(group, number) {
   return `${group}0000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
@@ -169,26 +170,11 @@ async function seedExampleRequesters(tx, effectiveFrom) {
     update: {},
     create: { code: 'REQUESTER', name: 'Người lập đơn' },
   });
-  for (const data of [
-    { code: 'REQUEST_CREATE', name: 'Tạo đơn' },
-    { code: 'REQUEST_SUBMIT', name: 'Gửi đơn' },
-    { code: 'REQUEST_CANCEL', name: 'Hủy đơn' },
-  ]) {
-    const permission = await tx.permission.upsert({
-      where: { code: data.code },
-      update: {},
-      create: data,
-    });
-    const rolePermission = {
-      systemRoleId: role.id,
-      permissionId: permission.id,
-    };
-    await tx.rolePermission.upsert({
-      where: { systemRoleId_permissionId: rolePermission },
-      update: {},
-      create: rolePermission,
-    });
-  }
+  await seedRolePermissions(tx, role.id, [
+    'REQUEST_CREATE',
+    'REQUEST_SUBMIT',
+    'REQUEST_CANCEL',
+  ]);
   const requesters = [
     { number: anNumber, grantId: exampleId(5, 201) },
     { number: haNumber, grantId: exampleId(5, haNumber) },
@@ -229,25 +215,7 @@ async function seedExampleApprovers(tx, effectiveFrom) {
     update: {},
     create: { code: 'REQUEST_APPROVER', name: 'Người duyệt đơn' },
   });
-  for (const data of [
-    { code: 'REQUEST_APPROVE', name: 'Duyệt đơn' },
-    { code: 'REQUEST_REJECT', name: 'Từ chối đơn' },
-  ]) {
-    const permission = await tx.permission.upsert({
-      where: { code: data.code },
-      update: {},
-      create: data,
-    });
-    const rolePermission = {
-      systemRoleId: role.id,
-      permissionId: permission.id,
-    };
-    await tx.rolePermission.upsert({
-      where: { systemRoleId_permissionId: rolePermission },
-      update: {},
-      create: rolePermission,
-    });
-  }
+  await seedRolePermissions(tx, role.id, ['REQUEST_APPROVE', 'REQUEST_REJECT']);
 
   for (const person of roster.filter(
     ({ canApproveRequests }) => canApproveRequests,
