@@ -17,6 +17,7 @@ import { useAction } from '@/components/shared/use-action';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { activeAssignment } from '@/features/people/lib/active-assignment';
 import { api } from '@/lib/api/client';
+import { loadPeople } from '@/features/people/api';
 import { useResource } from '@/lib/api/use-resource';
 import { fmtDate } from '@/lib/format';
 import { normalizeSearchText } from '@/lib/format/search-text';
@@ -88,13 +89,25 @@ function PermissionList({ permissions }: { permissions: Permission[] }) {
   );
 }
 
+async function loadRoles(_path: string, signal: AbortSignal): Promise<Role[]> {
+  const { data } = await api<{ data: (Omit<Role, 'is_active'> & { isActive: boolean })[] }>('system-roles', 'GET', undefined, { signal });
+  return data.map((role) => ({ ...role, is_active: role.isActive }));
+}
+
+async function loadPermissionCatalog(path: string, signal: AbortSignal) {
+  const { data } = await api<{ data: (Permission & { assignable: boolean })[] }>(path, 'GET', undefined, { signal });
+  return data;
+}
+
 export function Roles() {
-  const roles = useResource<Role[]>('roles');
-  const people = useResource<Person[]>('people');
+  const roles = useResource<Role[]>('system-roles', loadRoles);
+  const people = useResource<Person[]>('people-with-roles', loadPeople);
   const { actor, confirm, refresh } = useSession();
   const action = useAction();
   const [tab, setTab] = useState<'assignments' | 'catalog'>('assignments');
   const [grant, setGrant] = useState(false);
+  const [roleEditor, setRoleEditor] = useState<{ id?: string; code: string; name: string; description: string; permissions: string[] } | null>(null);
+  const permissionCatalog = useResource(roleEditor ? 'system-roles/permissions/catalog' : null, loadPermissionCatalog);
   const [form, setForm] = useState(blankForm);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -169,6 +182,10 @@ export function Roles() {
 
   const pageActions = (
     <>
+      {tab === 'catalog' && <button type="button" className="button" onClick={() => {
+        action.setError('');
+        setRoleEditor({ code: '', name: '', description: '', permissions: [] });
+      }}>Tạo vai trò</button>}
       <HelpPopover label="Cách quản lý vai trò và quyền">
         Vai trò tập hợp các quyền sử dụng hệ thống. Cấp vai trò cho phân công đang hoạt động, với
         phạm vi và thời hạn cụ thể. Thu hồi vai trò để ngừng các quyền được cấp từ vai trò đó.
@@ -382,7 +399,7 @@ export function Roles() {
                                       )
                                     )
                                       action.run(async () => {
-                                        await api(`role-assignments/${row.id}/revoke`, 'POST');
+                                        await api('employee-assignments/' + row.assignment.id + '/role-assignments/' + row.id + '/revoke', 'PATCH');
                                         people.reload();
                                         await refresh();
                                       }, 'Đã thu hồi vai trò.');
@@ -493,11 +510,69 @@ export function Roles() {
                     Quyền được cấp <span>{selectedRole.permissions.length}</span>
                   </h3>
                   <PermissionList permissions={selectedRole.permissions} />
+                  {selectedRole.code.startsWith('CUSTOM_') && <div className="actions">
+                    <button type="button" className="button" onClick={() => {
+                      action.setError('');
+                      setRoleEditor({ id: selectedRole.id, code: selectedRole.code, name: selectedRole.name, description: selectedRole.description ?? '', permissions: selectedRole.permissions.map((item) => item.code) });
+                    }}>Sửa vai trò</button>
+                    <button type="button" className="button" disabled={action.busy} onClick={async () => {
+                      if (!(await confirm('Đổi trạng thái vai trò?', selectedRole.name))) return;
+                      await action.run(async () => {
+                        await api('system-roles/' + selectedRole.id + '/status', 'PATCH', { isActive: !selectedRole.is_active });
+                        roles.reload();
+                        people.reload();
+                        await refresh();
+                      }, 'Đã cập nhật trạng thái vai trò.');
+                    }}>{selectedRole.is_active ? 'Ngừng vai trò' : 'Kích hoạt vai trò'}</button>
+                  </div>}
                 </div>
               </article>
             </div>
           )}
         </>
+      )}
+
+      {roleEditor && (
+        <Modal title={roleEditor.id ? 'Sửa vai trò' : 'Tạo vai trò'} onClose={() => { if (!action.busy) setRoleEditor(null); }}>
+          <form className="directory-dialog-form" onSubmit={(event) => {
+            event.preventDefault();
+            void action.run(async () => {
+              const { id, code, name, description, permissions } = roleEditor;
+              await api(id ? 'system-roles/' + id : 'system-roles', id ? 'PATCH' : 'POST', {
+                name, description: description || null, permissionCodes: permissions, ...(id ? {} : { code }),
+              });
+              roles.reload();
+              setRoleEditor(null);
+              await refresh();
+            }, 'Đã lưu vai trò.');
+          }}>
+            {!roleEditor.id && <label className="field-label">Mã vai trò
+              <input required value={roleEditor.code} pattern="[A-Z][A-Z0-9_]*" onChange={(event) => setRoleEditor({ ...roleEditor, code: event.target.value.toUpperCase() })} />
+            </label>}
+            <label className="field-label">Tên vai trò
+              <input required minLength={2} maxLength={100} value={roleEditor.name} onChange={(event) => setRoleEditor({ ...roleEditor, name: event.target.value })} />
+            </label>
+            <label className="field-label">Mô tả
+              <textarea maxLength={500} value={roleEditor.description} onChange={(event) => setRoleEditor({ ...roleEditor, description: event.target.value })} />
+            </label>
+            <fieldset disabled={action.busy || permissionCatalog.loading}>
+              <legend>Quyền có thể cấp</legend>
+              {permissionCatalog.data?.filter((item) => item.assignable).map((item) => (
+                <label className="checkbox-label" key={item.code}>
+                  <input type="checkbox" checked={roleEditor.permissions.includes(item.code)} onChange={(event) => {
+                    const permissions = event.target.checked ? [...roleEditor.permissions, item.code] : roleEditor.permissions.filter((code) => code !== item.code);
+                    setRoleEditor({ ...roleEditor, permissions });
+                  }} /> {item.name}
+                </label>
+              ))}
+            </fieldset>
+            <ErrorBox message={action.error || permissionCatalog.error} />
+            <div className="modal-actions">
+              <button type="button" className="button" onClick={() => setRoleEditor(null)}>Quay lại</button>
+              <button className="button primary" disabled={action.busy || !roleEditor.permissions.length}>Lưu vai trò</button>
+            </div>
+          </form>
+        </Modal>
       )}
       {grant && (
         <Modal title="Cấp vai trò" onClose={closeGrant}>
@@ -508,7 +583,11 @@ export function Roles() {
               if (duplicate || action.busy || !formRole?.is_active || !formAssignment) return;
               if (
                 await action.run(async () => {
-                  await api('role-assignments', 'POST', form);
+                  await api('employee-assignments/' + form.assignmentId + '/role-assignments', 'POST', {
+                    systemRoleId: form.roleId,
+                    scopeType: form.scopeType === 'ORGANIZATION' ? 'GLOBAL' : form.scopeType,
+                    ...(form.validUntil ? { validUntil: new Date(form.validUntil + 'T23:59:59+07:00').toISOString() } : {}),
+                  });
                   people.reload();
                   await refresh();
                 }, 'Đã cấp vai trò.')
