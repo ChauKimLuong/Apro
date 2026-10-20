@@ -1,0 +1,115 @@
+@baseUrl = http://127.0.0.1:3005
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@missingRoleId = f4ca2ab8-a166-4beb-878d-9ee8f48faca7
+# Đổi roleCode nếu đã chạy ca tạo dữ liệu trước đó.
+@roleCode = INTERNAL_REQUEST_APPROVER_EDIT
+
+### Đăng nhập An - 200
+# @prompt anPassword Nhập mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "an@example.test",
+  "password": "{{anPassword}}"
+}
+
+### Tạo vai trò để kiểm tra sửa - 201
+# @name editableRole
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{roleCode}}",
+  "name": "Người duyệt hồ sơ nội bộ",
+  "description": "Duyệt hoặc từ chối hồ sơ nội bộ",
+  "permissionCodes": ["REQUEST_APPROVE", "REQUEST_REJECT"]
+}
+
+### An đổi tên và xóa mô tả - 200, giữ đúng hai quyền đã cấp
+PATCH {{baseUrl}}/system-roles/{{editableRole.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Người duyệt hồ sơ nội bộ đã đổi tên",
+  "description": null
+}
+
+### An thay bộ quyền - 200, chỉ còn REQUEST_REJECT
+PATCH {{baseUrl}}/system-roles/{{editableRole.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "permissionCodes": ["REQUEST_REJECT"]
+}
+
+### An xem lại danh mục - 200, vai trò đã đổi tên và chỉ còn REQUEST_REJECT
+GET {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An gửi ID không tồn tại - 404 SYSTEM_ROLE_NOT_FOUND
+PATCH {{baseUrl}}/system-roles/{{missingRoleId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Vai trò không tồn tại"
+}
+
+### An sửa SYSTEM_ADMIN - 409 SYSTEM_ROLE_PROTECTED
+# @prompt systemAdminId Nhập ID của SYSTEM_ADMIN từ danh mục vai trò
+PATCH {{baseUrl}}/system-roles/{{systemAdminId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Quản trị đã đổi tên"
+}
+
+### An thử chọn quyền dành riêng - 400 ROLE_PERMISSION_NOT_ASSIGNABLE
+PATCH {{baseUrl}}/system-roles/{{editableRole.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "permissionCodes": ["ROLE_ASSIGN"]
+}
+
+### Đăng xuất An - 200
+POST {{baseUrl}}/auth/logout
+
+### Khách sửa vai trò - 401
+# @no-cookie-jar
+PATCH {{baseUrl}}/system-roles/{{editableRole.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Tên từ khách"
+}
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Nhập mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "chi@example.test",
+  "password": "{{chiPassword}}"
+}
+
+### Chi sửa vai trò - 403 MISSING_PERMISSION
+PATCH {{baseUrl}}/system-roles/{{editableRole.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Tên từ Chi"
+}
+
+### Đăng xuất Chi - 200
+POST {{baseUrl}}/auth/logout

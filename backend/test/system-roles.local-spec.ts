@@ -32,6 +32,22 @@ describe('Custom system roles (local e2e)', () => {
     };
   }
 
+  async function createEditableRole(suffix: string) {
+    const result = await an
+      .post(rolesPath)
+      .set(header, anId)
+      .send(rolePayload(suffix))
+      .expect(201);
+    const { data } = result.body as {
+      data: {
+        id: string;
+        code: string;
+        permissions: Array<{ code: string; name: string }>;
+      };
+    };
+    return data;
+  }
+
   beforeAll(async () => {
     const fixture = await Test.createTestingModule({
       imports: [AppModule],
@@ -204,4 +220,137 @@ describe('Custom system roles (local e2e)', () => {
       .expect(400);
     expect(result.body as unknown).toMatchObject({ code: 'VALIDATION_ERROR' });
   });
+
+  it('An đổi tên, xóa mô tả và giữ nguyên danh sách quyền', async () => {
+    const role = await createEditableRole('RENAME');
+    const result = await an
+      .patch(`${rolesPath}/${role.id}`)
+      .set(header, anId)
+      .send({ name: 'Người duyệt hồ sơ đã đổi tên', description: null })
+      .expect(200);
+
+    expect(result.body as unknown).toMatchObject({
+      code: 'SYSTEM_ROLE_UPDATED',
+      data: {
+        id: role.id,
+        code: role.code,
+        name: 'Người duyệt hồ sơ đã đổi tên',
+        description: null,
+        permissions: role.permissions,
+      },
+    });
+  });
+
+  it('An thay bộ quyền và GET chỉ trả bộ quyền mới', async () => {
+    const role = await createEditableRole('REPLACE');
+    const result = await an
+      .patch(`${rolesPath}/${role.id}`)
+      .set(header, anId)
+      .send({ permissionCodes: ['REQUEST_REJECT'] })
+      .expect(200);
+    const body = result.body as { data: unknown };
+    expect(body.data).toMatchObject({
+      id: role.id,
+      code: role.code,
+      permissions: [
+        role.permissions.find(({ code }) => code === 'REQUEST_REJECT'),
+      ],
+    });
+
+    const listing = await an.get(rolesPath).set(header, anId).expect(200);
+    const directory = listing.body as { data: Array<{ id: string }> };
+    expect(directory.data.find(({ id }) => id === role.id)).toEqual(body.data);
+  });
+
+  it('khách không đăng nhập nhận 401 và Chi thiếu quyền nhận 403 khi sửa', async () => {
+    const role = await createEditableRole('DENIED');
+    const path = `${rolesPath}/${role.id}`;
+    const payload = { name: 'Tên từ người thiếu quyền' };
+
+    await request(app.getHttpServer())
+      .patch(path)
+      .set(header, anId)
+      .send(payload)
+      .expect(401);
+    await chi.patch(path).set(header, chiId).send(payload).expect(403);
+    const saved = await database.systemRole.findUniqueOrThrow({
+      where: { id: role.id },
+    });
+    expect(saved.name).toBe(rolePayload('DENIED').name);
+  });
+
+  it('trả 404 khi không tìm thấy vai trò', async () => {
+    const result = await an
+      .patch(`${rolesPath}/${randomUUID()}`)
+      .set(header, anId)
+      .send({ name: 'Vai trò không tồn tại' })
+      .expect(404);
+    expect(result.body as unknown).toMatchObject({
+      code: 'SYSTEM_ROLE_NOT_FOUND',
+    });
+  });
+
+  it('bảo vệ SYSTEM_ADMIN và trả 409', async () => {
+    const admin = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'SYSTEM_ADMIN' },
+      include: { rolePermissions: true },
+    });
+    const result = await an
+      .patch(`${rolesPath}/${admin.id}`)
+      .set(header, anId)
+      .send({
+        name: 'Quản trị đã đổi tên',
+        permissionCodes: ['REQUEST_REJECT'],
+      })
+      .expect(409);
+    expect(result.body as unknown).toMatchObject({
+      code: 'SYSTEM_ROLE_PROTECTED',
+    });
+    await expect(
+      database.systemRole.findUnique({
+        where: { id: admin.id },
+        include: { rolePermissions: true },
+      }),
+    ).resolves.toEqual(admin);
+  });
+
+  it('trả 400 khi ID sai định dạng', async () => {
+    const result = await an
+      .patch(`${rolesPath}/invalid-id`)
+      .set(header, anId)
+      .send({ name: 'Tên vai trò mới' })
+      .expect(400);
+    expect(result.body as unknown).toMatchObject({
+      code: 'INVALID_SYSTEM_ROLE_ID',
+    });
+  });
+
+  it.each([
+    { payload: {}, code: 'SYSTEM_ROLE_UPDATE_EMPTY' },
+    { payload: { code: 'OTHER_ROLE' }, code: 'VALIDATION_ERROR' },
+    { payload: { name: null }, code: 'VALIDATION_ERROR' },
+    { payload: { permissionCodes: null }, code: 'VALIDATION_ERROR' },
+    { payload: { permissionCodes: [] }, code: 'VALIDATION_ERROR' },
+    {
+      payload: { permissionCodes: ['ROLE_ASSIGN'] },
+      code: 'ROLE_PERMISSION_NOT_ASSIGNABLE',
+    },
+  ])(
+    'trả 400 khi sửa vai trò với payload $payload',
+    async ({ payload, code }) => {
+      const role = await createEditableRole(
+        `INVALID_PATCH_${randomUUID().slice(0, 6)}`,
+      );
+      const result = await an
+        .patch(`${rolesPath}/${role.id}`)
+        .set(header, anId)
+        .send(payload)
+        .expect(400);
+      expect(result.body as unknown).toMatchObject({ code });
+
+      const listing = await an.get(rolesPath).set(header, anId).expect(200);
+      const directory = listing.body as { data: Array<{ id: string }> };
+      expect(directory.data.find(({ id }) => id === role.id)).toEqual(role);
+    },
+  );
 });

@@ -138,6 +138,52 @@ export class AuthorizationRepository {
     });
   }
 
+  updateSystemRole(
+    id: string,
+    input: {
+      name?: string;
+      description?: string | null;
+      permissionCodes?: PermissionCode[];
+    },
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const current = await tx.systemRole.findUnique({
+          where: { id },
+          select: { code: true },
+        });
+
+        if (!current) return { kind: 'not-found' } as const;
+        if (!current.code.startsWith('CUSTOM_')) {
+          return { kind: 'protected' } as const;
+        }
+
+        const { permissionCodes, ...fields } = input;
+        if (permissionCodes !== undefined) {
+          await tx.rolePermission.deleteMany({ where: { systemRoleId: id } });
+        }
+
+        const role = await tx.systemRole.update({
+          where: { id },
+          data: {
+            ...fields,
+            ...(permissionCodes !== undefined && {
+              rolePermissions: {
+                create: permissionCodes.map((code) => ({
+                  permission: { connect: { code } },
+                })),
+              },
+            }),
+          },
+          select: systemRoleWithPermissionsFields,
+        });
+
+        return { kind: 'updated', role } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
   findRoleAssignments(employeeAssignmentId: string) {
     return this.database.employeeAssignment.findUnique({
       where: { id: employeeAssignmentId },
