@@ -1,6 +1,8 @@
 'use client';
 
 import { Empty, ErrorBox, Loading } from '@/components/shared';
+import { loadActiveTemplate, loadActiveTemplates } from '../catalog';
+import { useAction } from '@/components/shared/use-action';
 import { useResource } from '@/lib/api/use-resource';
 import type { Template } from '../types';
 
@@ -11,7 +13,8 @@ export function ReferenceTemplates({
   excludeId?: string;
   onChoose: (template: Template) => void;
 }) {
-  const { data, loading, error, reload } = useResource<Template[]>('forms');
+  const { data, loading, error, reload } = useResource<Template[]>('active', loadActiveTemplates);
+  const action = useAction();
   if (loading) return <Loading />;
   if (error)
     return (
@@ -25,13 +28,14 @@ export function ReferenceTemplates({
   const templates = (data ?? []).filter((template) => template.id !== excludeId);
   return (
     <div className="studio-reference-templates">
+      <ErrorBox message={action.error} />
       <p>
         Dùng một mẫu từ Thư viện biểu mẫu để sao chép trường và thiết lập bản in vào bản đang soạn.
       </p>
       {templates.length ? (
         <div className="studio-reference-grid">
           {templates.map((template) => (
-            <button type="button" key={template.id} onClick={() => onChoose(template)}>
+            <button type="button" key={template.id} disabled={action.busy} onClick={() => action.run(async () => onChoose(await loadActiveTemplate(template.id)))}>
               <b>{template.name}</b>
               <span>
                 {template.code} · {template.fields.length} thành phần

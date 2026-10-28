@@ -19,6 +19,7 @@ import { Template } from '@/features/forms/types';
 import { can } from '@/features/permissions/can';
 import { api } from '@/lib/api/client';
 import { normalizeSearchText } from '@/lib/format/search-text';
+import { loadFormDetails, loadFormLibrary, submitTemplate } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import {
   TbArrowRight as ArrowRight,
@@ -36,7 +37,7 @@ import {
 } from 'react-icons/tb';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import './form-library.css';
 import { useLibraryFilters } from '../hooks/use-library-filters';
 
@@ -108,23 +109,19 @@ function FormCardActions({ name, children }: { name: string; children: ReactNode
 }
 
 export function FormLibrary() {
-  const { actor, confirm } = useSession(),
-    resource = useResource<Template[]>('forms'),
+  const { actor, confirm } = useSession();
+  const load = useCallback((_path: string, signal: AbortSignal) => loadFormLibrary(actor, signal), [actor]);
+  const resource = useResource<Template[]>('forms', load),
     action = useAction(),
     router = useRouter();
   const { search, filter, page, setPage, changeSearch, changeFilter, clear, committed } =
     useLibraryFilters();
   const [preview, setPreview] = useState<Template | null>(null),
     [review, setReview] = useState<Template | null>(null),
-    [proposal, setProposal] = useState<Template | null>(null),
-    [selectedReviewerId, setReviewerId] = useState<string | null>(null);
+    [proposal, setProposal] = useState<Template | null>(null);
   const creator = can(actor, 'FORM_CREATE'),
     reviewer = can(actor, 'FORM_REVIEW'),
-    publisher = can(actor, 'FORM_PUBLISH');
-  const reviewers = useResource<{ id: string; full_name: string; position_name: string; is_direct: boolean }[]>(
-    creator && proposal ? 'forms/reviewers' : null,
-  );
-  const reviewerId = selectedReviewerId ?? reviewers.data?.[0]?.id ?? '';
+    publisher = can(actor, 'FORM_REVIEW');
   const query = normalizeSearchText(search.trim());
   const templates = (resource.data ?? []).filter(
     (template) =>
@@ -197,7 +194,7 @@ export function FormLibrary() {
         ) : visibleTemplates.length ? (
           <div className="form-library-grid">
             {visibleTemplates.map((f) => (
-              <article className="form-library-card cloud-card" key={f.id}>
+              <article className="form-library-card cloud-card" key={f.id + ':' + f.status}>
                 <div className="form-card-top">
                   <span className="form-card-icon">
                     <FileText size={23} aria-hidden="true" />
@@ -240,7 +237,7 @@ export function FormLibrary() {
                   <button
                     type="button"
                     className="button small-button"
-                    onClick={() => setPreview(f)}
+                    onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}
                   >
                     <Eye size={17} aria-hidden="true" />
                     Xem mẫu
@@ -256,15 +253,14 @@ export function FormLibrary() {
                       </Link>
                     )}
                   {creator &&
-                    f.created_by_assignment_id === actor.assignmentId &&
-                    ['DRAFT', 'RETURNED'].includes(f.status) && (
+                    f.can_edit &&
+                    (['DRAFT', 'RETURNED'].includes(f.status) || (f.workingDraft?.isOwner && ['DRAFT','RETURNED'].includes(f.workingDraft.status))) && (
                       <button
                         type="button"
                         className="button small-button primary"
                         disabled={action.busy}
                         onClick={() => {
                           setProposal(f);
-                          setReviewerId(null);
                         }}
                       >
                         Gửi thẩm định{' '}
@@ -273,12 +269,12 @@ export function FormLibrary() {
                     )}
                   {reviewer &&
                     f.status === 'PENDING_REVIEW' &&
-                    f.reviewer_assignment_id === actor.assignmentId && (
+                    f.canReview && (
                       <button
                         type="button"
                         className="button small-button primary"
                         onClick={() => {
-                          setReview(f);
+                          void action.run(async () => setReview(await loadFormDetails(f)));
                         }}
                       >
                         Thẩm định mẫu
@@ -344,7 +340,7 @@ export function FormLibrary() {
                                 )
                               )
                                 action.run(async () => {
-                                  await api('forms/' + f.id + '/status', 'PATCH', { status: next });
+                                  await api('form-templates/' + f.id + (next === 'ACTIVE' ? '/reactivate' : '/deactivate'), 'PATCH');
                                   resource.reload();
                                 }, 'Đã cập nhật trạng thái biểu mẫu.');
                             }}
@@ -423,62 +419,20 @@ export function FormLibrary() {
       )}
       {proposal && (
         <Modal title={'Gửi thẩm định · ' + proposal.name} onClose={() => setProposal(null)}>
-          <ErrorBox message={reviewers.error || action.error} />
-          <div className="field-label">
-            <div className="form-library-modal-context">
-              <label htmlFor="form-library-reviewer">Người thẩm định *</label>
-              <HelpPopover label="Cách chọn người thẩm định">
-                Chọn cấp trên hoặc lãnh đạo có quyền thẩm định. Người được giao có thể chỉnh sửa mẫu
-                trước khi duyệt.
-              </HelpPopover>
-            </div>
-            <select
-              id="form-library-reviewer"
-              value={reviewerId}
-              disabled={reviewers.loading || Boolean(reviewers.error)}
-              onChange={(e) => setReviewerId(e.target.value)}
-            >
-              <option value="">Chọn người thẩm định</option>
-              {reviewers.data?.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.full_name} · {r.position_name}
-                  {r.is_direct ? ' (quản lý trực tiếp)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-          {reviewers.loading && <p role="status">Đang tải người thẩm định…</p>}
-          {reviewers.error && (
-            <button type="button" className="button small-button" onClick={reviewers.reload}>
-              Tải lại danh sách
-            </button>
-          )}
-          {!reviewers.loading && !reviewers.error && !reviewers.data?.length && (
-            <p>
-              Chưa có người thẩm định phù hợp. Quản trị viên cần phân công cấp trên hoặc cấp quyền
-              thẩm định.
-            </p>
-          )}
+          <ErrorBox message={action.error} />
+          <p>Người có quyền kiểm duyệt trong phạm vi đơn vị áp dụng sẽ thấy mẫu trong hàng chờ.</p>
           <div className="modal-actions">
-            <button type="button" className="button" onClick={() => setProposal(null)}>
-              Quay lại
-            </button>
-            <button
-              type="button"
-              className="button primary"
-              disabled={action.busy || reviewers.loading || Boolean(reviewers.error) || !reviewerId}
-              onClick={() =>
-                action.run(async () => {
-                  await api('forms/' + proposal.id + '/submit', 'POST', {
-                    reviewerAssignmentId: reviewerId,
-                  });
-                  setProposal(null);
-                  resource.reload();
-                }, 'Đã gửi mẫu đến người thẩm định.')
-              }
-            >
-              <TbSend className="tactile-icon" size={18} aria-hidden="true" /> Gửi thẩm định
-            </button>
+            <button type="button" className="button" onClick={() => setProposal(null)}>Quay lại</button>
+            <button type="button" className="button" disabled={action.busy} onClick={() => action.run(async () => {
+              await submitTemplate(proposal, false);
+              setProposal(null);
+              resource.reload();
+            }, 'Đã gửi mẫu đi kiểm duyệt.')}>Gửi thẩm định</button>
+            {publisher && <button type="button" className="button primary" disabled={action.busy} onClick={() => action.run(async () => {
+              await submitTemplate(proposal, true);
+              setProposal(null);
+              resource.reload();
+            }, 'Đã ban hành mẫu.')}>Ban hành mẫu</button>}
           </div>
         </Modal>
       )}

@@ -19,7 +19,7 @@ import {
   resolvePrintConfig,
   type PrintConfig,
 } from '@/features/documents/types';
-import { api } from '@/lib/api/client';
+import { loadEditableForm, loadTargetUnits, saveForm } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import { readEditorDraft, writeEditorDraft, removeEditorDraft } from '@/lib/editor-drafts';
 import { isFormStudioDraft } from '../lib/form-studio-draft';
@@ -53,7 +53,7 @@ import {
   TbChevronDown,
 } from 'react-icons/tb';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './form-builder.css';
 
@@ -87,8 +87,9 @@ function toPayload(fields: Field[]) {
 export function FormBuilder({ id }: { id?: string }) {
   const { actor, confirm } = useSession(),
     router = useRouter(),
-    resource = useResource<Template[]>(id ? 'forms' : null),
-    directory = useResource<any>(!id && can(actor, 'FORM_PUBLISH') ? 'organization' : null),
+    resource = useResource<Template[]>(id ?? null, useCallback(async (templateId: string) => [await loadEditableForm(templateId, actor)], [actor])),
+    targetUnits = useResource('target-units', loadTargetUnits),
+    directory = { data: null } as { error?: string; data: { positions: { id: string; name: string; status: string }[] } | null },
     action = useAction();
   const [name, setName] = useState('Biểu mẫu mới'),
     [code, setCode] = useState('BM-MOI'),
@@ -110,6 +111,7 @@ export function FormBuilder({ id }: { id?: string }) {
   const [referencesOpen, setReferencesOpen] = useState(false);
   const [publishSettingsOpen, setPublishSettingsOpen] = useState(false);
   const [formInfo, setFormInfo] = useState<FormInfo | null>(null);
+  const [targetUnit, setTargetUnit] = useState('');
   const [baseVersion, setBaseVersion] = useState<number | null>(null);
   const [recovered, setRecovered] = useState(false);
   const draftKey = `orva:form-studio-draft:${actor.assignmentId}:${id ?? 'new'}`;
@@ -1165,6 +1167,12 @@ export function FormBuilder({ id }: { id?: string }) {
                   Chọn chức danh người duyệt trong trình thiết kế để ban hành mẫu.
                 </p>
               )}
+              <label className="field-label">Đơn vị áp dụng
+                <select value={targetUnit || template?.targetUnitId || ''} onChange={(event) => setTargetUnit(event.target.value)}>
+                  <option value="">Theo phân công hiện tại</option>
+                  {targetUnits.data?.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                </select>
+              </label>
               <div className="document-preview-actions">
                 <button
                   type="button"
@@ -1188,20 +1196,7 @@ export function FormBuilder({ id }: { id?: string }) {
                   onClick={() =>
                     action.run(
                       async () => {
-                        const b = {
-                          name,
-                          code,
-                          description,
-                          fields: toPayload(fields),
-                          printConfig: {
-                            ...printConfig,
-                            signatures: printConfig.signatures.map((s) => s.trim()).filter(Boolean),
-                          },
-                          version: baseVersion ?? undefined,
-                          approverType,
-                          targetPositionId: targetPositionId || null,
-                        };
-                        await api(id ? 'forms/' + id : 'forms', id ? 'PUT' : 'POST', b);
+                        await saveForm({ existing: template, name, code, fields, targetUnitId: targetUnit || template?.targetUnitId });
                         removeEditorDraft(draftKey);
                         setDirty(false);
                         router.push('/forms');
@@ -1210,7 +1205,7 @@ export function FormBuilder({ id }: { id?: string }) {
                         ? 'Đã cập nhật biểu mẫu.'
                         : can(actor, 'FORM_PUBLISH')
                           ? 'Đã ban hành mẫu dùng chung.'
-                          : 'Đã lưu mẫu nháp. Chọn người thẩm định trong thư viện.',
+                          : 'Đã lưu mẫu nháp. Mở thư viện để gửi kiểm duyệt.',
                     )
                   }
                 >

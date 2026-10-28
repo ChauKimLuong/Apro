@@ -19,6 +19,12 @@ export type Field = {
 };
 export type Template = {
   print_config?: PrintConfig;
+  leaveDaysConfig?: import('./catalog').LeaveDaysConfig | null;
+  canSubmitRequest?: boolean;
+  canReview?: boolean;
+  canPublish?: boolean;
+  targetUnitId?: string;
+  workingDraft?: { version: number; status: string; isOwner: boolean } | null;
   version: number;
   can_edit: boolean;
   reviewer_name?: string;

@@ -7,7 +7,6 @@ import { Badge, ErrorBox } from '@/components/shared';
 import { useAction } from '@/components/shared/use-action';
 import { DocumentPreview } from '@/features/documents/components/document-preview';
 import { api } from '@/lib/api/client';
-import { useResource } from '@/lib/api/use-resource';
 import type { Template } from '../types';
 import { Paper } from './paper';
 import { TemplateHistory } from './template-history';
@@ -19,12 +18,8 @@ export function TemplateReview({ template, onClose, onReviewed }: {
   onReviewed: () => void;
 }) {
   const action = useAction();
-  const directory = useResource<{ positions: { id: string; name: string; status: string }[] }>('organization');
-  const [approverType, setApproverType] = useState('DIRECT_MANAGER');
-  const [positionId, setPositionId] = useState('');
   const [comment, setComment] = useState('');
   const [commentError, setCommentError] = useState('');
-  const positions = directory.data?.positions.filter((position) => position.status === 'ACTIVE') ?? [];
 
   function decide(decision: 'APPROVE' | 'RETURN') {
     if (decision === 'RETURN' && !comment.trim()) {
@@ -33,11 +28,9 @@ export function TemplateReview({ template, onClose, onReviewed }: {
       return;
     }
     void action.run(async () => {
-      await api('forms/' + template.id + '/review', 'POST', {
-        decision, version: template.version, comment: comment.trim(),
-        ...(decision === 'APPROVE' ? {
-          approverType, targetPositionId: approverType === 'POSITION' ? positionId : null,
-        } : {}),
+      await api('form-templates/' + template.id + '/review', 'POST', {
+        decision, expectedVersion: template.version, expectedSubmittedAt: template.submitted_at,
+        ...(comment.trim() ? { comment: comment.trim() } : {}),
       });
       onReviewed();
     }, decision === 'APPROVE' ? 'Đã thẩm định và lưu mẫu dùng chung.' : 'Đã trả mẫu để nhân viên bổ sung.');
@@ -70,29 +63,7 @@ export function TemplateReview({ template, onClose, onReviewed }: {
             </Link>}
           </div>
           <fieldset className="template-review-fields" disabled={action.busy}>
-            <legend>Thiết lập khi duyệt mẫu</legend>
-            <label className="field-label" htmlFor="template-review-approver">
-              Người duyệt yêu cầu
-              <select id="template-review-approver" value={approverType}
-                onChange={(event) => setApproverType(event.target.value)}>
-                <option value="DIRECT_MANAGER">Quản lý trực tiếp</option>
-                <option value="POSITION">Theo chức danh</option>
-              </select>
-            </label>
-            <p className="template-review-hint">Áp dụng cho các yêu cầu tạo từ mẫu sau khi được duyệt.</p>
-            {approverType === 'POSITION' && <>
-              <label className="field-label" htmlFor="template-review-position">
-                Chức danh <span className="required">*</span>
-                <select id="template-review-position" value={positionId}
-                  disabled={directory.loading || !!directory.error}
-                  onChange={(event) => setPositionId(event.target.value)}>
-                  <option value="">{directory.loading ? 'Đang tải chức danh…' : 'Chọn chức danh'}</option>
-                  {positions.map((position) => <option key={position.id} value={position.id}>{position.name}</option>)}
-                </select>
-              </label>
-              <ErrorBox message={directory.error} />
-              {directory.error && <button type="button" className="button" onClick={directory.reload}>Tải lại chức danh</button>}
-            </>}
+            <legend>Nhận xét kiểm duyệt</legend>
             <label className="field-label" htmlFor="template-review-comment">
               Nhận xét thẩm định
               <textarea id="template-review-comment" rows={5} maxLength={500} value={comment}
@@ -113,7 +84,7 @@ export function TemplateReview({ template, onClose, onReviewed }: {
               <TbArrowBackUp size={18} aria-hidden="true" /> Trả để bổ sung
             </button>
             <button type="button" className="button primary"
-              disabled={action.busy || (approverType === 'POSITION' && (!positions.some((p) => p.id === positionId) || !!directory.error || directory.loading))}
+              disabled={action.busy}
               onClick={() => decide('APPROVE')}>
               <TbCircleCheck size={18} aria-hidden="true" /> {action.busy ? 'Đang xử lý…' : 'Duyệt và lưu mẫu'}
             </button>
