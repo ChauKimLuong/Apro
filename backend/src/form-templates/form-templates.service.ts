@@ -81,6 +81,15 @@ function activeTemplateAssignmentForbidden() {
   });
 }
 
+function templateDeactivationConflict() {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'FORM_TEMPLATE_DEACTIVATION_CONFLICT',
+    message:
+      'Mẫu không còn ở trạng thái đang sử dụng. Vui lòng tải lại danh sách.',
+  });
+}
+
 function reviewNotFound() {
   return new NotFoundException({
     statusCode: 404,
@@ -256,6 +265,43 @@ export class FormTemplatesService {
         name: currentRevision.name,
       })),
     };
+  }
+
+  async deactivateTemplate(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.forms
+      .deactivateTemplate(id, userId, actorAssignmentId)
+      .catch((error: unknown) => {
+        if (isTransactionWriteConflict(error))
+          throw templateDeactivationConflict();
+        throw error;
+      });
+
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'FORM_TEMPLATE_NOT_FOUND',
+          message: 'Không tìm thấy mẫu biểu.',
+        });
+      case 'forbidden':
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'MISSING_PERMISSION',
+          message: 'Phân công đang chọn không có quyền ngừng sử dụng mẫu này.',
+        });
+      case 'conflict':
+        throw templateDeactivationConflict();
+      case 'deactivated':
+        return {
+          code: 'FORM_TEMPLATE_DEACTIVATED',
+          message: 'Đã ngừng sử dụng mẫu biểu.',
+          data: result.data,
+        };
+    }
   }
 
   async getReviewDraft(id: string, userId: string, actorAssignmentId: string) {

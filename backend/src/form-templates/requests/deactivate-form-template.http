@@ -1,0 +1,71 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+
+# Dùng mẫu thử ACTIVE. Cập nhật quyền SYSTEM_ADMIN bằng node prisma/seed-provisioning.cjs --permissions-only.
+# Để thử Quang, cấp vai trò có FORM_MANAGE phạm vi đơn vị cho phân công Giám đốc Khối Công nghệ của Quang.
+# Bật cookie jar và chạy lần lượt theo từng tài khoản.
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi thiếu FORM_MANAGE - 403 MISSING_PERMISSION
+# @prompt divisionTemplateId ID mẫu thử ACTIVE áp dụng cho Khối Công nghệ
+PATCH {{baseUrl}}/form-templates/{{divisionTemplateId}}/deactivate
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Đăng nhập Quang - 200
+# @prompt quangPassword Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang ngừng mẫu Phòng CNTT trực thuộc Khối Công nghệ - 200 FORM_TEMPLATE_DEACTIVATED
+# @prompt scopedDepartmentTemplateId ID mẫu thử ACTIVE riêng cho Phòng CNTT
+PATCH {{baseUrl}}/form-templates/{{scopedDepartmentTemplateId}}/deactivate
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang ngừng mẫu Toàn Công ty A - 403 MISSING_PERMISSION
+# @prompt companyTemplateId ID mẫu thử ACTIVE áp dụng cho Công ty A
+PATCH {{baseUrl}}/form-templates/{{companyTemplateId}}/deactivate
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang ngừng mẫu ở nhánh khác - 403 MISSING_PERMISSION
+# @prompt outsideTemplateId ID mẫu thử ACTIVE thuộc cây đơn vị khác
+PATCH {{baseUrl}}/form-templates/{{outsideTemplateId}}/deactivate
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Đăng nhập An - 200
+# @prompt anPassword Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An ngừng một mẫu Phòng CNTT khác - 200 FORM_TEMPLATE_DEACTIVATED
+# @name deactivated
+# @prompt departmentTemplateId ID mẫu thử ACTIVE riêng cho Phòng CNTT còn lại
+PATCH {{baseUrl}}/form-templates/{{departmentTemplateId}}/deactivate
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Gửi lại cùng yêu cầu - 409 FORM_TEMPLATE_DEACTIVATION_CONFLICT
+PATCH {{baseUrl}}/form-templates/{{deactivated.response.body.$.data.id}}/deactivate
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng nhập Hà - 200
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Chi tiết mẫu vừa ngừng - 404 FORM_TEMPLATE_ACTIVE_NOT_FOUND
+GET {{baseUrl}}/form-templates/active/{{deactivated.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{haAssignmentId}}

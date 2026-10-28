@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Req,
@@ -77,6 +78,19 @@ export class FormTemplatesController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.forms.getActiveTemplate(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':id/deactivate')
+  @UseGuards(AuthSessionGuard)
+  deactivateTemplate(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.deactivateTemplate(
       id,
       request.authUser.id,
       readActorAssignmentId(request),

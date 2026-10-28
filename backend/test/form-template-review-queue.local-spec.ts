@@ -832,6 +832,203 @@ describe('Form template review queue (local e2e)', () => {
     });
   });
 
+  describe('template deactivation', () => {
+    let managerRoleId: string | undefined;
+
+    beforeAll(async () => {
+      const role = await database.systemRole.create({
+        data: {
+          code: 'WORKFLOW_MANAGER',
+          name: 'Scoped template manager',
+          rolePermissions: {
+            create: { permission: { connect: { code: 'FORM_MANAGE' } } },
+          },
+          roleAssignments: {
+            create: {
+              employeeAssignmentId: assignments.quang,
+              scopeType: 'ORGANIZATIONAL_UNIT',
+              validFrom: new Date(),
+            },
+          },
+        },
+        select: { id: true },
+      });
+      managerRoleId = role.id;
+    });
+
+    afterAll(async () => {
+      if (!managerRoleId) return;
+      const where = { systemRoleId: managerRoleId };
+      await database.$transaction([
+        database.roleAssignment.deleteMany({ where }),
+        database.rolePermission.deleteMany({ where }),
+        database.systemRole.delete({ where: { id: managerRoleId } }),
+      ]);
+    });
+
+    async function approved(
+      targetOrganizationalUnitId: string = units.department,
+    ) {
+      const author =
+        targetOrganizationalUnitId === units.otherCompany ? 'member' : 'ha';
+      const draft = await sendForReview(
+        agents[author],
+        assignments[author],
+        targetOrganizationalUnitId,
+      );
+      await review(agents.an, assignments.an, draft).expect(200);
+      return draft;
+    }
+
+    function deactivate(agent: Agent, assignmentId: string, id: string) {
+      return agent
+        .patch(`${templatesPath}/${id}/deactivate`)
+        .set(header, assignmentId);
+    }
+
+    it('allows An to deactivate a department template and retains the revision with its audit history', async () => {
+      const draft = await approved();
+      const before = await agents.ha
+        .get(activePath)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(
+        (before.body as { data: Draft[] }).data.map(({ id }) => id),
+      ).toContain(draft.id);
+
+      const response = await deactivate(
+        agents.an,
+        assignments.an,
+        draft.id,
+      ).expect(200);
+      expect(response.body).toMatchObject({
+        code: 'FORM_TEMPLATE_DEACTIVATED',
+        data: { id: draft.id, version: draft.version, status: 'INACTIVE' },
+      });
+      const after = await agents.ha
+        .get(activePath)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(
+        (after.body as { data: Draft[] }).data.map(({ id }) => id),
+      ).not.toContain(draft.id);
+      await agents.ha
+        .get(`${activePath}/${draft.id}`)
+        .set(header, assignments.ha)
+        .expect(404);
+
+      const stored = await database.formTemplate.findUniqueOrThrow({
+        where: { id: draft.id },
+        select: {
+          reviewerAssignmentId: true,
+          currentRevision: {
+            select: { version: true, fields: { select: { key: true } } },
+          },
+          auditLogs: {
+            select: { actorAssignmentId: true, eventType: true, details: true },
+          },
+        },
+      });
+      expect(stored.reviewerAssignmentId).toBe(assignments.an);
+      expect(stored.currentRevision).toEqual({
+        version: draft.version,
+        fields: [{ key: 'purpose' }],
+      });
+      expect(stored.auditLogs.map(({ eventType }) => eventType).sort()).toEqual(
+        [
+          'FORM_TEMPLATE_APPROVED',
+          'FORM_TEMPLATE_DEACTIVATED',
+          'FORM_TEMPLATE_SUBMITTED',
+        ],
+      );
+      expect(
+        stored.auditLogs.find(
+          ({ eventType }) => eventType === 'FORM_TEMPLATE_DEACTIVATED',
+        ),
+      ).toMatchObject({
+        actorAssignmentId: assignments.an,
+        details: {
+          version: draft.version,
+          targetOrganizationalUnitId: units.department,
+        },
+      });
+    });
+
+    it('applies FORM_MANAGE to Quang’s division and descendants only and exposes the current permission in detail', async () => {
+      const division = await approved(units.division);
+      const department = await approved();
+      const company = await approved(units.company);
+      const other = await approved(units.otherCompany);
+      const path = `${activePath}/${division.id}`;
+
+      const quangView = await agents.quang
+        .get(path)
+        .set(header, assignments.quang)
+        .expect(200);
+      const chiView = await agents.chi
+        .get(path)
+        .set(header, assignments.chi)
+        .expect(200);
+      expect(quangView.body).toMatchObject({ data: { canDeactivate: true } });
+      expect(chiView.body).toMatchObject({ data: { canDeactivate: false } });
+      await deactivate(agents.chi, assignments.chi, division.id).expect(403);
+      await deactivate(agents.chi, assignments.quang, division.id).expect(403);
+      for (const target of [company, other]) {
+        const denied = await deactivate(
+          agents.quang,
+          assignments.quang,
+          target.id,
+        ).expect(403);
+        expect(denied.body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      }
+
+      await deactivate(agents.quang, assignments.quang, division.id).expect(
+        200,
+      );
+      await deactivate(agents.quang, assignments.quang, department.id).expect(
+        200,
+      );
+    });
+
+    it('records one deactivation when two requests race', async () => {
+      const draft = await approved();
+      const responses = await Promise.all([
+        deactivate(agents.an, assignments.an, draft.id),
+        deactivate(agents.quang, assignments.quang, draft.id),
+      ]);
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(
+        responses.find(({ status }) => status === 409)?.body,
+      ).toMatchObject({
+        code: 'FORM_TEMPLATE_DEACTIVATION_CONFLICT',
+      });
+      await expect(
+        database.auditLog.count({
+          where: {
+            formTemplateId: draft.id,
+            eventType: 'FORM_TEMPLATE_DEACTIVATED',
+          },
+        }),
+      ).resolves.toBe(1);
+      await deactivate(agents.an, assignments.an, draft.id).expect(409);
+    });
+
+    it('rejects invalid requests and templates outside the active state', async () => {
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const path = `${templatesPath}/${draft.id}/deactivate`;
+      await request(app.getHttpServer())
+        .patch(path)
+        .set(header, assignments.an)
+        .expect(401);
+      await agents.an.patch(path).expect(400);
+      await deactivate(agents.an, assignments.an, 'invalid-id').expect(400);
+      await deactivate(agents.an, assignments.an, randomUUID()).expect(404);
+      await deactivate(agents.an, assignments.an, draft.id).expect(409);
+      await submit(agents.ha, assignments.ha, draft).expect(200);
+      await deactivate(agents.an, assignments.an, draft.id).expect(409);
+    });
+  });
+
   describe('approved template catalog', () => {
     const active = {} as Record<
       'department' | 'division' | 'company' | 'otherCompany',
