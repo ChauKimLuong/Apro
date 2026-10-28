@@ -457,7 +457,11 @@ export class FormTemplatesRepository {
     draft: UpdateFormTemplateDraftDto,
     createdByAssignmentId: string,
   ) {
-    const scope = { id, createdByAssignmentId, status: 'DRAFT' } as const;
+    const scope = {
+      id,
+      createdByAssignmentId,
+      status: { in: ['DRAFT', 'RETURNED'] },
+    } satisfies Prisma.FormTemplateWhereInput;
     const targetId = draft.targetOrganizationalUnitId?.toLowerCase();
 
     return this.database.$transaction(
@@ -487,10 +491,14 @@ export class FormTemplatesRepository {
         const [template] = await tx.formTemplate.updateManyAndReturn({
           where: { ...scope, version: draft.expectedVersion },
           data: {
+            status: 'DRAFT',
             version: { increment: 1 },
             targetOrganizationalUnitId: targetId,
+            submittedAt: null,
+            reviewerAssignmentId: null,
+            reviewedAt: null,
           },
-          select: draftSelect,
+          select: { ...draftSelect, reviewComment: true },
         });
 
         if (!template) {
