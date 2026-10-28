@@ -12,6 +12,7 @@ import { DatabaseService } from '../src/database/database.service';
 const header = 'X-Employee-Assignment-Id';
 const templatesPath = '/form-templates';
 const activePath = `${templatesPath}/active`;
+const managePath = `${templatesPath}/manage`;
 const queuePath = `${templatesPath}/review-queue`;
 const targetUnitsPath = `${templatesPath}/target-units`;
 const draftPath = (id: string) => `${templatesPath}/drafts/${id}`;
@@ -832,7 +833,7 @@ describe('Form template review queue (local e2e)', () => {
     });
   });
 
-  describe('template deactivation', () => {
+  describe('template management', () => {
     let managerRoleId: string | undefined;
 
     beforeAll(async () => {
@@ -885,6 +886,81 @@ describe('Form template review queue (local e2e)', () => {
         .patch(`${templatesPath}/${id}/deactivate`)
         .set(header, assignmentId);
     }
+
+    async function managedTemplates(agent: Agent, assignmentId: string) {
+      const response = await agent
+        .get(managePath)
+        .set(header, assignmentId)
+        .expect(200);
+      return (
+        response.body as {
+          data: Array<Draft & { status: 'ACTIVE' | 'INACTIVE' }>;
+        }
+      ).data;
+    }
+
+    it('lists department templates for An and limits Quang to the division and its descendants', async () => {
+      const department = await approved();
+      const division = await approved(units.division);
+      const company = await approved(units.company);
+      const outside = await approved(units.otherCompany);
+      const pending = await sendForReview();
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const testIds = [
+        department,
+        division,
+        company,
+        outside,
+        pending,
+        draft,
+      ].map(({ id }) => id);
+
+      const global = await managedTemplates(agents.an, assignments.an);
+      const globalIds = global
+        .map(({ id }) => id)
+        .filter((id) => testIds.includes(id));
+      expect(globalIds.sort()).toEqual(
+        [department.id, division.id, company.id, outside.id].sort(),
+      );
+      expect(global.find(({ id }) => id === department.id)).toMatchObject({
+        status: 'ACTIVE',
+        version: department.version,
+        targetOrganizationalUnit: { id: units.department },
+      });
+
+      const scoped = await managedTemplates(agents.quang, assignments.quang);
+      const scopedIds = scoped
+        .map(({ id }) => id)
+        .filter((id) => testIds.includes(id));
+      expect(scopedIds.sort()).toEqual([department.id, division.id].sort());
+
+      await deactivate(agents.quang, assignments.quang, department.id).expect(
+        200,
+      );
+      const updated = await managedTemplates(agents.quang, assignments.quang);
+      expect(updated.find(({ id }) => id === department.id)).toMatchObject({
+        status: 'INACTIVE',
+      });
+      await agents.ha
+        .get(`${activePath}/${department.id}`)
+        .set(header, assignments.ha)
+        .expect(404);
+    });
+
+    it('rejects Chi without FORM_MANAGE even if the selected header points to Quang’s assignment', async () => {
+      await request(app.getHttpServer())
+        .get(managePath)
+        .set(header, assignments.an)
+        .expect(401);
+      await agents.an.get(managePath).expect(400);
+      for (const actorId of [assignments.chi, assignments.quang]) {
+        const denied = await agents.chi
+          .get(managePath)
+          .set(header, actorId)
+          .expect(403);
+        expect(denied.body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      }
+    });
 
     it('allows An to deactivate a department template and retains the revision with its audit history', async () => {
       const draft = await approved();

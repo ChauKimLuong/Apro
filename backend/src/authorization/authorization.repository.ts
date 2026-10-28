@@ -256,18 +256,14 @@ export class AuthorizationRepository {
     });
   }
 
-  findFormReviewGrants(
+  findAssignmentPermissionScopes(
     userId: string,
     actorAssignmentId: string,
+    code: PermissionCode,
     tx: Prisma.TransactionClient,
   ) {
     return tx.roleAssignment.findMany({
-      where: activeGrantWhere(
-        userId,
-        actorAssignmentId,
-        'FORM_REVIEW',
-        new Date(),
-      ),
+      where: activeGrantWhere(userId, actorAssignmentId, code, new Date()),
       select: {
         scopeType: true,
         employeeAssignment: { select: { organizationalUnitId: true } },
@@ -298,16 +294,13 @@ export class AuthorizationRepository {
     targetUnitId: string,
     tx?: Prisma.TransactionClient,
   ): Promise<boolean> {
-    const now = new Date();
-
     const check = async (client: Prisma.TransactionClient) => {
-      const grants = await client.roleAssignment.findMany({
-        where: activeGrantWhere(userId, actorAssignmentId, code, now),
-        select: {
-          scopeType: true,
-          employeeAssignment: { select: { organizationalUnitId: true } },
-        },
-      });
+      const grants = await this.findAssignmentPermissionScopes(
+        userId,
+        actorAssignmentId,
+        code,
+        client,
+      );
 
       if (grants.some((grant) => grant.scopeType === 'GLOBAL')) return true;
       if (grants.length === 0) return false;

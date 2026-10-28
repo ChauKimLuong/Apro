@@ -224,6 +224,27 @@ export class FormTemplatesService {
     };
   }
 
+  async listManagedTemplates(userId: string, actorAssignmentId: string) {
+    const templates = await this.forms.listManagedTemplates(
+      userId,
+      actorAssignmentId,
+    );
+    if (templates === null) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'MISSING_PERMISSION',
+        message: 'Phân công đang chọn không có quyền quản lý mẫu biểu.',
+      });
+    }
+
+    return {
+      data: templates.map(({ currentRevision, ...template }) => ({
+        ...template,
+        name: currentRevision.name,
+      })),
+    };
+  }
+
   async getActiveTemplate(
     id: string,
     userId: string,

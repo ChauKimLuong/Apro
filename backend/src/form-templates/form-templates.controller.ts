@@ -71,6 +71,15 @@ export class FormTemplatesController {
     );
   }
 
+  @Get('manage')
+  @UseGuards(AuthSessionGuard)
+  listManagedTemplates(@Req() request: AuthenticatedRequest) {
+    return this.forms.listManagedTemplates(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('active/:id')
   @UseGuards(AuthSessionGuard)
   getActiveTemplate(

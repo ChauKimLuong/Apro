@@ -1,0 +1,46 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Chuẩn bị mẫu đã duyệt ở Công ty A, Khối Công nghệ, Phòng CNTT và một nhánh khác.
+# Dùng SYSTEM_ADMIN của An. Cấp FORM_MANAGE phạm vi đơn vị cho phân công Giám đốc Khối Công nghệ của Quang.
+# Bật cookie jar và chạy lần lượt.
+
+### Đăng nhập An - 200
+# @prompt anPassword Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An thấy mẫu Phòng CNTT và các nhánh khác - 200
+GET {{baseUrl}}/form-templates/manage
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng nhập Quang - 200
+# @prompt quangPassword Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang chỉ thấy mẫu của Khối Công nghệ và đơn vị con - 200
+# Dùng deactivate-form-template.http rồi tải lại danh sách để thấy mẫu vẫn còn với status INACTIVE.
+GET {{baseUrl}}/form-templates/manage
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi thiếu FORM_MANAGE - 403 MISSING_PERMISSION
+GET {{baseUrl}}/form-templates/manage
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Chi gửi ID phân công của Quang - 403 MISSING_PERMISSION
+GET {{baseUrl}}/form-templates/manage
+X-Employee-Assignment-Id: {{quangAssignmentId}}

@@ -71,6 +71,18 @@ async function collectBranchIds(
   return [...seen];
 }
 
+function collectOrganizationalBranchIds(
+  tx: Prisma.TransactionClient,
+  unitId: string,
+) {
+  return collectBranchIds(unitId, (parentIds) =>
+    tx.organizationalUnit.findMany({
+      where: { parentId: { in: parentIds } },
+      select: { id: true },
+    }),
+  );
+}
+
 @Injectable()
 export class FormTemplatesRepository {
   constructor(
@@ -125,6 +137,46 @@ export class FormTemplatesRepository {
             currentRevision: {
               select: { name: true, _count: { select: { fields: true } } },
             },
+          },
+        });
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  listManagedTemplates(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'FORM_MANAGE',
+          tx,
+        );
+        const [grant] = grants;
+        if (!grant) return null;
+
+        const where: Prisma.FormTemplateWhereInput = {
+          status: { in: ['ACTIVE', 'INACTIVE'] },
+        };
+        if (!grants.some(({ scopeType }) => scopeType === 'GLOBAL')) {
+          const unitIds = await collectOrganizationalBranchIds(
+            tx,
+            grant.employeeAssignment.organizationalUnitId,
+          );
+          where.targetOrganizationalUnitId = { in: unitIds };
+        }
+
+        return tx.formTemplate.findMany({
+          where,
+          orderBy: [
+            { reviewedAt: { sort: 'desc', nulls: 'last' } },
+            { id: 'asc' },
+          ],
+          select: {
+            ...activeTemplateSelect,
+            status: true,
+            currentRevision: { select: { name: true } },
           },
         });
       },
@@ -340,9 +392,10 @@ export class FormTemplatesRepository {
     userId: string,
     actorAssignmentId: string,
   ): Promise<Prisma.FormTemplateWhereInput | null> {
-    const grants = await this.authorization.findFormReviewGrants(
+    const grants = await this.authorization.findAssignmentPermissionScopes(
       userId,
       actorAssignmentId,
+      'FORM_REVIEW',
       tx,
     );
     const [grant] = grants;
@@ -361,11 +414,9 @@ export class FormTemplatesRepository {
           select: { id: true },
         }),
       ),
-      collectBranchIds(grant.employeeAssignment.organizationalUnitId, (ids) =>
-        tx.organizationalUnit.findMany({
-          where: { parentId: { in: ids } },
-          select: { id: true },
-        }),
+      collectOrganizationalBranchIds(
+        tx,
+        grant.employeeAssignment.organizationalUnitId,
       ),
     ]);
 
