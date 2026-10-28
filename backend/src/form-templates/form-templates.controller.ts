@@ -106,6 +106,19 @@ export class FormTemplatesController {
     );
   }
 
+  @Patch(':id/reactivate')
+  @UseGuards(AuthSessionGuard)
+  reactivateTemplate(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.reactivateTemplate(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('review-queue')
   @UseGuards(AuthSessionGuard)
   listReviewQueue(@Req() request: AuthenticatedRequest) {

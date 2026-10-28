@@ -1,0 +1,53 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+
+# Dùng mẫu thử đã ngừng áp dụng riêng cho Phòng CNTT. Lấy ID từ list-managed-form-templates.http.
+# Cấp FORM_MANAGE theo đơn vị cho phân công Giám đốc Khối Công nghệ của Quang.
+# Bật cookie jar và chạy lần lượt.
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi thiếu FORM_MANAGE - 403 MISSING_PERMISSION
+# @prompt departmentTemplateId ID mẫu thử INACTIVE riêng cho Phòng CNTT
+PATCH {{baseUrl}}/form-templates/{{departmentTemplateId}}/reactivate
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Đăng nhập Quang - 200
+# @prompt quangPassword Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang kích hoạt lại mẫu của cấp công ty - 403 MISSING_PERMISSION
+# @prompt companyTemplateId ID mẫu thử INACTIVE áp dụng cho Công ty A
+PATCH {{baseUrl}}/form-templates/{{companyTemplateId}}/reactivate
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang kích hoạt lại mẫu Phòng CNTT trực thuộc khối - 200 FORM_TEMPLATE_REACTIVATED
+# @name reactivated
+# @prompt departmentTemplateId ID mẫu thử INACTIVE riêng cho Phòng CNTT
+PATCH {{baseUrl}}/form-templates/{{departmentTemplateId}}/reactivate
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Gửi lại khi mẫu đã hoạt động - 409 FORM_TEMPLATE_REACTIVATION_CONFLICT
+PATCH {{baseUrl}}/form-templates/{{reactivated.response.body.$.data.id}}/reactivate
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Đăng nhập Hà - 200
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà thấy phiên bản đã duyệt xuất hiện lại - 200
+GET {{baseUrl}}/form-templates/active/{{reactivated.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{haAssignmentId}}

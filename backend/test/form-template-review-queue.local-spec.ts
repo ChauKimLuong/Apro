@@ -887,6 +887,12 @@ describe('Form template review queue (local e2e)', () => {
         .set(header, assignmentId);
     }
 
+    function reactivate(agent: Agent, assignmentId: string, id: string) {
+      return agent
+        .patch(`${templatesPath}/${id}/reactivate`)
+        .set(header, assignmentId);
+    }
+
     async function managedTemplates(agent: Agent, assignmentId: string) {
       const response = await agent
         .get(managePath)
@@ -1087,6 +1093,147 @@ describe('Form template review queue (local e2e)', () => {
         }),
       ).resolves.toBe(1);
       await deactivate(agents.an, assignments.an, draft.id).expect(409);
+    });
+
+    it('restores the approved revision in Hà’s catalog when Quang reactivates a department template', async () => {
+      const department = await approved();
+      const division = await approved(units.division);
+      const path = `${activePath}/${department.id}`;
+      const openAsHa = () => agents.ha.get(path).set(header, assignments.ha);
+      const before = await openAsHa().expect(200);
+      await deactivate(agents.an, assignments.an, department.id).expect(200);
+      await deactivate(agents.an, assignments.an, division.id).expect(200);
+      await openAsHa().expect(404);
+
+      const result = await reactivate(
+        agents.quang,
+        assignments.quang,
+        department.id,
+      ).expect(200);
+      expect(result.body).toMatchObject({
+        code: 'FORM_TEMPLATE_REACTIVATED',
+        data: {
+          id: department.id,
+          status: 'ACTIVE',
+          version: department.version,
+        },
+      });
+      const restored = await openAsHa().expect(200);
+      expect(restored.body).toEqual(before.body);
+      const managed = await managedTemplates(agents.quang, assignments.quang);
+      expect(managed.find(({ id }) => id === department.id)).toMatchObject({
+        status: 'ACTIVE',
+      });
+
+      const audit = await database.auditLog.findFirstOrThrow({
+        where: {
+          formTemplateId: department.id,
+          eventType: 'FORM_TEMPLATE_REACTIVATED',
+        },
+      });
+      expect(audit).toMatchObject({
+        actorAssignmentId: assignments.quang,
+        details: {
+          version: department.version,
+          targetOrganizationalUnitId: units.department,
+        },
+      });
+      await reactivate(agents.quang, assignments.quang, division.id).expect(
+        200,
+      );
+    });
+
+    it('rejects reactivation without FORM_MANAGE and outside Quang’s organizational scope', async () => {
+      const division = await approved(units.division);
+      const parent = await approved(units.company);
+      const outside = await approved(units.otherCompany);
+      for (const { id } of [division, parent, outside]) {
+        await deactivate(agents.an, assignments.an, id).expect(200);
+      }
+
+      const denied = await reactivate(
+        agents.chi,
+        assignments.chi,
+        division.id,
+      ).expect(403);
+      expect(denied.body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      await reactivate(agents.chi, assignments.quang, division.id).expect(403);
+      for (const { id } of [parent, outside]) {
+        await reactivate(agents.quang, assignments.quang, id).expect(403);
+      }
+      await reactivate(agents.an, assignments.an, outside.id).expect(200);
+    });
+
+    it('keeps the template inactive when its target unit is inactive', async () => {
+      const draft = await approved();
+      await deactivate(agents.an, assignments.an, draft.id).expect(200);
+      const unit = { id: units.department };
+      await database.organizationalUnit.update({
+        where: unit,
+        data: { status: 'INACTIVE' },
+      });
+      try {
+        const response = await reactivate(
+          agents.quang,
+          assignments.quang,
+          draft.id,
+        ).expect(409);
+        expect(response.body).toMatchObject({
+          code: 'FORM_TEMPLATE_TARGET_UNIT_INACTIVE',
+        });
+        await expect(
+          database.formTemplate.findUniqueOrThrow({ where: { id: draft.id } }),
+        ).resolves.toMatchObject({ status: 'INACTIVE' });
+        await expect(
+          database.auditLog.count({
+            where: {
+              formTemplateId: draft.id,
+              eventType: 'FORM_TEMPLATE_REACTIVATED',
+            },
+          }),
+        ).resolves.toBe(0);
+      } finally {
+        await database.organizationalUnit.update({
+          where: unit,
+          data: { status: 'ACTIVE' },
+        });
+      }
+    });
+
+    it('records one reactivation when two requests race and rejects another activation', async () => {
+      const draft = await approved();
+      await deactivate(agents.an, assignments.an, draft.id).expect(200);
+      const responses = await Promise.all([
+        reactivate(agents.an, assignments.an, draft.id),
+        reactivate(agents.quang, assignments.quang, draft.id),
+      ]);
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(
+        responses.find(({ status }) => status === 409)?.body,
+      ).toMatchObject({
+        code: 'FORM_TEMPLATE_REACTIVATION_CONFLICT',
+      });
+      await reactivate(agents.an, assignments.an, draft.id).expect(409);
+      await expect(
+        database.auditLog.count({
+          where: {
+            formTemplateId: draft.id,
+            eventType: 'FORM_TEMPLATE_REACTIVATED',
+          },
+        }),
+      ).resolves.toBe(1);
+    });
+
+    it('rejects reactivation for an unknown ID or a template that is still a draft', async () => {
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const path = `${templatesPath}/${draft.id}/reactivate`;
+      await request(app.getHttpServer())
+        .patch(path)
+        .set(header, assignments.an)
+        .expect(401);
+      await agents.an.patch(path).expect(400);
+      await reactivate(agents.an, assignments.an, randomUUID()).expect(404);
+      await reactivate(agents.an, assignments.an, draft.id).expect(409);
     });
 
     it('rejects invalid requests and templates outside the active state', async () => {

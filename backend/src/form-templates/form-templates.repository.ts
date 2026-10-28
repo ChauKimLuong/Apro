@@ -216,12 +216,22 @@ export class FormTemplatesRepository {
     );
   }
 
-  deactivateTemplate(id: string, userId: string, actorAssignmentId: string) {
+  changeTemplateUsage(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+    status: 'ACTIVE' | 'INACTIVE',
+  ) {
+    const reactivating = status === 'ACTIVE';
+
     return this.database.$transaction(
       async (tx) => {
         const target = await tx.formTemplate.findUnique({
           where: { id },
-          select: { targetOrganizationalUnitId: true },
+          select: {
+            targetOrganizationalUnitId: true,
+            targetOrganizationalUnit: { select: { status: true } },
+          },
         });
         if (!target) return { kind: 'not-found' } as const;
 
@@ -234,9 +244,16 @@ export class FormTemplatesRepository {
         );
         if (!allowed) return { kind: 'forbidden' } as const;
 
+        if (
+          reactivating &&
+          target.targetOrganizationalUnit.status !== 'ACTIVE'
+        ) {
+          return { kind: 'inactive-unit' } as const;
+        }
+
         const [template] = await tx.formTemplate.updateManyAndReturn({
-          where: { id, status: 'ACTIVE' },
-          data: { status: 'INACTIVE' },
+          where: { id, status: reactivating ? 'INACTIVE' : 'ACTIVE' },
+          data: { status },
           select: { id: true, status: true, version: true },
         });
         if (!template) return { kind: 'conflict' } as const;
@@ -245,7 +262,9 @@ export class FormTemplatesRepository {
           data: {
             formTemplateId: id,
             actorAssignmentId,
-            eventType: 'FORM_TEMPLATE_DEACTIVATED',
+            eventType: reactivating
+              ? 'FORM_TEMPLATE_REACTIVATED'
+              : 'FORM_TEMPLATE_DEACTIVATED',
             details: {
               version: template.version,
               targetOrganizationalUnitId: target.targetOrganizationalUnitId,
@@ -253,7 +272,7 @@ export class FormTemplatesRepository {
           },
         });
 
-        return { kind: 'deactivated', data: template } as const;
+        return { kind: 'updated', data: template } as const;
       },
       { isolationLevel: 'Serializable' },
     );
