@@ -81,6 +81,14 @@ function activeTemplateAssignmentForbidden() {
   });
 }
 
+function managedTemplateForbidden() {
+  return new ForbiddenException({
+    statusCode: 403,
+    code: 'MISSING_PERMISSION',
+    message: 'Phân công đang chọn không có quyền quản lý mẫu biểu.',
+  });
+}
+
 function templateUsageConflict(reactivating: boolean) {
   return new ConflictException({
     statusCode: 409,
@@ -232,19 +240,56 @@ export class FormTemplatesService {
       userId,
       actorAssignmentId,
     );
-    if (templates === null) {
-      throw new ForbiddenException({
-        statusCode: 403,
-        code: 'MISSING_PERMISSION',
-        message: 'Phân công đang chọn không có quyền quản lý mẫu biểu.',
-      });
-    }
+    if (templates === null) throw managedTemplateForbidden();
 
     return {
       data: templates.map(({ currentRevision, ...template }) => ({
         ...template,
         name: currentRevision.name,
       })),
+    };
+  }
+
+  async getManagedTemplateHistory(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.forms.findManagedTemplateHistory(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw managedTemplateForbidden();
+    if (result.kind === 'not-found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'FORM_TEMPLATE_MANAGED_NOT_FOUND',
+        message: 'Không tìm thấy mẫu biểu trong phạm vi quản lý của bạn.',
+      });
+    }
+
+    const { code, currentRevision, auditLogs } = result.data;
+    return {
+      data: {
+        id: result.data.id,
+        code,
+        name: currentRevision.name,
+        events: auditLogs.map(({ actor, details, ...event }) => {
+          const payload =
+            details && typeof details === 'object' && !Array.isArray(details)
+              ? details
+              : undefined;
+          const version = payload?.version;
+          const comment = payload?.comment;
+          return {
+            ...event,
+            actorName: actor.user.fullName,
+            version: typeof version === 'number' ? version : null,
+            comment: typeof comment === 'string' ? comment : null,
+          };
+        }),
+      },
     };
   }
 

@@ -144,28 +144,42 @@ export class FormTemplatesRepository {
     );
   }
 
+  private async managedTemplateScope(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    actorAssignmentId: string,
+  ): Promise<Prisma.FormTemplateWhereInput | null> {
+    const grants = await this.authorization.findAssignmentPermissionScopes(
+      userId,
+      actorAssignmentId,
+      'FORM_MANAGE',
+      tx,
+    );
+    const [grant] = grants;
+    if (!grant) return null;
+
+    const where: Prisma.FormTemplateWhereInput = {
+      status: { in: ['ACTIVE', 'INACTIVE'] },
+    };
+    if (!grants.some(({ scopeType }) => scopeType === 'GLOBAL')) {
+      const unitIds = await collectOrganizationalBranchIds(
+        tx,
+        grant.employeeAssignment.organizationalUnitId,
+      );
+      where.targetOrganizationalUnitId = { in: unitIds };
+    }
+    return where;
+  }
+
   listManagedTemplates(userId: string, actorAssignmentId: string) {
     return this.database.$transaction(
       async (tx) => {
-        const grants = await this.authorization.findAssignmentPermissionScopes(
+        const where = await this.managedTemplateScope(
+          tx,
           userId,
           actorAssignmentId,
-          'FORM_MANAGE',
-          tx,
         );
-        const [grant] = grants;
-        if (!grant) return null;
-
-        const where: Prisma.FormTemplateWhereInput = {
-          status: { in: ['ACTIVE', 'INACTIVE'] },
-        };
-        if (!grants.some(({ scopeType }) => scopeType === 'GLOBAL')) {
-          const unitIds = await collectOrganizationalBranchIds(
-            tx,
-            grant.employeeAssignment.organizationalUnitId,
-          );
-          where.targetOrganizationalUnitId = { in: unitIds };
-        }
+        if (!where) return null;
 
         return tx.formTemplate.findMany({
           where,
@@ -179,6 +193,46 @@ export class FormTemplatesRepository {
             currentRevision: { select: { name: true } },
           },
         });
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  findManagedTemplateHistory(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.managedTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return { kind: 'forbidden' } as const;
+
+        const template = await tx.formTemplate.findFirst({
+          where: { ...where, id },
+          select: {
+            id: true,
+            code: true,
+            currentRevision: { select: { name: true } },
+            auditLogs: {
+              orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+              select: {
+                id: true,
+                eventType: true,
+                occurredAt: true,
+                details: true,
+                actor: { select: { user: { select: { fullName: true } } } },
+              },
+            },
+          },
+        });
+        if (!template) return { kind: 'not-found' } as const;
+
+        return { kind: 'found', data: template } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );

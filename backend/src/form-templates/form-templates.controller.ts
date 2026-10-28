@@ -80,6 +80,19 @@ export class FormTemplatesController {
     );
   }
 
+  @Get('manage/:id/history')
+  @UseGuards(AuthSessionGuard)
+  getManagedTemplateHistory(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.getManagedTemplateHistory(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('active/:id')
   @UseGuards(AuthSessionGuard)
   getActiveTemplate(

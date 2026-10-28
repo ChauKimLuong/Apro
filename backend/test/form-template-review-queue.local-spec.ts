@@ -13,6 +13,7 @@ const header = 'X-Employee-Assignment-Id';
 const templatesPath = '/form-templates';
 const activePath = `${templatesPath}/active`;
 const managePath = `${templatesPath}/manage`;
+const managedHistoryPath = (id: string) => `${managePath}/${id}/history`;
 const queuePath = `${templatesPath}/review-queue`;
 const targetUnitsPath = `${templatesPath}/target-units`;
 const draftPath = (id: string) => `${templatesPath}/drafts/${id}`;
@@ -904,6 +905,148 @@ describe('Form template review queue (local e2e)', () => {
         }
       ).data;
     }
+
+    it('shows An the processing history and keeps feedback on the old revision after later approval', async () => {
+      const original = await sendForReview();
+      const feedback = 'Bổ sung lý do mua thiết bị.';
+      await review(
+        agents.dung,
+        assignments.dung,
+        original,
+        'RETURN',
+        feedback,
+      ).expect(200);
+
+      const revisedName = 'Đề nghị mua thiết bị đã bổ sung lý do';
+      await agents.ha
+        .put(draftPath(original.id))
+        .set(header, assignments.ha)
+        .send({ expectedVersion: original.version, name: revisedName, fields })
+        .expect(200);
+      const submitted = await submit(agents.ha, assignments.ha, {
+        id: original.id,
+        version: 2,
+      }).expect(200);
+      await review(
+        agents.an,
+        assignments.an,
+        (submitted.body as { data: SubmittedDraft }).data,
+      ).expect(200);
+      await deactivate(agents.quang, assignments.quang, original.id).expect(
+        200,
+      );
+
+      const path = managedHistoryPath(original.id);
+      const inactive = await agents.an
+        .get(path)
+        .set(header, assignments.an)
+        .expect(200);
+      expect(inactive.body).toMatchObject({
+        data: {
+          id: original.id,
+          name: revisedName,
+          events: [
+            {
+              eventType: 'FORM_TEMPLATE_DEACTIVATED',
+              actorName: 'Quang',
+              version: 2,
+              comment: null,
+            },
+            {
+              eventType: 'FORM_TEMPLATE_APPROVED',
+              actorName: 'An',
+              version: 2,
+              comment: null,
+            },
+            {
+              eventType: 'FORM_TEMPLATE_SUBMITTED',
+              actorName: 'Hà',
+              version: 2,
+              comment: null,
+            },
+            {
+              eventType: 'FORM_TEMPLATE_RETURNED',
+              actorName: 'Dũng',
+              version: 1,
+              comment: feedback,
+            },
+            {
+              eventType: 'FORM_TEMPLATE_SUBMITTED',
+              actorName: 'Hà',
+              version: 1,
+              comment: null,
+            },
+          ],
+        },
+      });
+      await reactivate(agents.quang, assignments.quang, original.id).expect(
+        200,
+      );
+      const restored = await agents.an
+        .get(path)
+        .set(header, assignments.an)
+        .expect(200);
+      const { events } = (
+        restored.body as { data: { events: Array<{ occurredAt: string }> } }
+      ).data;
+      expect(events[0]).toMatchObject({
+        eventType: 'FORM_TEMPLATE_REACTIVATED',
+        actorName: 'Quang',
+        version: 2,
+      });
+      expect(events.slice(1)).toEqual(
+        (inactive.body as { data: { events: unknown[] } }).data.events,
+      );
+      const dates = events.map(({ occurredAt }) => Date.parse(occurredAt));
+      expect(dates).toEqual([...dates].sort((left, right) => right - left));
+    });
+
+    it('lets Quang read managed department history and hides other scopes, with 403 for Chi', async () => {
+      const department = await approved();
+      const company = await approved(units.company);
+      const outside = await approved(units.otherCompany);
+      const path = managedHistoryPath(department.id);
+      const own = await agents.quang
+        .get(path)
+        .set(header, assignments.quang)
+        .expect(200);
+      expect(own.body).toMatchObject({ data: { id: department.id } });
+
+      const missing = await agents.quang
+        .get(managedHistoryPath(randomUUID()))
+        .set(header, assignments.quang)
+        .expect(404);
+      expect(missing.body).toMatchObject({
+        code: 'FORM_TEMPLATE_MANAGED_NOT_FOUND',
+      });
+      for (const { id } of [company, outside]) {
+        const hidden = await agents.quang
+          .get(managedHistoryPath(id))
+          .set(header, assignments.quang)
+          .expect(404);
+        expect(hidden.body).toEqual(missing.body);
+      }
+      await agents.an
+        .get(managedHistoryPath(outside.id))
+        .set(header, assignments.an)
+        .expect(200);
+      for (const actorId of [assignments.chi, assignments.quang]) {
+        const denied = await agents.chi
+          .get(path)
+          .set(header, actorId)
+          .expect(403);
+        expect(denied.body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      }
+      await request(app.getHttpServer())
+        .get(path)
+        .set(header, assignments.an)
+        .expect(401);
+      await agents.an.get(path).expect(400);
+      await agents.an
+        .get(managedHistoryPath('invalid-id'))
+        .set(header, assignments.an)
+        .expect(400);
+    });
 
     it('lists department templates for An and limits Quang to the division and its descendants', async () => {
       const department = await approved();
