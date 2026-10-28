@@ -1,0 +1,87 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@companyUnitId = 30000000-0000-4000-8000-000000000101
+
+# Bật cookie jar. An có FORM_REVIEW toàn tổ chức. Quang có FORM_REVIEW ở Khối Công nghệ.
+# Dùng mẫu thử do An mở bản nháp từ bản 3 và đã lưu bản 4; xem review-working-form-template.http để chuẩn bị.
+
+### Đăng nhập An
+# @prompt anPassword Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An xem bản 4 đang soạn - 200, canPublish = true
+# @name workingDraft
+# @prompt templateId ID mẫu thử có bản nháp 4 của An
+GET {{baseUrl}}/form-templates/manage/{{templateId}}/working-draft
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An xuất bản bản 4 trực tiếp - 200 FORM_TEMPLATE_PUBLISHED
+POST {{baseUrl}}/form-templates/manage/{{workingDraft.response.body.$.data.id}}/working-draft/publish
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "expectedVersion": 4 }
+
+### Danh mục đang sử dụng cho thấy bản 4 - 200
+# Dùng mẫu áp dụng cho Công ty A để thấy từ phân công của An.
+GET {{baseUrl}}/form-templates/active/{{workingDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An tạo mẫu nháp lần đầu - 201
+# @name initialDraft
+# @prompt draftCode Mã mẫu mới, ví dụ DIRECT_PUBLISH_001
+POST {{baseUrl}}/form-templates
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{draftCode}}",
+  "name": "Mẫu thử xuất bản lần đầu",
+  "fields": [{ "key": "purpose", "label": "Mục đích", "type": "TEXT" }]
+}
+
+### An xuất bản mẫu lần đầu - 200 FORM_TEMPLATE_PUBLISHED
+POST {{baseUrl}}/form-templates/drafts/{{initialDraft.response.body.$.data.id}}/publish
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "expectedVersion": 1 }
+
+### Đăng nhập Quang
+# @prompt quangPassword Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang soạn mẫu cấp công ty - 201
+# @name outOfScopeDraft
+# @prompt draftCode Mã mẫu mới, ví dụ COMPANY_REVIEW_001
+POST {{baseUrl}}/form-templates
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{draftCode}}",
+  "name": "Mẫu thử cấp công ty",
+  "targetOrganizationalUnitId": "{{companyUnitId}}",
+  "fields": [{ "key": "purpose", "label": "Mục đích", "type": "TEXT" }]
+}
+
+### Quang xuất bản ngoài phạm vi - 403 MISSING_PERMISSION
+POST {{baseUrl}}/form-templates/drafts/{{outOfScopeDraft.response.body.$.data.id}}/publish
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{ "expectedVersion": 1 }
+
+### Quang gửi mẫu cấp công ty vào hàng chờ - 200
+POST {{baseUrl}}/form-templates/drafts/{{outOfScopeDraft.response.body.$.data.id}}/submit
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{ "expectedVersion": 1 }

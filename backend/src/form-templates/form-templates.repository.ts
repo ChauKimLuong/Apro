@@ -3,6 +3,7 @@ import { AuthorizationRepository } from '../authorization/authorization.reposito
 import { DatabaseService } from '../database/database.service';
 import type { Prisma } from '../generated/prisma/client';
 import type { CreateFormTemplateDto } from './dto/create-form-template.dto';
+import type { SaveFormTemplateWorkingDraftDto } from './dto/form-template-working-draft.dto';
 import type { ReviewFormTemplateDto } from './dto/review-form-template.dto';
 import type { UpdateFormTemplateDraftDto } from './dto/update-form-template-draft.dto';
 
@@ -49,6 +50,43 @@ const revisionDetailSelect = {
   name: true,
   fields: { orderBy: { sortOrder: 'asc' }, select: formFieldSelect },
 } satisfies Prisma.FormTemplateRevisionSelect;
+
+const revisionMetadataSelect = {
+  version: true,
+  createdAt: true,
+} satisfies Prisma.FormTemplateRevisionSelect;
+
+const workingDraftSelect = {
+  baseVersion: true,
+  version: true,
+  authorAssignmentId: true,
+  status: true,
+  submittedAt: true,
+  reviewComment: true,
+  revision: { select: revisionDetailSelect },
+} satisfies Prisma.FormTemplateWorkingDraftSelect;
+
+type WorkingDraft = Prisma.FormTemplateWorkingDraftGetPayload<{
+  select: typeof workingDraftSelect;
+}>;
+type WorkingTemplate = Prisma.FormTemplateGetPayload<{
+  select: typeof draftSelect;
+}>;
+
+function workingDraftData(template: WorkingTemplate, draft: WorkingDraft) {
+  const { baseVersion, version, status, submittedAt, reviewComment, revision } =
+    draft;
+  return {
+    ...template,
+    baseVersion,
+    version,
+    status,
+    submittedAt,
+    reviewComment,
+    ...revision,
+    fieldCount: revision.fields.length,
+  };
+}
 
 async function collectBranchIds(
   rootId: string,
@@ -191,11 +229,401 @@ export class FormTemplatesRepository {
             ...activeTemplateSelect,
             status: true,
             currentRevision: { select: { name: true } },
+            workingDraft: {
+              select: { version: true, status: true, authorAssignmentId: true },
+            },
           },
         });
       },
       { isolationLevel: 'RepeatableRead' },
     );
+  }
+
+  private async findWorkingTemplate(
+    tx: Prisma.TransactionClient,
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const template = await tx.formTemplate.findFirst({
+      where: { id, status: { in: ['ACTIVE', 'INACTIVE'] } },
+      select: { ...draftSelect, workingDraft: { select: workingDraftSelect } },
+    });
+    if (!template) return { kind: 'not-found' } as const;
+
+    const allowed = await this.authorization.hasPermissionForUnit(
+      userId,
+      actorAssignmentId,
+      'FORM_MANAGE',
+      template.targetOrganizationalUnitId,
+      tx,
+    );
+    if (!allowed) return { kind: 'forbidden' } as const;
+
+    return { kind: 'found', template } as const;
+  }
+
+  private async findOwnedWorkingDraft(
+    tx: Prisma.TransactionClient,
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.findWorkingTemplate(
+      tx,
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind !== 'found') return result;
+    const { workingDraft: draft, ...template } = result.template;
+    if (!draft) return { kind: 'not-found' } as const;
+    if (draft.authorAssignmentId !== actorAssignmentId)
+      return { kind: 'forbidden' } as const;
+    return { kind: 'found', draft, template } as const;
+  }
+
+  private canPublish(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    actorAssignmentId: string,
+    targetOrganizationalUnitId: string,
+  ) {
+    return this.authorization.hasPermissionForUnit(
+      userId,
+      actorAssignmentId,
+      'FORM_REVIEW',
+      targetOrganizationalUnitId,
+      tx,
+    );
+  }
+
+  private async workingDraftView(
+    tx: Prisma.TransactionClient,
+    template: WorkingTemplate,
+    draft: WorkingDraft,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const canPublish =
+      draft.status === 'DRAFT' &&
+      (await this.canPublish(
+        tx,
+        userId,
+        actorAssignmentId,
+        template.targetOrganizationalUnitId,
+      ));
+    return { ...workingDraftData(template, draft), canPublish };
+  }
+
+  startWorkingDraft(
+    id: string,
+    expectedBaseVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const result = await this.findWorkingTemplate(
+          tx,
+          id,
+          userId,
+          actorAssignmentId,
+        );
+        if (result.kind !== 'found') return result;
+        const { workingDraft: existing, ...template } = result.template;
+        if (
+          template.status !== 'ACTIVE' ||
+          template.version !== expectedBaseVersion
+        ) {
+          return { kind: 'changed' } as const;
+        }
+        if (existing) return { kind: 'draft-exists' } as const;
+
+        const draft = await tx.formTemplateWorkingDraft.create({
+          data: {
+            formTemplateId: id,
+            baseVersion: template.version,
+            version: template.version,
+            authorAssignmentId: actorAssignmentId,
+          },
+          select: workingDraftSelect,
+        });
+        return {
+          kind: 'ok',
+          data: await this.workingDraftView(
+            tx,
+            template,
+            draft,
+            userId,
+            actorAssignmentId,
+          ),
+        } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  getWorkingDraft(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const result = await this.findOwnedWorkingDraft(
+          tx,
+          id,
+          userId,
+          actorAssignmentId,
+        );
+        if (result.kind !== 'found') return result;
+        return {
+          kind: 'ok',
+          data: await this.workingDraftView(
+            tx,
+            result.template,
+            result.draft,
+            userId,
+            actorAssignmentId,
+          ),
+        } as const;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  deleteWorkingDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const result = await this.findOwnedWorkingDraft(
+          tx,
+          id,
+          userId,
+          actorAssignmentId,
+        );
+        if (result.kind !== 'found') return result;
+
+        const { count } = await tx.formTemplateWorkingDraft.deleteMany({
+          where: {
+            formTemplateId: id,
+            authorAssignmentId: actorAssignmentId,
+            version: expectedVersion,
+            status: { in: ['DRAFT', 'RETURNED'] },
+          },
+        });
+        return { kind: count === 1 ? 'deleted' : 'changed' } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  saveWorkingDraft(
+    id: string,
+    input: SaveFormTemplateWorkingDraftDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const result = await this.findOwnedWorkingDraft(
+          tx,
+          id,
+          userId,
+          actorAssignmentId,
+        );
+        if (result.kind !== 'found') return result;
+        const { template, draft } = result;
+        if (
+          draft.status === 'PENDING_REVIEW' ||
+          draft.version !== input.expectedVersion
+        ) {
+          return { kind: 'changed' } as const;
+        }
+
+        const latest = await tx.formTemplateRevision.findFirstOrThrow({
+          where: { formTemplateId: id },
+          orderBy: { version: 'desc' },
+          select: { version: true },
+        });
+        if (latest.version >= 2_147_483_647)
+          return { kind: 'version-limit' } as const;
+
+        const version = latest.version + 1;
+        await this.createRevision(tx, { id, version }, input);
+        const saved = await tx.formTemplateWorkingDraft.update({
+          where: { formTemplateId: id },
+          data: { version, status: 'DRAFT', submittedAt: null },
+          select: workingDraftSelect,
+        });
+        return {
+          kind: 'ok',
+          data: await this.workingDraftView(
+            tx,
+            template,
+            saved,
+            userId,
+            actorAssignmentId,
+          ),
+        } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  submitWorkingDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const result = await this.findOwnedWorkingDraft(
+          tx,
+          id,
+          userId,
+          actorAssignmentId,
+        );
+        if (result.kind !== 'found') return result;
+        const { template, draft } = result;
+        if (draft.status !== 'DRAFT' || draft.version !== expectedVersion)
+          return { kind: 'changed' } as const;
+        if (
+          draft.version === draft.baseVersion ||
+          !draft.revision.fields.length
+        ) {
+          return { kind: 'not-ready' } as const;
+        }
+
+        const submittedAt = new Date();
+        const submitted = await tx.formTemplateWorkingDraft.update({
+          where: { formTemplateId: id },
+          data: { status: 'PENDING_REVIEW', submittedAt, reviewComment: null },
+          select: workingDraftSelect,
+        });
+        await tx.auditLog.create({
+          data: {
+            formTemplateId: id,
+            actorAssignmentId,
+            eventType: 'FORM_TEMPLATE_SUBMITTED',
+            occurredAt: submittedAt,
+            details: {
+              version: draft.version,
+              baseVersion: draft.baseVersion,
+              submittedAt: submittedAt.toISOString(),
+              targetOrganizationalUnitId: template.targetOrganizationalUnitId,
+            },
+          },
+        });
+        return {
+          kind: 'ok',
+          data: { ...workingDraftData(template, submitted), canPublish: false },
+        } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  publishWorkingDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const result = await this.findWorkingTemplate(
+          tx,
+          id,
+          userId,
+          actorAssignmentId,
+        );
+        if (result.kind !== 'found') return result;
+        const { workingDraft: draft, ...template } = result.template;
+        if (draft && draft.authorAssignmentId !== actorAssignmentId)
+          return { kind: 'forbidden' } as const;
+        if (
+          !(await this.canPublish(
+            tx,
+            userId,
+            actorAssignmentId,
+            template.targetOrganizationalUnitId,
+          ))
+        ) {
+          return { kind: 'forbidden' } as const;
+        }
+        if (
+          !draft ||
+          draft.status !== 'DRAFT' ||
+          draft.version !== expectedVersion ||
+          template.version !== draft.baseVersion
+        ) {
+          return { kind: 'changed' } as const;
+        }
+        if (
+          draft.version === draft.baseVersion ||
+          !draft.revision.fields.length
+        )
+          return { kind: 'not-ready' } as const;
+
+        return this.publishRevision(
+          tx,
+          template,
+          draft.version,
+          actorAssignmentId,
+        );
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  private async publishRevision(
+    tx: Prisma.TransactionClient,
+    template: WorkingTemplate,
+    version: number,
+    actorAssignmentId: string,
+  ) {
+    const initial = template.status === 'DRAFT';
+    const publishedAt = new Date();
+    const [published] = await tx.formTemplate.updateManyAndReturn({
+      where: {
+        id: template.id,
+        version: template.version,
+        status: template.status,
+        deletedAt: null,
+      },
+      data: {
+        version,
+        status: initial ? 'ACTIVE' : template.status,
+        reviewerAssignmentId: actorAssignmentId,
+        submittedAt: publishedAt,
+        reviewedAt: publishedAt,
+        reviewComment: null,
+      },
+      select: { id: true, version: true, status: true },
+    });
+    if (!published) return { kind: 'changed' } as const;
+
+    if (!initial)
+      await tx.formTemplateWorkingDraft.delete({
+        where: { formTemplateId: template.id },
+      });
+    await tx.auditLog.create({
+      data: {
+        formTemplateId: template.id,
+        actorAssignmentId,
+        occurredAt: publishedAt,
+        eventType: 'FORM_TEMPLATE_PUBLISHED',
+        details: {
+          version,
+          ...(!initial ? { baseVersion: template.version } : {}),
+          targetOrganizationalUnitId: template.targetOrganizationalUnitId,
+        },
+      },
+    });
+    return { kind: 'published', data: published } as const;
   }
 
   findManagedTemplateHistory(
@@ -233,6 +661,87 @@ export class FormTemplatesRepository {
         if (!template) return { kind: 'not-found' } as const;
 
         return { kind: 'found', data: template } as const;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  findManagedTemplateRevisions(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.managedTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return { kind: 'forbidden' } as const;
+
+        const template = await tx.formTemplate.findFirst({
+          where: { ...where, id },
+          select: {
+            id: true,
+            code: true,
+            version: true,
+            revisions: {
+              orderBy: { version: 'desc' },
+              select: {
+                ...revisionMetadataSelect,
+                name: true,
+                _count: { select: { fields: true } },
+              },
+            },
+          },
+        });
+        if (!template) return { kind: 'not-found' } as const;
+        return { kind: 'found', data: template } as const;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  findManagedTemplateRevision(
+    id: string,
+    version: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.managedTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return { kind: 'forbidden' } as const;
+
+        const template = await tx.formTemplate.findFirst({
+          where: { ...where, id },
+          select: {
+            id: true,
+            code: true,
+            version: true,
+            revisions: {
+              where: { version },
+              take: 1,
+              select: { ...revisionMetadataSelect, ...revisionDetailSelect },
+            },
+          },
+        });
+        const revision = template?.revisions[0];
+        if (!template || !revision) return { kind: 'not-found' } as const;
+        return {
+          kind: 'found',
+          data: {
+            id: template.id,
+            code: template.code,
+            currentVersion: template.version,
+            ...revision,
+          },
+        } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -281,7 +790,7 @@ export class FormTemplatesRepository {
     return this.database.$transaction(
       async (tx) => {
         const target = await tx.formTemplate.findUnique({
-          where: { id },
+          where: { id, deletedAt: null },
           select: {
             targetOrganizationalUnitId: true,
             targetOrganizationalUnit: { select: { status: true } },
@@ -356,7 +865,11 @@ export class FormTemplatesRepository {
 
   listDrafts(createdByAssignmentId: string) {
     return this.database.formTemplate.findMany({
-      where: { status: { in: ['DRAFT', 'RETURNED'] }, createdByAssignmentId },
+      where: {
+        status: { in: ['DRAFT', 'RETURNED'] },
+        createdByAssignmentId,
+        deletedAt: null,
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
         ...draftSelect,
@@ -370,19 +883,106 @@ export class FormTemplatesRepository {
     });
   }
 
-  findDraft(id: string, createdByAssignmentId: string) {
-    return this.database.formTemplate.findFirst({
+  findDraft(id: string, createdByAssignmentId: string, userId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const draft = await tx.formTemplate.findFirst({
+          where: {
+            id,
+            status: { in: ['DRAFT', 'RETURNED'] },
+            createdByAssignmentId,
+            deletedAt: null,
+          },
+          select: {
+            ...draftSelect,
+            reviewComment: true,
+            currentRevision: { select: revisionDetailSelect },
+          },
+        });
+        if (!draft) return null;
+        const canPublish =
+          draft.status === 'DRAFT' &&
+          (await this.canPublish(
+            tx,
+            userId,
+            createdByAssignmentId,
+            draft.targetOrganizationalUnitId,
+          ));
+        return { ...draft, canPublish };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  async deleteInitialDraft(
+    id: string,
+    expectedVersion: number,
+    createdByAssignmentId: string,
+  ) {
+    const owner = { id, createdByAssignmentId, deletedAt: null };
+    const { count } = await this.database.formTemplate.updateMany({
       where: {
-        id,
+        ...owner,
+        version: expectedVersion,
         status: { in: ['DRAFT', 'RETURNED'] },
-        createdByAssignmentId,
       },
-      select: {
-        ...draftSelect,
-        reviewComment: true,
-        currentRevision: { select: revisionDetailSelect },
-      },
+      data: { deletedAt: new Date() },
     });
+    if (count === 1) return { kind: 'deleted' } as const;
+
+    const existing = await this.database.formTemplate.findFirst({
+      where: owner,
+      select: { id: true },
+    });
+    return { kind: existing ? 'changed' : 'not-found' } as const;
+  }
+
+  publishInitialDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const template = await tx.formTemplate.findFirst({
+          where: {
+            id,
+            createdByAssignmentId: actorAssignmentId,
+            deletedAt: null,
+          },
+          select: {
+            ...draftSelect,
+            currentRevision: {
+              select: { _count: { select: { fields: true } } },
+            },
+          },
+        });
+        if (!template) return { kind: 'not-found' } as const;
+        if (
+          !(await this.canPublish(
+            tx,
+            userId,
+            actorAssignmentId,
+            template.targetOrganizationalUnitId,
+          ))
+        ) {
+          return { kind: 'forbidden' } as const;
+        }
+        if (template.status !== 'DRAFT' || template.version !== expectedVersion)
+          return { kind: 'changed' } as const;
+        if (template.currentRevision._count.fields === 0)
+          return { kind: 'not-ready' } as const;
+
+        return this.publishRevision(
+          tx,
+          template,
+          template.version,
+          actorAssignmentId,
+        );
+      },
+      { isolationLevel: 'Serializable' },
+    );
   }
 
   async submitDraft(
@@ -390,7 +990,11 @@ export class FormTemplatesRepository {
     expectedVersion: number,
     actorAssignmentId: string,
   ) {
-    const owner = { id, createdByAssignmentId: actorAssignmentId };
+    const owner = {
+      id,
+      createdByAssignmentId: actorAssignmentId,
+      deletedAt: null,
+    };
 
     const submitted = await this.database.$transaction(async (tx) => {
       const submittedAt = new Date();
@@ -460,11 +1064,14 @@ export class FormTemplatesRepository {
     return { kind: 'changed' } as const;
   }
 
-  private async reviewScopeWhere(
+  private async reviewScopes(
     tx: Prisma.TransactionClient,
     userId: string,
     actorAssignmentId: string,
-  ): Promise<Prisma.FormTemplateWhereInput | null> {
+  ): Promise<{
+    initial: Prisma.FormTemplateWhereInput;
+    working: Prisma.FormTemplateWorkingDraftWhereInput;
+  } | null> {
     const grants = await this.authorization.findAssignmentPermissionScopes(
       userId,
       actorAssignmentId,
@@ -474,32 +1081,31 @@ export class FormTemplatesRepository {
     const [grant] = grants;
     if (!grant) return null;
 
-    const where: Prisma.FormTemplateWhereInput = {
-      creator: { userId: { not: userId } },
+    const author: Prisma.EmployeeAssignmentWhereInput = {
+      userId: { not: userId },
     };
-
-    if (grants.some(({ scopeType }) => scopeType === 'GLOBAL')) return where;
-
-    const [managedIds, unitIds] = await Promise.all([
-      collectBranchIds(actorAssignmentId, (ids) =>
+    const template: Prisma.FormTemplateWhereInput = {};
+    if (!grants.some(({ scopeType }) => scopeType === 'GLOBAL')) {
+      const managedIds = await collectBranchIds(actorAssignmentId, (ids) =>
         tx.employeeAssignment.findMany({
           where: { managerAssignmentId: { in: ids } },
           select: { id: true },
         }),
-      ),
-      collectOrganizationalBranchIds(
+      );
+      const unitIds = await collectOrganizationalBranchIds(
         tx,
         grant.employeeAssignment.organizationalUnitId,
-      ),
-    ]);
+      );
+      author.id = { in: managedIds };
+      author.organizationalUnitId = { in: unitIds };
+      template.targetOrganizationalUnitId = { in: unitIds };
+    }
 
     return {
-      ...where,
-      createdByAssignmentId: { in: managedIds },
-      targetOrganizationalUnitId: { in: unitIds },
-      creator: {
-        userId: { not: userId },
-        organizationalUnitId: { in: unitIds },
+      initial: { ...template, creator: author },
+      working: {
+        template: { ...template, status: { in: ['ACTIVE', 'INACTIVE'] } },
+        author,
       },
     };
   }
@@ -507,26 +1113,46 @@ export class FormTemplatesRepository {
   listReviewQueue(userId: string, actorAssignmentId: string) {
     return this.database.$transaction(
       async (tx) => {
-        const scope = await this.reviewScopeWhere(
-          tx,
-          userId,
-          actorAssignmentId,
-        );
-        if (!scope) return null;
+        const scopes = await this.reviewScopes(tx, userId, actorAssignmentId);
+        if (!scopes) return null;
 
-        return tx.formTemplate.findMany({
-          where: { ...scope, ...waitingForReview },
-          orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+        const templateSelect = {
+          id: true,
+          code: true,
+          targetOrganizationalUnitId: true,
+          targetOrganizationalUnit: { select: targetUnitSelect },
+        } satisfies Prisma.FormTemplateSelect;
+        const initial = await tx.formTemplate.findMany({
+          where: { ...scopes.initial, ...waitingForReview },
           select: {
-            id: true,
-            code: true,
+            ...templateSelect,
             version: true,
             submittedAt: true,
-            targetOrganizationalUnitId: true,
-            targetOrganizationalUnit: { select: targetUnitSelect },
             currentRevision: { select: { name: true } },
           },
         });
+        const working = await tx.formTemplateWorkingDraft.findMany({
+          where: { ...scopes.working, status: 'PENDING_REVIEW' },
+          select: {
+            baseVersion: true,
+            version: true,
+            submittedAt: true,
+            template: { select: templateSelect },
+            revision: { select: { name: true } },
+          },
+        });
+        return [
+          ...initial,
+          ...working.map(({ template, revision, ...item }) => ({
+            ...template,
+            ...item,
+            currentRevision: revision,
+          })),
+        ].sort(
+          (a, b) =>
+            (a.submittedAt?.getTime() ?? 0) - (b.submittedAt?.getTime() ?? 0) ||
+            a.id.localeCompare(b.id),
+        );
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -535,25 +1161,39 @@ export class FormTemplatesRepository {
   findReviewDraft(id: string, userId: string, actorAssignmentId: string) {
     return this.database.$transaction(
       async (tx) => {
-        const scope = await this.reviewScopeWhere(
-          tx,
-          userId,
-          actorAssignmentId,
-        );
-        if (!scope) return { kind: 'forbidden' } as const;
+        const scopes = await this.reviewScopes(tx, userId, actorAssignmentId);
+        if (!scopes) return { kind: 'forbidden' } as const;
 
         const draft = await tx.formTemplate.findFirst({
-          where: { ...scope, ...waitingForReview, id },
+          where: { ...scopes.initial, ...waitingForReview, id },
           select: {
             ...draftSelect,
             submittedAt: true,
             currentRevision: { select: revisionDetailSelect },
           },
         });
+        if (draft) return { kind: 'found', data: draft } as const;
 
-        return draft
-          ? ({ kind: 'found', data: draft } as const)
-          : ({ kind: 'not-found' } as const);
+        const working = await tx.formTemplateWorkingDraft.findFirst({
+          where: {
+            ...scopes.working,
+            formTemplateId: id,
+            status: 'PENDING_REVIEW',
+          },
+          select: { ...workingDraftSelect, template: { select: draftSelect } },
+        });
+        if (!working) return { kind: 'not-found' } as const;
+        return {
+          kind: 'found',
+          data: {
+            ...working.template,
+            baseVersion: working.baseVersion,
+            version: working.version,
+            status: working.status,
+            submittedAt: working.submittedAt,
+            currentRevision: working.revision,
+          },
+        } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -567,12 +1207,23 @@ export class FormTemplatesRepository {
   ) {
     return this.database.$transaction(
       async (tx) => {
-        const scope = await this.reviewScopeWhere(
-          tx,
-          userId,
-          actorAssignmentId,
-        );
-        if (!scope) return { kind: 'forbidden' } as const;
+        const scopes = await this.reviewScopes(tx, userId, actorAssignmentId);
+        if (!scopes) return { kind: 'forbidden' } as const;
+
+        const working = await tx.formTemplateWorkingDraft.findUnique({
+          where: { formTemplateId: id },
+          select: { formTemplateId: true },
+        });
+        if (working) {
+          return this.reviewWorkingDraft(
+            tx,
+            id,
+            input,
+            actorAssignmentId,
+            scopes.working,
+          );
+        }
+        const scope = scopes.initial;
 
         const current = await tx.formTemplate.findFirst({
           where: { ...scope, id },
@@ -644,6 +1295,93 @@ export class FormTemplatesRepository {
     );
   }
 
+  private async reviewWorkingDraft(
+    tx: Prisma.TransactionClient,
+    id: string,
+    input: ReviewFormTemplateDto,
+    actorAssignmentId: string,
+    scope: Prisma.FormTemplateWorkingDraftWhereInput,
+  ) {
+    const draft = await tx.formTemplateWorkingDraft.findFirst({
+      where: { ...scope, formTemplateId: id },
+      select: {
+        baseVersion: true,
+        version: true,
+        status: true,
+        submittedAt: true,
+        template: { select: draftSelect },
+      },
+    });
+    if (!draft) return { kind: 'not-found' } as const;
+    if (
+      draft.status !== 'PENDING_REVIEW' ||
+      draft.version !== input.expectedVersion ||
+      draft.submittedAt?.toISOString() !== input.expectedSubmittedAt
+    ) {
+      return { kind: 'changed' } as const;
+    }
+
+    const approved = input.decision === 'APPROVE';
+    const reviewedAt = new Date();
+    const reviewComment = input.comment ?? null;
+    if (approved) {
+      const promoted = await tx.formTemplate.updateMany({
+        where: {
+          id,
+          version: draft.baseVersion,
+          status: { in: ['ACTIVE', 'INACTIVE'] },
+        },
+        data: {
+          version: draft.version,
+          reviewerAssignmentId: actorAssignmentId,
+          submittedAt: draft.submittedAt,
+          reviewedAt,
+          reviewComment,
+        },
+      });
+      if (promoted.count !== 1) return { kind: 'changed' } as const;
+      await tx.formTemplateWorkingDraft.delete({
+        where: { formTemplateId: id },
+      });
+    } else {
+      await tx.formTemplateWorkingDraft.update({
+        where: { formTemplateId: id },
+        data: { status: 'RETURNED', reviewComment },
+      });
+    }
+
+    await tx.auditLog.create({
+      data: {
+        formTemplateId: id,
+        actorAssignmentId,
+        eventType: approved
+          ? 'FORM_TEMPLATE_APPROVED'
+          : 'FORM_TEMPLATE_RETURNED',
+        occurredAt: reviewedAt,
+        details: {
+          version: draft.version,
+          baseVersion: draft.baseVersion,
+          submittedAt: input.expectedSubmittedAt,
+          targetOrganizationalUnitId: draft.template.targetOrganizationalUnitId,
+          comment: reviewComment,
+        },
+      },
+    });
+
+    return {
+      kind: 'reviewed',
+      data: {
+        ...draft.template,
+        baseVersion: draft.baseVersion,
+        version: draft.version,
+        status: approved ? draft.template.status : 'RETURNED',
+        reviewerAssignmentId: actorAssignmentId,
+        reviewedAt,
+        reviewComment,
+      },
+    } as const;
+  }
+
   private createRevision(
     tx: Prisma.TransactionClient,
     template: { id: string; version: number },
@@ -709,10 +1447,12 @@ export class FormTemplatesRepository {
     id: string,
     draft: UpdateFormTemplateDraftDto,
     createdByAssignmentId: string,
+    userId: string,
   ) {
     const scope = {
       id,
       createdByAssignmentId,
+      deletedAt: null,
       status: { in: ['DRAFT', 'RETURNED'] },
     } satisfies Prisma.FormTemplateWhereInput;
     const targetId = draft.targetOrganizationalUnitId?.toLowerCase();
@@ -769,10 +1509,16 @@ export class FormTemplatesRepository {
         }
 
         const revision = await this.createRevision(tx, template, draft);
+        const canPublish = await this.canPublish(
+          tx,
+          userId,
+          createdByAssignmentId,
+          template.targetOrganizationalUnitId,
+        );
 
         return {
           kind: 'updated',
-          data: { ...template, ...revision },
+          data: { ...template, ...revision, canPublish },
         } as const;
       },
       { isolationLevel: targetId ? 'Serializable' : 'ReadCommitted' },

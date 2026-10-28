@@ -1,0 +1,59 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Dùng backend/test/fixtures/form-template-purchase-revisions.json để tạo và sửa mẫu bằng Hà.
+# Lưu bản 2, gửi kiểm duyệt và dùng An duyệt. Cấp FORM_MANAGE theo đơn vị cho Quang.
+# Bật cookie jar và chạy theo thứ tự.
+
+### Đăng nhập An - 200
+# @prompt anPassword Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An xem danh sách phiên bản - 200, bản 2 rồi bản 1
+# @name versions
+# @prompt templateId ID mẫu đã duyệt của Phòng CNTT
+GET {{baseUrl}}/form-templates/manage/{{templateId}}/revisions
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An mở bản 1 - 200, tên cũ và một trường Mục đích
+GET {{baseUrl}}/form-templates/manage/{{versions.response.body.$.data.id}}/revisions/1
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An mở bản 2 - 200, tên mới và thêm trường Thiết bị
+GET {{baseUrl}}/form-templates/manage/{{versions.response.body.$.data.id}}/revisions/2
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng nhập Quang - 200
+# @prompt quangPassword Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang mở bản 1 trong phạm vi Phòng CNTT - 200
+GET {{baseUrl}}/form-templates/manage/{{versions.response.body.$.data.id}}/revisions/1
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang mở bản 2 trong phạm vi Phòng CNTT - 200
+GET {{baseUrl}}/form-templates/manage/{{versions.response.body.$.data.id}}/revisions/2
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang mở phiên bản chưa tồn tại - 404
+GET {{baseUrl}}/form-templates/manage/{{versions.response.body.$.data.id}}/revisions/3
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi thiếu FORM_MANAGE - 403 MISSING_PERMISSION
+GET {{baseUrl}}/form-templates/manage/{{versions.response.body.$.data.id}}/revisions/1
+X-Employee-Assignment-Id: {{chiAssignmentId}}

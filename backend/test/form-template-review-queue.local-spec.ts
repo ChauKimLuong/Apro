@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -8,12 +10,16 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { createValidationPipe } from '../src/common/pipes/app-validation.pipe';
 import { DatabaseService } from '../src/database/database.service';
+import type { CreateFormTemplateDto } from '../src/form-templates/dto/create-form-template.dto';
+import type { UpdateFormTemplateDraftDto } from '../src/form-templates/dto/update-form-template-draft.dto';
 
 const header = 'X-Employee-Assignment-Id';
 const templatesPath = '/form-templates';
 const activePath = `${templatesPath}/active`;
 const managePath = `${templatesPath}/manage`;
 const managedHistoryPath = (id: string) => `${managePath}/${id}/history`;
+const managedRevisionsPath = (id: string) => `${managePath}/${id}/revisions`;
+const workingDraftPath = (id: string) => `${managePath}/${id}/working-draft`;
 const queuePath = `${templatesPath}/review-queue`;
 const targetUnitsPath = `${templatesPath}/target-units`;
 const draftPath = (id: string) => `${templatesPath}/drafts/${id}`;
@@ -154,6 +160,9 @@ describe('Form template review queue (local e2e)', () => {
     try {
       await database.$transaction(async (tx) => {
         const forms = { in: draftIds };
+        await tx.formTemplateWorkingDraft.deleteMany({
+          where: { formTemplateId: forms },
+        });
         await tx.auditLog.deleteMany({ where: { formTemplateId: forms } });
         await tx.formField.deleteMany({ where: { formTemplateId: forms } });
         await tx.formTemplateRevision.deleteMany({
@@ -248,6 +257,134 @@ describe('Form template review queue (local e2e)', () => {
         comment,
       });
   }
+
+  describe('draft deletion', () => {
+    it('lets the author delete a returned draft and preserves its review history', async () => {
+      const draft = await sendForReview();
+      const path = draftPath(draft.id);
+      const remove = (agent: Agent, actor: string, version: number) =>
+        agent
+          .delete(path)
+          .query({ expectedVersion: version })
+          .set(header, actor);
+
+      await request(app.getHttpServer())
+        .delete(path)
+        .query({ expectedVersion: draft.version })
+        .expect(401);
+      await remove(agents.ha, assignments.ha, draft.version).expect(409);
+      await review(
+        agents.dung,
+        assignments.dung,
+        draft,
+        'RETURN',
+        'Bổ sung mục đích.',
+      ).expect(200);
+      await remove(agents.an, assignments.an, draft.version).expect(404);
+      await remove(agents.ha, assignments.ha, draft.version + 1).expect(409);
+      await remove(agents.ha, assignments.ha, draft.version)
+        .expect(200)
+        .expect({
+          code: 'FORM_TEMPLATE_DRAFT_DELETED',
+          message: 'Đã xóa bản nháp.',
+        });
+
+      await agents.ha.get(path).set(header, assignments.ha).expect(404);
+      await agents.ha
+        .put(path)
+        .set(header, assignments.ha)
+        .send({
+          expectedVersion: draft.version,
+          name: 'Sửa bản đã xóa',
+          fields,
+        })
+        .expect(404);
+      await submit(agents.ha, assignments.ha, draft).expect(404);
+      await remove(agents.ha, assignments.ha, draft.version).expect(404);
+      const list = await agents.ha
+        .get(`${templatesPath}/drafts`)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(
+        (list.body as { data: Draft[] }).data.map(({ id }) => id),
+      ).not.toContain(draft.id);
+      expect(
+        await database.auditLog.count({ where: { formTemplateId: draft.id } }),
+      ).toBe(2);
+    });
+
+    it('discards only the working draft and keeps the published version and saved revision', async () => {
+      const draft = await createDraft(agents.an, assignments.an);
+      await agents.an
+        .post(`${draftPath(draft.id)}/publish`)
+        .set(header, assignments.an)
+        .send({ expectedVersion: 1 })
+        .expect(200);
+      const active = () =>
+        agents.an.get(`${activePath}/${draft.id}`).set(header, assignments.an);
+      const before = (await active().expect(200)).body as {
+        data: ActiveTemplate;
+      };
+      const path = workingDraftPath(draft.id);
+      await agents.quang
+        .delete(path)
+        .query({ expectedVersion: 1 })
+        .set(header, assignments.quang)
+        .expect(403);
+      await agents.an
+        .delete(draftPath(draft.id))
+        .query({ expectedVersion: 1 })
+        .set(header, assignments.an)
+        .expect(409);
+      await agents.an
+        .post(path)
+        .set(header, assignments.an)
+        .send({ expectedBaseVersion: 1 })
+        .expect(201);
+
+      const save = () =>
+        agents.an
+          .put(path)
+          .set(header, assignments.an)
+          .send({ expectedVersion: 1, name: 'Bản nháp phiên bản mới', fields });
+      await save()
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ data: { version: 2 } });
+        });
+      const remove = (version: number) =>
+        agents.an
+          .delete(path)
+          .query({ expectedVersion: version })
+          .set(header, assignments.an);
+      await remove(1).expect(409);
+      await remove(2).expect(200);
+      await agents.an.get(path).set(header, assignments.an).expect(404);
+      expect((await active().expect(200)).body).toEqual(before);
+      expect(
+        await database.formTemplateRevision.count({
+          where: { formTemplateId: draft.id, version: 2 },
+        }),
+      ).toBe(1);
+
+      await agents.an
+        .post(path)
+        .set(header, assignments.an)
+        .send({ expectedBaseVersion: 1 })
+        .expect(201);
+      await save()
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ data: { version: 3 } });
+        });
+      await agents.an
+        .post(`${path}/submit`)
+        .set(header, assignments.an)
+        .send({ expectedVersion: 3 })
+        .expect(200);
+      await remove(3).expect(409);
+    });
+  });
 
   it('sends an unassigned draft, preserves its revision, and removes it from drafts', async () => {
     const draft = await createDraft(agents.ha, assignments.ha);
@@ -999,6 +1136,504 @@ describe('Form template review queue (local e2e)', () => {
       );
       const dates = events.map(({ occurredAt }) => Date.parse(occurredAt));
       expect(dates).toEqual([...dates].sort((left, right) => right - left));
+    });
+
+    it('keeps the approved version visible while Quang revises, and switches only to the exact revision An approves', async () => {
+      const original = await approved();
+      const path = workingDraftPath(original.id);
+      const activeDetail = () =>
+        agents.ha
+          .get(`${activePath}/${original.id}`)
+          .set(header, assignments.ha);
+      const before = await activeDetail().expect(200);
+      const start = await agents.quang
+        .post(path)
+        .set(header, assignments.quang)
+        .send({ expectedBaseVersion: 1 })
+        .expect(201);
+      expect(start.body).toMatchObject({
+        data: { baseVersion: 1, version: 1, status: 'DRAFT' },
+      });
+      await agents.quang.get(path).set(header, assignments.quang).expect(200);
+      await agents.an.get(path).set(header, assignments.an).expect(403);
+      await agents.chi
+        .put(path)
+        .set(header, assignments.chi)
+        .send({ expectedVersion: 1, name: 'Mẫu', fields })
+        .expect(403);
+      await agents.quang
+        .post(`${path}/submit`)
+        .set(header, assignments.quang)
+        .send({ expectedVersion: 1 })
+        .expect(400);
+
+      const save = (expectedVersion: number, name: string) =>
+        agents.quang
+          .put(path)
+          .set(header, assignments.quang)
+          .send({ expectedVersion, name, fields });
+      const submitRevision = (expectedVersion: number) =>
+        agents.quang
+          .post(`${path}/submit`)
+          .set(header, assignments.quang)
+          .send({ expectedVersion });
+      const v2 = await save(1, 'Bản sửa phiên bản 2').expect(200);
+      expect(v2.body).toMatchObject({
+        data: { version: 2, baseVersion: 1, status: 'DRAFT' },
+      });
+      expect((await activeDetail().expect(200)).body).toEqual(before.body);
+      const firstSubmission = (await submitRevision(2).expect(200)).body as {
+        data: SubmittedDraft;
+      };
+      expect((await activeDetail().expect(200)).body).toEqual(before.body);
+      expect(await queueIds(agents.an, assignments.an)).toContain(original.id);
+      expect(await queueIds(agents.quang, assignments.quang)).not.toContain(
+        original.id,
+      );
+      expect(await queueIds(agents.dung, assignments.dung)).not.toContain(
+        original.id,
+      );
+      await review(
+        agents.quang,
+        assignments.quang,
+        firstSubmission.data,
+      ).expect(404);
+      await review(agents.dung, assignments.dung, firstSubmission.data).expect(
+        404,
+      );
+      const pending = await agents.an
+        .get(`${queuePath}/${original.id}`)
+        .set(header, assignments.an)
+        .expect(200);
+      expect(pending.body).toMatchObject({
+        data: { version: 2, baseVersion: 1, name: 'Bản sửa phiên bản 2' },
+      });
+
+      await review(
+        agents.an,
+        assignments.an,
+        firstSubmission.data,
+        'RETURN',
+        'Sửa thêm thông tin.',
+      ).expect(200);
+      const returned = await agents.quang
+        .get(path)
+        .set(header, assignments.quang)
+        .expect(200);
+      expect(returned.body).toMatchObject({
+        data: { status: 'RETURNED', reviewComment: 'Sửa thêm thông tin.' },
+      });
+      expect((await activeDetail().expect(200)).body).toEqual(before.body);
+      await save(2, 'Bản sửa phiên bản 3').expect(200);
+      const secondSubmission = (await submitRevision(3).expect(200)).body as {
+        data: SubmittedDraft;
+      };
+      await review(agents.an, assignments.an, firstSubmission.data).expect(409);
+      expect((await activeDetail().expect(200)).body).toEqual(before.body);
+      await review(agents.an, assignments.an, secondSubmission.data).expect(
+        200,
+      );
+
+      expect((await activeDetail().expect(200)).body).toMatchObject({
+        data: { version: 3, name: 'Bản sửa phiên bản 3' },
+      });
+      await agents.quang.get(path).set(header, assignments.quang).expect(404);
+      const old = await agents.an
+        .get(`${managedRevisionsPath(original.id)}/1`)
+        .set(header, assignments.an)
+        .expect(200);
+      expect(old.body).toMatchObject({
+        data: { version: 1, currentVersion: 3 },
+      });
+      await expect(
+        database.formTemplate.findUniqueOrThrow({ where: { id: original.id } }),
+      ).resolves.toMatchObject({
+        createdByAssignmentId: assignments.ha,
+        reviewerAssignmentId: assignments.an,
+      });
+    });
+
+    it('lets An publish version 4 directly after version 3 and writes a single publication event', async () => {
+      const template = await createDraft(agents.an, assignments.an);
+      const draftUrl = draftPath(template.id);
+      const activeUrl = `${activePath}/${template.id}`;
+      const revise = async (version: number) => {
+        await agents.an
+          .put(draftUrl)
+          .set(header, assignments.an)
+          .send({
+            expectedVersion: version,
+            name: `Đơn xin tăng lương - bản ${version + 1}`,
+            fields,
+          })
+          .expect(200);
+      };
+      await revise(1);
+      await revise(2);
+      const initialDetail = await agents.an
+        .get(draftUrl)
+        .set(header, assignments.an)
+        .expect(200);
+      expect(initialDetail.body).toMatchObject({
+        data: { version: 3, canPublish: true },
+      });
+      await agents.an
+        .post(`${draftUrl}/publish`)
+        .set(header, assignments.an)
+        .send({ expectedVersion: 3 })
+        .expect(200);
+
+      const workingUrl = workingDraftPath(template.id);
+      await agents.an
+        .post(workingUrl)
+        .set(header, assignments.an)
+        .send({ expectedBaseVersion: 3 })
+        .expect(201);
+      const saved = await agents.an
+        .put(workingUrl)
+        .set(header, assignments.an)
+        .send({
+          expectedVersion: 3,
+          name: 'Đơn xin tăng lương - bản 4',
+          fields: [
+            ...fields,
+            { key: 'amount', label: 'Mức tăng', type: 'NUMBER' },
+          ],
+        })
+        .expect(200);
+      expect(saved.body).toMatchObject({
+        data: { version: 4, canPublish: true },
+      });
+      const before = await agents.ha
+        .get(activeUrl)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(before.body).toMatchObject({
+        data: { version: 3, fieldCount: 1 },
+      });
+      expect(await queueIds(agents.an, assignments.an)).not.toContain(
+        template.id,
+      );
+
+      const publish = (expectedVersion: number) =>
+        agents.an
+          .post(`${workingUrl}/publish`)
+          .set(header, assignments.an)
+          .send({ expectedVersion });
+      await publish(3).expect(409);
+      const results = await Promise.all([publish(4), publish(4)]);
+      expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(results.find(({ status }) => status === 200)?.body).toMatchObject({
+        code: 'FORM_TEMPLATE_PUBLISHED',
+        data: { version: 4, status: 'ACTIVE' },
+      });
+      const after = await agents.ha
+        .get(activeUrl)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(after.body).toMatchObject({ data: { version: 4, fieldCount: 2 } });
+      await agents.an.get(workingUrl).set(header, assignments.an).expect(404);
+      const events = await database.auditLog.findMany({
+        where: {
+          formTemplateId: template.id,
+          eventType: 'FORM_TEMPLATE_PUBLISHED',
+        },
+        orderBy: { occurredAt: 'asc' },
+      });
+      expect(events).toMatchObject([
+        { actorAssignmentId: assignments.an, details: { version: 3 } },
+        {
+          actorAssignmentId: assignments.an,
+          details: { baseVersion: 3, version: 4 },
+        },
+      ]);
+    });
+
+    it('lets Quang publish within the review scope but denies company templates on both routes', async () => {
+      const department = await createDraft(
+        agents.quang,
+        assignments.quang,
+        fields,
+        units.division,
+      );
+      await agents.quang
+        .post(`${draftPath(department.id)}/publish`)
+        .set(header, assignments.quang)
+        .send({ expectedVersion: 1 })
+        .expect(200);
+      const initial = await createDraft(
+        agents.quang,
+        assignments.quang,
+        fields,
+        units.company,
+      );
+      const initialPath = draftPath(initial.id);
+      const view = await agents.quang
+        .get(initialPath)
+        .set(header, assignments.quang)
+        .expect(200);
+      expect(view.body).toMatchObject({ data: { canPublish: false } });
+      await agents.quang
+        .post(`${initialPath}/publish`)
+        .set(header, assignments.quang)
+        .send({ expectedVersion: 1 })
+        .expect(403);
+      await submit(agents.quang, assignments.quang, initial).expect(200);
+
+      const company = await approved(units.company);
+      const grant = await database.roleAssignment.create({
+        data: {
+          employeeAssignmentId: assignments.quang,
+          systemRoleId: managerRoleId!,
+          scopeType: 'GLOBAL',
+          validFrom: new Date(),
+        },
+      });
+      try {
+        const path = workingDraftPath(company.id);
+        await agents.quang
+          .post(path)
+          .set(header, assignments.quang)
+          .send({ expectedBaseVersion: 1 })
+          .expect(201);
+        const draft = await agents.quang
+          .put(path)
+          .set(header, assignments.quang)
+          .send({ expectedVersion: 1, name: 'Bản sửa phạm vi công ty', fields })
+          .expect(200);
+        expect(draft.body).toMatchObject({
+          data: { version: 2, canPublish: false },
+        });
+        const denied = await agents.quang
+          .post(`${path}/publish`)
+          .set(header, assignments.quang)
+          .send({ expectedVersion: 2 })
+          .expect(403);
+        expect(denied.body).toMatchObject({ code: 'MISSING_PERMISSION' });
+        const active = await agents.ha
+          .get(`${activePath}/${company.id}`)
+          .set(header, assignments.ha)
+          .expect(200);
+        expect(active.body).toMatchObject({ data: { version: 1 } });
+      } finally {
+        await database.roleAssignment.delete({ where: { id: grant.id } });
+      }
+    });
+
+    it('rejects direct publication of empty drafts and ones already waiting for review', async () => {
+      const empty = await createDraft(agents.an, assignments.an, []);
+      await agents.an
+        .post(`${draftPath(empty.id)}/publish`)
+        .set(header, assignments.an)
+        .send({ expectedVersion: 1 })
+        .expect(400);
+      const template = await createDraft(agents.an, assignments.an);
+      await submit(agents.an, assignments.an, template).expect(200);
+      await agents.an
+        .post(`${draftPath(template.id)}/publish`)
+        .set(header, assignments.an)
+        .send({ expectedVersion: 1 })
+        .expect(409);
+    });
+
+    it('serializes concurrent opening and saving, and approval preserves inactive status', async () => {
+      const original = await approved();
+      const path = workingDraftPath(original.id);
+      const start = () =>
+        agents.quang
+          .post(path)
+          .set(header, assignments.quang)
+          .send({ expectedBaseVersion: 1 });
+      const openings = await Promise.all([start(), start()]);
+      expect(openings.map(({ status }) => status).sort()).toEqual([201, 409]);
+
+      const save = (name: string) =>
+        agents.quang
+          .put(path)
+          .set(header, assignments.quang)
+          .send({ expectedVersion: 1, name, fields });
+      const savings = await Promise.all([
+        save('Bản sửa ở tab 1'),
+        save('Bản sửa ở tab 2'),
+      ]);
+      expect(savings.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const revisions = await database.formTemplateRevision.findMany({
+        where: { formTemplateId: original.id },
+        orderBy: { version: 'asc' },
+      });
+      expect(revisions.map(({ version }) => version)).toEqual([1, 2]);
+
+      const response = await agents.quang
+        .post(`${path}/submit`)
+        .set(header, assignments.quang)
+        .send({ expectedVersion: 2 })
+        .expect(200);
+      await deactivate(agents.an, assignments.an, original.id).expect(200);
+      await review(
+        agents.an,
+        assignments.an,
+        (response.body as { data: SubmittedDraft }).data,
+      ).expect(200);
+      const template = await database.formTemplate.findUniqueOrThrow({
+        where: { id: original.id },
+      });
+      expect(template).toMatchObject({ status: 'INACTIVE', version: 2 });
+      await agents.ha
+        .get(`${activePath}/${original.id}`)
+        .set(header, assignments.ha)
+        .expect(404);
+      await reactivate(agents.an, assignments.an, original.id).expect(200);
+      const restored = await agents.ha
+        .get(`${activePath}/${original.id}`)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(restored.body).toMatchObject({ data: { version: 2 } });
+    });
+
+    it('lets An and Quang read the exact old and current revision bodies from the JSON sample', async () => {
+      const sample = JSON.parse(
+        readFileSync(
+          join(__dirname, 'fixtures', 'form-template-purchase-revisions.json'),
+          'utf8',
+        ),
+      ) as {
+        createDraft: CreateFormTemplateDto;
+        updateDraft: UpdateFormTemplateDraftDto;
+      };
+      const created = await agents.ha
+        .post(templatesPath)
+        .set(header, assignments.ha)
+        .send(sample.createDraft)
+        .expect(201);
+      const draft = (created.body as { data: Draft }).data;
+      draftIds.push(draft.id);
+      expect(draft.version).toBe(1);
+
+      const first = await submit(agents.ha, assignments.ha, draft).expect(200);
+      await review(
+        agents.dung,
+        assignments.dung,
+        (first.body as { data: SubmittedDraft }).data,
+        'RETURN',
+        'Bổ sung lựa chọn thiết bị.',
+      ).expect(200);
+      await agents.ha
+        .put(draftPath(draft.id))
+        .set(header, assignments.ha)
+        .send(sample.updateDraft)
+        .expect(200);
+      const second = await submit(agents.ha, assignments.ha, {
+        ...draft,
+        version: 2,
+      }).expect(200);
+      await review(
+        agents.an,
+        assignments.an,
+        (second.body as { data: SubmittedDraft }).data,
+      ).expect(200);
+
+      const path = managedRevisionsPath(draft.id);
+      for (const viewer of ['an', 'quang'] as const) {
+        const list = await agents[viewer]
+          .get(path)
+          .set(header, assignments[viewer])
+          .expect(200);
+        expect(list.body).toMatchObject({
+          data: {
+            id: draft.id,
+            code: sample.createDraft.code,
+            currentVersion: 2,
+            revisions: [
+              { version: 2, name: sample.updateDraft.name, fieldCount: 2 },
+              { version: 1, name: sample.createDraft.name, fieldCount: 1 },
+            ],
+          },
+        });
+        const oldRevision = await agents[viewer]
+          .get(`${path}/1`)
+          .set(header, assignments[viewer])
+          .expect(200);
+        expect(oldRevision.body).toMatchObject({
+          data: {
+            id: draft.id,
+            currentVersion: 2,
+            version: 1,
+            name: sample.createDraft.name,
+            fields: [
+              { ...sample.createDraft.fields[0], sortOrder: 1, options: [] },
+            ],
+          },
+        });
+        const newRevision = await agents[viewer]
+          .get(`${path}/2`)
+          .set(header, assignments[viewer])
+          .expect(200);
+        expect(newRevision.body).toMatchObject({
+          data: {
+            id: draft.id,
+            currentVersion: 2,
+            version: 2,
+            name: sample.updateDraft.name,
+            fields: sample.updateDraft.fields.map((field, index) => ({
+              ...field,
+              sortOrder: index + 1,
+            })),
+          },
+        });
+      }
+      await deactivate(agents.an, assignments.an, draft.id).expect(200);
+      await agents.quang
+        .get(`${path}/1`)
+        .set(header, assignments.quang)
+        .expect(200);
+      for (const endpoint of [path, `${path}/1`]) {
+        const denied = await agents.chi
+          .get(endpoint)
+          .set(header, assignments.chi)
+          .expect(403);
+        expect(denied.body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      }
+    });
+
+    it('hides out-of-scope revisions from Quang and rejects invalid revision numbers', async () => {
+      const company = await approved(units.company);
+      const department = await approved();
+      const companyPath = managedRevisionsPath(company.id);
+      const departmentPath = managedRevisionsPath(department.id);
+      await agents.quang
+        .get(companyPath)
+        .set(header, assignments.quang)
+        .expect(404);
+      const forbiddenScope = await agents.quang
+        .get(`${companyPath}/1`)
+        .set(header, assignments.quang)
+        .expect(404);
+      const missing = await agents.quang
+        .get(`${departmentPath}/2`)
+        .set(header, assignments.quang)
+        .expect(404);
+      expect(forbiddenScope.body).toEqual(missing.body);
+      expect(missing.body).toMatchObject({
+        code: 'FORM_TEMPLATE_MANAGED_REVISION_NOT_FOUND',
+      });
+      await agents.chi
+        .get(`${departmentPath}/1`)
+        .set(header, assignments.quang)
+        .expect(403);
+
+      for (const version of ['0', '-1', '1.5', '2147483648']) {
+        const invalid = await agents.an
+          .get(`${departmentPath}/${version}`)
+          .set(header, assignments.an)
+          .expect(400);
+        expect(invalid.body).toMatchObject({
+          code: 'INVALID_FORM_TEMPLATE_VERSION',
+        });
+      }
+      await request(app.getHttpServer())
+        .get(`${departmentPath}/1`)
+        .set(header, assignments.an)
+        .expect(401);
     });
 
     it('lets Quang read managed department history and hides other scopes, with 403 for Chi', async () => {
