@@ -11,6 +11,7 @@ import { DatabaseService } from '../src/database/database.service';
 
 const header = 'X-Employee-Assignment-Id';
 const templatesPath = '/form-templates';
+const activePath = `${templatesPath}/active`;
 const queuePath = `${templatesPath}/review-queue`;
 const targetUnitsPath = `${templatesPath}/target-units`;
 const draftPath = (id: string) => `${templatesPath}/drafts/${id}`;
@@ -34,6 +35,12 @@ const assignments = {
 type Agent = ReturnType<typeof request.agent>;
 type Draft = { id: string; version: number };
 type SubmittedDraft = Draft & { submittedAt: string };
+type ActiveTemplate = Draft & {
+  name: string;
+  fieldCount: number;
+  reviewedAt: string | null;
+  targetOrganizationalUnit: { id: string };
+};
 
 // Run on a separate local DB after migrate deploy and seed-provisioning.cjs.
 // npm run test:e2e -- --runInBand --testRegex=form-template-review-queue.local-spec.ts
@@ -822,6 +829,159 @@ describe('Form template review queue (local e2e)', () => {
     });
     expect(log.details).toMatchObject({
       targetOrganizationalUnitId: units.company,
+    });
+  });
+
+  describe('approved template catalog', () => {
+    const active = {} as Record<
+      'department' | 'division' | 'company' | 'otherCompany',
+      string
+    >;
+    const excludedIds: string[] = [];
+    const viewerAssignmentIds: string[] = [];
+    let chiDepartment: string;
+    let chiEnded: string;
+
+    beforeAll(async () => {
+      const current = await database.employeeAssignment.findUniqueOrThrow({
+        where: { id: assignments.chi },
+        select: { userId: true, positionId: true },
+      });
+      const oneDay = 24 * 60 * 60 * 1000;
+      chiDepartment = randomUUID();
+      chiEnded = randomUUID();
+      await database.employeeAssignment.createMany({
+        data: [
+          { id: chiDepartment, startedAt: new Date(), endedAt: null },
+          {
+            id: chiEnded,
+            startedAt: new Date(Date.now() - 2 * oneDay),
+            endedAt: new Date(Date.now() - oneDay),
+          },
+        ].map((assignment) => ({
+          ...current,
+          ...assignment,
+          organizationalUnitId: units.department,
+          type: 'CONCURRENT' as const,
+        })),
+      });
+      viewerAssignmentIds.push(chiDepartment, chiEnded);
+
+      for (const scope of [
+        'department',
+        'division',
+        'company',
+        'otherCompany',
+      ] as const) {
+        const author = scope === 'otherCompany' ? 'member' : 'ha';
+        const draft = await sendForReview(
+          agents[author],
+          assignments[author],
+          units[scope],
+        );
+        await review(agents.an, assignments.an, draft).expect(200);
+        active[scope] = draft.id;
+      }
+
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const waiting = await sendForReview();
+      const returned = await sendForReview();
+      await review(
+        agents.an,
+        assignments.an,
+        returned,
+        'RETURN',
+        'Bổ sung nội dung.',
+      ).expect(200);
+      const inactive = await sendForReview();
+      await review(agents.an, assignments.an, inactive).expect(200);
+      await database.formTemplate.update({
+        where: { id: inactive.id },
+        data: { status: 'INACTIVE' },
+      });
+      excludedIds.push(
+        draft.id,
+        waiting.id,
+        returned.id,
+        inactive.id,
+        active.otherCompany,
+      );
+    }, 15000);
+
+    afterAll(async () => {
+      if (viewerAssignmentIds.length) {
+        await database.employeeAssignment.deleteMany({
+          where: { id: { in: viewerAssignmentIds } },
+        });
+      }
+    });
+
+    async function catalog(agent: Agent, assignmentId: string) {
+      const response = await agent
+        .get(activePath)
+        .set(header, assignmentId)
+        .expect(200);
+      return (response.body as { data: ActiveTemplate[] }).data;
+    }
+
+    it('lists active templates for Hà’s department and its ancestors, with current revision metadata', async () => {
+      const templates = await catalog(agents.ha, assignments.ha);
+      const ids = templates.map(({ id }) => id);
+      expect(ids).toEqual(
+        expect.arrayContaining([
+          active.department,
+          active.division,
+          active.company,
+        ]),
+      );
+      expect(ids.filter((id) => excludedIds.includes(id))).toEqual([]);
+      const department = templates.find(({ id }) => id === active.department);
+      expect(department).toMatchObject({
+        version: 1,
+        fieldCount: 1,
+        targetOrganizationalUnit: { id: units.department },
+      });
+      expect(department?.name).toMatch(/^Mẫu QUEUE_/);
+      expect(Number.isNaN(Date.parse(department?.reviewedAt ?? ''))).toBe(
+        false,
+      );
+    });
+
+    it('lists division and company templates for Chi and uses the selected concurrent assignment on switch', async () => {
+      const primary = await catalog(agents.chi, assignments.chi);
+      const primaryIds = primary.map(({ id }) => id);
+      expect(primaryIds).toEqual(
+        expect.arrayContaining([active.division, active.company]),
+      );
+      expect(primaryIds).not.toContain(active.department);
+      expect(primaryIds).not.toContain(active.otherCompany);
+
+      const concurrent = await catalog(agents.chi, chiDepartment);
+      expect(concurrent.map(({ id }) => id)).toEqual(
+        expect.arrayContaining([
+          active.department,
+          active.division,
+          active.company,
+        ]),
+      );
+    });
+
+    it('rejects missing sessions, invalid headers, and assignments not held by the viewer or ended', async () => {
+      await request(app.getHttpServer())
+        .get(activePath)
+        .set(header, assignments.ha)
+        .expect(401);
+      await agents.ha.get(activePath).expect(400);
+      await agents.ha.get(activePath).set(header, 'invalid-id').expect(400);
+      for (const actorId of [assignments.ha, chiEnded]) {
+        const denied = await agents.chi
+          .get(activePath)
+          .set(header, actorId)
+          .expect(403);
+        expect(denied.body).toMatchObject({
+          code: 'FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN',
+        });
+      }
     });
   });
 });

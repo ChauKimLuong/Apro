@@ -61,6 +61,15 @@ export class FormTemplatesController {
     return this.forms.listDrafts(request.actorAssignmentId);
   }
 
+  @Get('active')
+  @UseGuards(AuthSessionGuard)
+  listActiveTemplates(@Req() request: AuthenticatedRequest) {
+    return this.forms.listActiveTemplates(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('review-queue')
   @UseGuards(AuthSessionGuard)
   listReviewQueue(@Req() request: AuthenticatedRequest) {

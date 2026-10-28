@@ -78,6 +78,41 @@ export class FormTemplatesRepository {
     );
   }
 
+  listActiveTemplates(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const units = await this.authorization.listAssignmentUnitAncestors(
+          actorAssignmentId,
+          tx,
+          userId,
+        );
+        if (units.length === 0) return null;
+
+        return tx.formTemplate.findMany({
+          where: {
+            status: 'ACTIVE',
+            targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
+          },
+          orderBy: [
+            { reviewedAt: { sort: 'desc', nulls: 'last' } },
+            { id: 'asc' },
+          ],
+          select: {
+            id: true,
+            code: true,
+            version: true,
+            reviewedAt: true,
+            targetOrganizationalUnit: { select: targetUnitSelect },
+            currentRevision: {
+              select: { name: true, _count: { select: { fields: true } } },
+            },
+          },
+        });
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
   listPresets() {
     return this.database.formPreset.findMany({
       orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],

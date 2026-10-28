@@ -191,6 +191,28 @@ export class FormTemplatesService {
     }
   }
 
+  async listActiveTemplates(userId: string, actorAssignmentId: string) {
+    const templates = await this.forms.listActiveTemplates(
+      userId,
+      actorAssignmentId,
+    );
+    if (templates === null) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN',
+        message: 'Vui lòng chọn một phân công đang hiệu lực của bạn.',
+      });
+    }
+
+    return {
+      data: templates.map(({ currentRevision, ...template }) => ({
+        ...template,
+        name: currentRevision.name,
+        fieldCount: currentRevision._count.fields,
+      })),
+    };
+  }
+
   async listReviewQueue(userId: string, actorAssignmentId: string) {
     const queue = await this.forms.listReviewQueue(userId, actorAssignmentId);
     if (!queue) throw reviewForbidden();
