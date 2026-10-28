@@ -12,6 +12,14 @@ const targetUnitSelect = {
   type: true,
 } satisfies Prisma.OrganizationalUnitSelect;
 
+const activeTemplateSelect = {
+  id: true,
+  code: true,
+  version: true,
+  reviewedAt: true,
+  targetOrganizationalUnit: { select: targetUnitSelect },
+} satisfies Prisma.FormTemplateSelect;
+
 const draftSelect = {
   id: true,
   code: true,
@@ -78,36 +86,72 @@ export class FormTemplatesRepository {
     );
   }
 
+  private async activeTemplateScope(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    actorAssignmentId: string,
+  ): Promise<Prisma.FormTemplateWhereInput | null> {
+    const units = await this.authorization.listAssignmentUnitAncestors(
+      actorAssignmentId,
+      tx,
+      userId,
+    );
+    if (units.length === 0) return null;
+
+    return {
+      status: 'ACTIVE',
+      targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
+    };
+  }
+
   listActiveTemplates(userId: string, actorAssignmentId: string) {
     return this.database.$transaction(
       async (tx) => {
-        const units = await this.authorization.listAssignmentUnitAncestors(
-          actorAssignmentId,
+        const where = await this.activeTemplateScope(
           tx,
           userId,
+          actorAssignmentId,
         );
-        if (units.length === 0) return null;
+        if (!where) return null;
 
         return tx.formTemplate.findMany({
-          where: {
-            status: 'ACTIVE',
-            targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
-          },
+          where,
           orderBy: [
             { reviewedAt: { sort: 'desc', nulls: 'last' } },
             { id: 'asc' },
           ],
           select: {
-            id: true,
-            code: true,
-            version: true,
-            reviewedAt: true,
-            targetOrganizationalUnit: { select: targetUnitSelect },
+            ...activeTemplateSelect,
             currentRevision: {
               select: { name: true, _count: { select: { fields: true } } },
             },
           },
         });
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  findActiveTemplate(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.activeTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return { kind: 'forbidden' } as const;
+
+        const template = await tx.formTemplate.findFirst({
+          where: { ...where, id },
+          select: {
+            ...activeTemplateSelect,
+            currentRevision: { select: revisionDetailSelect },
+          },
+        });
+        if (!template) return { kind: 'not-found' } as const;
+
+        return { kind: 'found', data: template } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );

@@ -1,0 +1,44 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiDivisionAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Chuẩn bị một mẫu ACTIVE áp dụng riêng cho Phòng CNTT. Lấy ID bằng list-active-form-templates.http khi đăng nhập Hà.
+# Để thử ca đổi phân công, gán thêm một phân công kiêm nhiệm còn hiệu lực ở Phòng CNTT cho Chi.
+# Bật cookie jar và chạy lần lượt.
+
+### Đăng nhập Hà - 200
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà xem mẫu Phòng CNTT - 200, có các trường của phiên bản đã duyệt
+# @name haDetail
+# @prompt departmentTemplateId ID mẫu ACTIVE áp dụng riêng cho Phòng CNTT
+GET {{baseUrl}}/form-templates/active/{{departmentTemplateId}}
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### ID mẫu sai định dạng - 400 INVALID_FORM_TEMPLATE_ID
+GET {{baseUrl}}/form-templates/active/invalid-id
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi đang ở Khối Công nghệ mở mẫu Phòng CNTT - 404 FORM_TEMPLATE_ACTIVE_NOT_FOUND
+GET {{baseUrl}}/form-templates/active/{{haDetail.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{chiDivisionAssignmentId}}
+
+### Chi chuyển sang phân công Phòng CNTT và mở chính mẫu đó - 200
+# @prompt chiDepartmentAssignmentId ID phân công kiêm nhiệm Phòng CNTT của Chi từ GET /employee-assignments/me
+GET {{baseUrl}}/form-templates/active/{{haDetail.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{chiDepartmentAssignmentId}}
+
+### Chi gửi ID phân công của Hà - 403 FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN
+GET {{baseUrl}}/form-templates/active/{{haDetail.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{haAssignmentId}}

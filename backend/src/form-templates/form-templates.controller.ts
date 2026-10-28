@@ -70,6 +70,19 @@ export class FormTemplatesController {
     );
   }
 
+  @Get('active/:id')
+  @UseGuards(AuthSessionGuard)
+  getActiveTemplate(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.getActiveTemplate(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('review-queue')
   @UseGuards(AuthSessionGuard)
   listReviewQueue(@Req() request: AuthenticatedRequest) {

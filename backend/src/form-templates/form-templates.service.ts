@@ -73,6 +73,14 @@ function reviewForbidden() {
   });
 }
 
+function activeTemplateAssignmentForbidden() {
+  return new ForbiddenException({
+    statusCode: 403,
+    code: 'FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN',
+    message: 'Vui lòng chọn một phân công đang hiệu lực của bạn.',
+  });
+}
+
 function reviewNotFound() {
   return new NotFoundException({
     statusCode: 404,
@@ -196,13 +204,7 @@ export class FormTemplatesService {
       userId,
       actorAssignmentId,
     );
-    if (templates === null) {
-      throw new ForbiddenException({
-        statusCode: 403,
-        code: 'FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN',
-        message: 'Vui lòng chọn một phân công đang hiệu lực của bạn.',
-      });
-    }
+    if (templates === null) throw activeTemplateAssignmentForbidden();
 
     return {
       data: templates.map(({ currentRevision, ...template }) => ({
@@ -210,6 +212,37 @@ export class FormTemplatesService {
         name: currentRevision.name,
         fieldCount: currentRevision._count.fields,
       })),
+    };
+  }
+
+  async getActiveTemplate(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.forms.findActiveTemplate(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw activeTemplateAssignmentForbidden();
+
+    if (result.kind === 'not-found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'FORM_TEMPLATE_ACTIVE_NOT_FOUND',
+        message: 'Không tìm thấy mẫu đã duyệt trong phạm vi của bạn.',
+      });
+    }
+
+    const { currentRevision, ...template } = result.data;
+    return {
+      data: {
+        ...template,
+        name: currentRevision.name,
+        fieldCount: currentRevision.fields.length,
+        fields: currentRevision.fields,
+      },
     };
   }
 

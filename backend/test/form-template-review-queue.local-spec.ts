@@ -983,5 +983,117 @@ describe('Form template review queue (local e2e)', () => {
         });
       }
     });
+
+    it('opens the approved revision for Hà and for Chi only after switching to the department', async () => {
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const revisedName = 'Đề nghị thiết bị phiên bản hai';
+      await agents.ha
+        .put(draftPath(draft.id))
+        .set(header, assignments.ha)
+        .send({
+          expectedVersion: draft.version,
+          name: revisedName,
+          fields: [
+            {
+              key: 'equipment',
+              label: 'Thiết bị',
+              type: 'SELECT',
+              isRequired: true,
+              options: ['Laptop', 'Màn hình'],
+            },
+            ...fields,
+          ],
+        })
+        .expect(200);
+      const submitted = await submit(agents.ha, assignments.ha, {
+        id: draft.id,
+        version: 2,
+      }).expect(200);
+      await review(
+        agents.an,
+        assignments.an,
+        (submitted.body as { data: SubmittedDraft }).data,
+      ).expect(200);
+      const path = `${activePath}/${draft.id}`;
+
+      const ha = await agents.ha
+        .get(path)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(ha.body).toMatchObject({
+        data: {
+          id: draft.id,
+          name: revisedName,
+          version: 2,
+          fieldCount: 2,
+          targetOrganizationalUnit: { id: units.department },
+          fields: [
+            {
+              key: 'equipment',
+              sortOrder: 1,
+              isRequired: true,
+              options: ['Laptop', 'Màn hình'],
+            },
+            { key: 'purpose', sortOrder: 2 },
+          ],
+        },
+      });
+      const outside = await agents.chi
+        .get(path)
+        .set(header, assignments.chi)
+        .expect(404);
+      expect(outside.body).toMatchObject({
+        code: 'FORM_TEMPLATE_ACTIVE_NOT_FOUND',
+      });
+      const switched = await agents.chi
+        .get(path)
+        .set(header, chiDepartment)
+        .expect(200);
+      expect(switched.body).toEqual(ha.body);
+      await agents.chi
+        .get(`${activePath}/${active.company}`)
+        .set(header, assignments.chi)
+        .expect(200);
+    });
+
+    it('returns the same 404 for missing, outside-scope, and non-active templates', async () => {
+      const missing = await agents.ha
+        .get(`${activePath}/${randomUUID()}`)
+        .set(header, assignments.ha)
+        .expect(404);
+      expect(missing.body).toMatchObject({
+        code: 'FORM_TEMPLATE_ACTIVE_NOT_FOUND',
+      });
+      for (const id of excludedIds) {
+        const hidden = await agents.ha
+          .get(`${activePath}/${id}`)
+          .set(header, assignments.ha)
+          .expect(404);
+        expect(hidden.body).toEqual(missing.body);
+      }
+    });
+
+    it('validates session, template ID and assignment before returning active template details', async () => {
+      const path = `${activePath}/${active.department}`;
+      await request(app.getHttpServer())
+        .get(path)
+        .set(header, assignments.ha)
+        .expect(401);
+      await agents.ha.get(path).expect(400);
+      const invalid = await agents.ha
+        .get(`${activePath}/invalid-id`)
+        .set(header, assignments.ha)
+        .expect(400);
+      expect(invalid.body).toMatchObject({ code: 'INVALID_FORM_TEMPLATE_ID' });
+      for (const actorId of [assignments.ha, chiEnded]) {
+        const denied = await agents.chi
+          .get(path)
+          .set(header, actorId)
+          .expect(403);
+        expect(denied.body).toMatchObject({
+          code: 'FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN',
+        });
+      }
+    });
   });
 });
