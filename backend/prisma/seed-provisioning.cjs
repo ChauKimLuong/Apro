@@ -43,6 +43,8 @@ async function seedSystemAdmin(tx) {
     { code: 'FORM_UPDATE', name: 'Chỉnh sửa mẫu biểu' },
     { code: 'FORM_REVIEW', name: 'Kiểm duyệt mẫu biểu' },
     { code: 'FORM_MANAGE', name: 'Quản lý mẫu biểu' },
+    { code: 'WORKFLOW_VIEW', name: 'Xem quy trình duyệt' },
+    { code: 'WORKFLOW_UPDATE', name: 'Cấu hình quy trình duyệt' },
   ]) {
     const permission = await tx.permission.upsert({
       where: { code: data.code },

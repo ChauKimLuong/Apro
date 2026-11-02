@@ -1,0 +1,56 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+
+# Bật cookie jar và dùng mẫu thử đã xuất bản.
+
+### Đăng nhập An
+# @prompt password Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### An mở bản nháp workflow cho phiên bản mẫu đang dùng - 201 DRAFT
+# @prompt templateId ID mẫu thử đang sử dụng
+# @prompt templateVersion Phiên bản mẫu đang sử dụng
+POST {{baseUrl}}/workflows
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{templateId}}", "templateVersion": {{templateVersion}} }
+
+### An gửi phiên bản cũ của mẫu - 409 WORKFLOW_TEMPLATE_VERSION_CHANGED
+# @prompt templateId ID mẫu thử đã xuất bản phiên bản mới
+# @prompt staleVersion Số phiên bản mẫu cũ
+POST {{baseUrl}}/workflows
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{templateId}}", "templateVersion": {{staleVersion}} }
+
+### Đăng nhập Quang
+# @prompt password Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{password}}" }
+
+### Quang tạo workflow cho mẫu Phòng CNTT - 201
+# Cần cấp WORKFLOW_UPDATE phạm vi Khối Công nghệ cho phân công của Quang.
+# @prompt templateId ID mẫu thử áp dụng cho Phòng CNTT
+# @prompt templateVersion Phiên bản mẫu đang sử dụng
+POST {{baseUrl}}/workflows
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{templateId}}", "templateVersion": {{templateVersion}} }
+
+### Quang tạo workflow cho mẫu cấp công ty - 403 MISSING_PERMISSION
+# @prompt templateId ID mẫu thử áp dụng cho Công ty A
+# @prompt templateVersion Phiên bản mẫu đang sử dụng
+POST {{baseUrl}}/workflows
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{templateId}}", "templateVersion": {{templateVersion}} }

@@ -1,0 +1,120 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
+import { Prisma } from '../generated/prisma/client';
+import type { CreateWorkflowDto } from './dto/create-workflow.dto';
+import { WorkflowsRepository } from './workflows.repository';
+
+type WorkflowReadResult<T> =
+  { kind: 'found'; data: T } | { kind: 'not-found' } | { kind: 'forbidden' };
+
+function readWorkflowResult<T>(
+  result: WorkflowReadResult<T>,
+  notFound: { code: string; message: string },
+) {
+  switch (result.kind) {
+    case 'not-found':
+      throw new NotFoundException({ statusCode: 404, ...notFound });
+    case 'forbidden':
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'MISSING_PERMISSION',
+        message: 'Bạn không có quyền xem quy trình của đơn vị áp dụng mẫu này.',
+      });
+    case 'found':
+      return { data: result.data };
+  }
+}
+
+@Injectable()
+export class WorkflowsService {
+  constructor(private readonly workflows: WorkflowsRepository) {}
+
+  async list(
+    formTemplateId: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.workflows.listByTemplate(
+      formTemplateId,
+      userId,
+      actorAssignmentId,
+    );
+    return readWorkflowResult(result, {
+      code: 'FORM_TEMPLATE_NOT_FOUND',
+      message: 'Không tìm thấy mẫu biểu đã chọn.',
+    });
+  }
+
+  async getDetail(
+    workflowId: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.workflows.findDetail(
+      workflowId,
+      userId,
+      actorAssignmentId,
+    );
+    return readWorkflowResult(result, {
+      code: 'WORKFLOW_NOT_FOUND',
+      message: 'Không tìm thấy quy trình đã chọn.',
+    });
+  }
+
+  async createDraft(
+    input: CreateWorkflowDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.workflows
+      .createDraft(input, userId, actorAssignmentId)
+      .catch((error: unknown) => {
+        if (
+          isTransactionWriteConflict(error) ||
+          (error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002')
+        ) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'WORKFLOW_VERSION_CONFLICT',
+            message: 'Dữ liệu vừa thay đổi. Vui lòng tải lại và thử lại.',
+          });
+        }
+        throw error;
+      });
+
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'FORM_TEMPLATE_NOT_FOUND',
+          message: 'Không tìm thấy mẫu biểu đã chọn.',
+        });
+      case 'forbidden':
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'MISSING_PERMISSION',
+          message:
+            'Bạn không có quyền cấu hình quy trình cho đơn vị áp dụng của mẫu này.',
+        });
+      case 'template-changed':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_TEMPLATE_VERSION_CHANGED',
+          message:
+            'Mẫu hoặc phiên bản đang dùng đã thay đổi. Vui lòng tải lại và chọn mẫu.',
+        });
+      case 'created':
+        return {
+          code: 'WORKFLOW_DRAFT_CREATED',
+          message: 'Đã tạo bản nháp quy trình.',
+          data: result.workflow,
+        };
+    }
+  }
+}

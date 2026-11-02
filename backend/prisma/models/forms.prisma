@@ -54,6 +54,7 @@ model FormTemplateRevision {
   template   FormTemplate  @relation("FormRevisions", fields: [formTemplateId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_revisions_template")
   currentFor FormTemplate? @relation("FormCurrentRevision")
   workingFor FormTemplateWorkingDraft? @relation("FormWorkingRevision")
+  workflows  Workflow[]
   fields     FormField[]
 
   @@id([formTemplateId, version])

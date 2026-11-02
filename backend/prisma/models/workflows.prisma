@@ -1,0 +1,22 @@
+enum WorkflowStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+
+  @@map("workflow_status")
+}
+
+model Workflow {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  formTemplateId  String         @map("form_template_id") @db.Uuid
+  templateVersion Int            @map("template_version")
+  version         Int
+  status          WorkflowStatus @default(DRAFT)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  templateRevision FormTemplateRevision @relation(fields: [formTemplateId, templateVersion], references: [formTemplateId, version], onDelete: NoAction, onUpdate: NoAction, map: "fk_workflows_template_revision")
+
+  @@unique([formTemplateId, templateVersion, version], map: "ux_workflows_template_revision_version")
+  @@unique([id, formTemplateId, templateVersion], map: "ux_workflows_id_template_revision")
+  @@map("workflows")
+}
