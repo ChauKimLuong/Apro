@@ -13,6 +13,7 @@ import {
 import type { AuthenticatedRequest } from '../auth/auth-session';
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
+import { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { ListWorkflowsQueryDto } from './dto/list-workflows-query.dto';
 import { WorkflowsService } from './workflows.service';
@@ -51,6 +52,20 @@ export class WorkflowsController {
   ) {
     return this.workflows.getDetail(
       workflowId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post(':workflowId/steps')
+  addStep(
+    @Param('workflowId', workflowIdPipe) workflowId: string,
+    @Body() body: CreateWorkflowStepDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workflows.addStep(
+      workflowId,
+      body,
       request.authUser.id,
       readActorAssignmentId(request),
     );

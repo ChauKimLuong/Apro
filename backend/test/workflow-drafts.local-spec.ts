@@ -18,6 +18,11 @@ const assignments = {
   ha: '20000000-0000-4000-8000-000000000105',
 };
 const fields = [{ key: 'amount', label: 'Số tiền', type: 'NUMBER' }];
+const managerStep = {
+  name: 'Quản lý trực tiếp duyệt',
+  mode: 'ALL',
+  approverRules: [{ type: 'DIRECT_MANAGER' }],
+};
 const draftPath = (id: string) => `${templatesPath}/drafts/${id}`;
 const workingPath = (id: string) =>
   `${templatesPath}/manage/${id}/working-draft`;
@@ -93,6 +98,9 @@ describe('Workflow drafts (local e2e)', () => {
     try {
       await database.$transaction(async (tx) => {
         const ids = { in: templateIds };
+        await tx.workflowStep.deleteMany({
+          where: { workflow: { formTemplateId: ids } },
+        });
         await tx.workflow.deleteMany({ where: { formTemplateId: ids } });
         await tx.formTemplateWorkingDraft.deleteMany({
           where: { formTemplateId: ids },
@@ -166,6 +174,17 @@ describe('Workflow drafts (local e2e)', () => {
     return agents[account]
       .get(`${workflowsPath}/${workflowId}`)
       .set(assignmentHeader, assignments[account]);
+  }
+
+  function addStep(
+    account: Account,
+    workflowId: string,
+    input: Record<string, unknown> = managerStep,
+  ) {
+    return agents[account]
+      .post(`${workflowsPath}/${workflowId}/steps`)
+      .set(assignmentHeader, assignments[account])
+      .send(input);
   }
 
   async function publishRevisionThree() {
@@ -251,6 +270,7 @@ describe('Workflow drafts (local e2e)', () => {
     const departmentWorkflowId = (department.body as CreatedResource).data.id;
     await listWorkflows('quang', departmentTemplate).expect(200);
     await getWorkflow('quang', departmentWorkflowId).expect(200);
+    await addStep('quang', departmentWorkflowId).expect(201);
     await listWorkflows('ha', departmentTemplate).expect(403);
 
     const companyTemplate = await createTemplate();
@@ -265,6 +285,11 @@ describe('Workflow drafts (local e2e)', () => {
         expect(body).toMatchObject({ code: 'MISSING_PERMISSION' });
       });
     }
+    await addStep('quang', companyWorkflowId)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      });
     await createWorkflow('quang', companyTemplate, 1).expect(403);
     await createWorkflow('quang', companyTemplate, 1, assignments.an).expect(
       403,
@@ -374,6 +399,174 @@ describe('Workflow drafts (local e2e)', () => {
     await createWorkflow('an', id, 0).expect(400);
     await createWorkflow('an', randomUUID(), 1).expect(404);
     await createWorkflow('an', id, 1).expect(409);
+  });
+
+  async function createCompanyWorkflow() {
+    const id = await createTemplate();
+    await publish(id).expect(200);
+    const response = await createWorkflow('an', id, 1).expect(201);
+    return (response.body as CreatedResource).data.id;
+  }
+
+  describe('workflow steps', () => {
+    it('appends two steps per workflow and returns them in order from the detail API', async () => {
+      const workflowId = await createCompanyWorkflow();
+      await getWorkflow('an', workflowId)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ data: { steps: [] } });
+        });
+
+      const first = await addStep('an', workflowId, {
+        ...managerStep,
+        name: '  Quản lý trực tiếp duyệt  ',
+      }).expect(201);
+      expect(first.body).toMatchObject({
+        code: 'WORKFLOW_STEP_CREATED',
+        data: {
+          ...managerStep,
+          workflowId,
+          stepIndex: 1,
+          conditionMode: 'ALL',
+          conditions: null,
+        },
+      });
+
+      const secondStep = {
+        name: 'Kế toán duyệt',
+        mode: 'ANY',
+        approverRules: [{ type: 'ASSIGNMENT', assignmentId: assignments.ha }],
+      };
+      const second = await addStep('an', workflowId, secondStep).expect(201);
+      expect(second.body).toMatchObject({
+        data: { ...secondStep, workflowId, stepIndex: 2 },
+      });
+
+      await getWorkflow('an', workflowId)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: {
+              steps: [
+                {
+                  id: (first.body as CreatedResource).data.id,
+                  ...managerStep,
+                  stepIndex: 1,
+                },
+                {
+                  id: (second.body as CreatedResource).data.id,
+                  ...secondStep,
+                  stepIndex: 2,
+                },
+              ],
+            },
+          });
+        });
+    });
+
+    it('rejects an expired assignee and ambiguous or repeated approver rules', async () => {
+      const workflowId = await createCompanyWorkflow();
+      const assignment = await database.employeeAssignment.findUniqueOrThrow({
+        where: { id: assignments.ha },
+        select: { userId: true, organizationalUnitId: true, positionId: true },
+      });
+      const expired = await database.employeeAssignment.create({
+        data: {
+          ...assignment,
+          type: 'CONCURRENT',
+          startedAt: new Date('2024-01-01T00:00:00Z'),
+          endedAt: new Date('2024-02-01T00:00:00Z'),
+        },
+        select: { id: true },
+      });
+      try {
+        await addStep('an', workflowId, {
+          ...managerStep,
+          approverRules: [{ type: 'ASSIGNMENT', assignmentId: expired.id }],
+        })
+          .expect(400)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({
+              code: 'INVALID_WORKFLOW_APPROVER_ASSIGNMENT',
+            });
+          });
+      } finally {
+        await database.employeeAssignment.delete({ where: { id: expired.id } });
+      }
+
+      await addStep('an', workflowId, {
+        ...managerStep,
+        approverRules: [{ type: 'ASSIGNMENT' }],
+      }).expect(400);
+      await addStep('an', workflowId, {
+        ...managerStep,
+        approverRules: [
+          { type: 'DIRECT_MANAGER', assignmentId: assignments.ha },
+        ],
+      })
+        .expect(400)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'INVALID_WORKFLOW_APPROVER_RULE',
+          });
+        });
+      await addStep('an', workflowId, {
+        ...managerStep,
+        approverRules: [
+          managerStep.approverRules[0],
+          managerStep.approverRules[0],
+        ],
+      })
+        .expect(400)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'DUPLICATE_WORKFLOW_APPROVER_RULE',
+          });
+        });
+      expect(await database.workflowStep.count({ where: { workflowId } })).toBe(
+        0,
+      );
+    });
+
+    it('rejects edits after a workflow leaves draft status', async () => {
+      const workflowId = await createCompanyWorkflow();
+      await addStep('an', workflowId).expect(201);
+      for (const status of ['ACTIVE', 'INACTIVE'] as const) {
+        await database.workflow.update({
+          where: { id: workflowId },
+          data: { status },
+        });
+        await addStep('an', workflowId)
+          .expect(409)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({ code: 'WORKFLOW_NOT_DRAFT' });
+          });
+      }
+      expect(await database.workflowStep.count({ where: { workflowId } })).toBe(
+        1,
+      );
+    });
+
+    it('keeps step indexes consecutive when two requests append at once', async () => {
+      const workflowId = await createCompanyWorkflow();
+      const responses = await Promise.all([
+        addStep('an', workflowId),
+        addStep('an', workflowId, { ...managerStep, name: 'Xác nhận chi phí' }),
+      ]);
+      for (const response of responses) {
+        expect([201, 409]).toContain(response.status);
+      }
+      const created = responses.filter(({ status }) => status === 201).length;
+      expect(created).toBeGreaterThan(0);
+      const steps = await database.workflowStep.findMany({
+        where: { workflowId },
+        orderBy: { stepIndex: 'asc' },
+        select: { stepIndex: true },
+      });
+      expect(steps.map(({ stepIndex }) => stepIndex)).toEqual(
+        created === 1 ? [1] : [1, 2],
+      );
+    });
   });
 
   it('keeps workflow version numbers unique when two requests arrive at once', async () => {

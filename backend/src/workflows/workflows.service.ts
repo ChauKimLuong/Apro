@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -6,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import { Prisma } from '../generated/prisma/client';
+import type {
+  ApproverRule,
+  CreateWorkflowStepDto,
+} from './dto/create-workflow-step.dto';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { WorkflowsRepository } from './workflows.repository';
 
@@ -28,6 +33,62 @@ function readWorkflowResult<T>(
     case 'found':
       return { data: result.data };
   }
+}
+
+function normalizeApproverRules(
+  rules: CreateWorkflowStepDto['approverRules'],
+): ApproverRule[] {
+  const seen = new Set<string>();
+
+  return rules.map(({ type, assignmentId }) => {
+    let rule: ApproverRule;
+    if (type === 'ASSIGNMENT' && assignmentId) {
+      rule = { type, assignmentId: assignmentId.toLowerCase() };
+    } else if (type === 'DIRECT_MANAGER' && assignmentId === undefined) {
+      rule = { type };
+    } else {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'INVALID_WORKFLOW_APPROVER_RULE',
+        message: 'Vui lòng chọn lại cách xác định người duyệt.',
+      });
+    }
+
+    const key = rule.type === 'ASSIGNMENT' ? rule.assignmentId : rule.type;
+    if (seen.has(key)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'DUPLICATE_WORKFLOW_APPROVER_RULE',
+        message: 'Mỗi quy tắc người duyệt chỉ được chọn một lần trong bước.',
+      });
+    }
+    seen.add(key);
+    return rule;
+  });
+}
+
+function throwWorkflowWriteError(error: unknown, conflictCode: string): never {
+  if (
+    isTransactionWriteConflict(error) ||
+    (error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002')
+  ) {
+    throw new ConflictException({
+      statusCode: 409,
+      code: conflictCode,
+      message: 'Dữ liệu vừa thay đổi. Vui lòng tải lại và thử lại.',
+    });
+  }
+  throw error;
+}
+
+function workflowConfigurationForbidden() {
+  return new ForbiddenException({
+    statusCode: 403,
+    code: 'MISSING_PERMISSION',
+    message:
+      'Bạn không có quyền cấu hình quy trình cho đơn vị áp dụng của mẫu này.',
+  });
 }
 
 @Injectable()
@@ -66,6 +127,57 @@ export class WorkflowsService {
     });
   }
 
+  async addStep(
+    workflowId: string,
+    input: CreateWorkflowStepDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.workflows
+      .addStep(
+        workflowId,
+        {
+          name: input.name.trim(),
+          mode: input.mode,
+          approverRules: normalizeApproverRules(input.approverRules),
+        },
+        userId,
+        actorAssignmentId,
+      )
+      .catch((error: unknown) =>
+        throwWorkflowWriteError(error, 'WORKFLOW_STEP_CONFLICT'),
+      );
+
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'WORKFLOW_NOT_FOUND',
+          message: 'Không tìm thấy quy trình đã chọn.',
+        });
+      case 'forbidden':
+        throw workflowConfigurationForbidden();
+      case 'not-draft':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_NOT_DRAFT',
+          message: 'Chỉ có thể thêm bước duyệt vào quy trình nháp.',
+        });
+      case 'invalid-approver':
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INVALID_WORKFLOW_APPROVER_ASSIGNMENT',
+          message: 'Vui lòng chọn phân công người duyệt đang hiệu lực.',
+        });
+      case 'created':
+        return {
+          code: 'WORKFLOW_STEP_CREATED',
+          message: 'Đã thêm bước duyệt.',
+          data: result.step,
+        };
+    }
+  }
+
   async createDraft(
     input: CreateWorkflowDto,
     userId: string,
@@ -73,20 +185,9 @@ export class WorkflowsService {
   ) {
     const result = await this.workflows
       .createDraft(input, userId, actorAssignmentId)
-      .catch((error: unknown) => {
-        if (
-          isTransactionWriteConflict(error) ||
-          (error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === 'P2002')
-        ) {
-          throw new ConflictException({
-            statusCode: 409,
-            code: 'WORKFLOW_VERSION_CONFLICT',
-            message: 'Dữ liệu vừa thay đổi. Vui lòng tải lại và thử lại.',
-          });
-        }
-        throw error;
-      });
+      .catch((error: unknown) =>
+        throwWorkflowWriteError(error, 'WORKFLOW_VERSION_CONFLICT'),
+      );
 
     switch (result.kind) {
       case 'not-found':
@@ -96,12 +197,7 @@ export class WorkflowsService {
           message: 'Không tìm thấy mẫu biểu đã chọn.',
         });
       case 'forbidden':
-        throw new ForbiddenException({
-          statusCode: 403,
-          code: 'MISSING_PERMISSION',
-          message:
-            'Bạn không có quyền cấu hình quy trình cho đơn vị áp dụng của mẫu này.',
-        });
+        throw workflowConfigurationForbidden();
       case 'template-changed':
         throw new ConflictException({
           statusCode: 409,
