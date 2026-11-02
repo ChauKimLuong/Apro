@@ -7,10 +7,8 @@ import {
 } from '@nestjs/common';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import { Prisma } from '../generated/prisma/client';
-import type {
-  ApproverRule,
-  CreateWorkflowStepDto,
-} from './dto/create-workflow-step.dto';
+import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
+import { readApproverRules, type ApproverRule } from './workflow-approvers';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
 import {
@@ -42,32 +40,19 @@ function readWorkflowResult<T>(
 function normalizeApproverRules(
   rules: CreateWorkflowStepDto['approverRules'],
 ): ApproverRule[] {
-  const seen = new Set<string>();
-
-  return rules.map(({ type, assignmentId }) => {
-    let rule: ApproverRule;
-    if (type === 'ASSIGNMENT' && assignmentId) {
-      rule = { type, assignmentId: assignmentId.toLowerCase() };
-    } else if (type === 'DIRECT_MANAGER' && assignmentId === undefined) {
-      rule = { type };
-    } else {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'INVALID_WORKFLOW_APPROVER_RULE',
-        message: 'Vui lòng chọn lại cách xác định người duyệt.',
-      });
-    }
-
-    const key = rule.type === 'ASSIGNMENT' ? rule.assignmentId : rule.type;
-    if (seen.has(key)) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'DUPLICATE_WORKFLOW_APPROVER_RULE',
-        message: 'Mỗi quy tắc người duyệt chỉ được chọn một lần trong bước.',
-      });
-    }
-    seen.add(key);
-    return rule;
+  const result = readApproverRules(rules);
+  if (result.kind === 'valid') return result.rules;
+  if (result.kind === 'duplicate') {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'DUPLICATE_WORKFLOW_APPROVER_RULE',
+      message: 'Mỗi quy tắc người duyệt chỉ được chọn một lần trong bước.',
+    });
+  }
+  throw new BadRequestException({
+    statusCode: 400,
+    code: 'INVALID_WORKFLOW_APPROVER_RULE',
+    message: 'Vui lòng chọn lại cách xác định người duyệt.',
   });
 }
 
@@ -103,7 +88,17 @@ function workflowNotDraft(action: 'thêm' | 'sửa' | 'sắp xếp' | 'xóa') {
   });
 }
 
-function invalidWorkflowApprover() {
+function invalidWorkflowApprover(
+  kind: 'invalid-approver' | 'invalid-selector',
+) {
+  if (kind === 'invalid-selector') {
+    return new BadRequestException({
+      statusCode: 400,
+      code: 'INVALID_WORKFLOW_APPROVER_REFERENCE',
+      message:
+        'Vui lòng chọn chức danh hoặc vai trò người duyệt đang hoạt động.',
+    });
+  }
   return new BadRequestException({
     statusCode: 400,
     code: 'INVALID_WORKFLOW_APPROVER_ASSIGNMENT',
@@ -180,7 +175,8 @@ export class WorkflowsService {
       case 'not-draft':
         throw workflowNotDraft('thêm');
       case 'invalid-approver':
-        throw invalidWorkflowApprover();
+      case 'invalid-selector':
+        throw invalidWorkflowApprover(result.kind);
       case 'created':
         return {
           code: 'WORKFLOW_STEP_CREATED',
@@ -230,7 +226,8 @@ export class WorkflowsService {
       case 'not-draft':
         throw workflowNotDraft('sửa');
       case 'invalid-approver':
-        throw invalidWorkflowApprover();
+      case 'invalid-selector':
+        throw invalidWorkflowApprover(result.kind);
       case 'updated':
         return {
           code: 'WORKFLOW_STEP_UPDATED',

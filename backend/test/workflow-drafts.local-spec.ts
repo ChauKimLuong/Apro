@@ -444,6 +444,56 @@ describe('Workflow drafts (local e2e)', () => {
   }
 
   describe('workflow steps', () => {
+    it('accepts manager level, position and role selectors and rejects unknown or ambiguous references', async () => {
+      const workflowId = await createCompanyWorkflow();
+      const approach = [
+        { type: 'MANAGER_LEVEL', level: 2 },
+        {
+          type: 'POSITION',
+          positionId: '40000000-0000-4000-8000-000000000102',
+        },
+        { type: 'ROLE', roleId: scopedRoleId },
+      ];
+      const created = await addStep('an', workflowId, {
+        ...managerStep,
+        approverRules: approach,
+      })
+        .expect(201)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ data: { approverRules: approach } });
+        });
+      const stepId = (created.body as CreatedResource).data.id;
+      await updateStep('an', workflowId, stepId, {
+        approverRules: [{ type: 'ROLE', roleId: randomUUID() }],
+      })
+        .expect(400)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'INVALID_WORKFLOW_APPROVER_REFERENCE',
+          });
+        });
+      await updateStep('an', workflowId, stepId, {
+        approverRules: [{ type: 'POSITION', positionId: randomUUID() }],
+      }).expect(400);
+      await updateStep('an', workflowId, stepId, {
+        approverRules: [
+          { type: 'MANAGER_LEVEL', level: 2, roleId: scopedRoleId },
+        ],
+      }).expect(400);
+      await updateStep('an', workflowId, stepId, {
+        approverRules: [{ type: 'MANAGER_LEVEL', level: 0 }],
+      }).expect(400);
+      await updateStep('an', workflowId, stepId, {
+        approverRules: [{ type: 'MANAGER_LEVEL', level: 3 }],
+      })
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: { approverRules: [{ type: 'MANAGER_LEVEL', level: 3 }] },
+          });
+        });
+    });
+
     it('reorders every step atomically, rejects stale order, and compacts the list after delete', async () => {
       const workflowId = await createCompanyWorkflow();
       const ids: string[] = [];

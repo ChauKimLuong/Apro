@@ -3,20 +3,21 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsIn,
+  IsInt,
   IsObject,
   IsString,
   IsUUID,
   Matches,
   MaxLength,
+  Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
-export type ApproverRule =
-  { type: 'DIRECT_MANAGER' } | { type: 'ASSIGNMENT'; assignmentId: string };
+import { approverRuleTypes, type ApproverRule } from '../workflow-approvers';
 
 class ApproverRuleDto {
-  @IsIn(['DIRECT_MANAGER', 'ASSIGNMENT'], {
+  @IsIn(approverRuleTypes, {
     message: 'Vui lòng chọn cách xác định người duyệt.',
   })
   type!: ApproverRule['type'];
@@ -24,6 +25,19 @@ class ApproverRuleDto {
   @ValidateIf((rule: ApproverRuleDto) => rule.type === 'ASSIGNMENT')
   @IsUUID('4', { message: 'Vui lòng chọn lại phân công người duyệt.' })
   assignmentId?: string;
+
+  @ValidateIf((rule: ApproverRuleDto) => rule.type === 'MANAGER_LEVEL')
+  @IsInt({ message: 'Số cấp quản lý phải là số nguyên.' })
+  @Min(1, { message: 'Chọn cấp quản lý từ 1 trở lên.' })
+  level?: unknown;
+
+  @ValidateIf((rule: ApproverRuleDto) => rule.type === 'POSITION')
+  @IsUUID('4', { message: 'Vui lòng chọn lại chức danh người duyệt.' })
+  positionId?: string;
+
+  @ValidateIf((rule: ApproverRuleDto) => rule.type === 'ROLE')
+  @IsUUID('4', { message: 'Vui lòng chọn lại vai trò người duyệt.' })
+  roleId?: string;
 }
 
 export class CreateWorkflowStepDto {

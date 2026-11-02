@@ -2,10 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { DatabaseService } from '../database/database.service';
 import type { Prisma } from '../generated/prisma/client';
-import type {
-  ApproverRule,
-  CreateWorkflowStepDto,
-} from './dto/create-workflow-step.dto';
+import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
+import type { ApproverRule } from './workflow-approvers';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 
@@ -54,27 +52,46 @@ async function rewriteStepOrder(
   }
 }
 
-async function areApproverAssignmentsActive(
+async function checkApproverReferences(
   tx: Prisma.TransactionClient,
   rules: ApproverRule[],
 ) {
   const assignmentIds = rules.flatMap((rule) =>
     rule.type === 'ASSIGNMENT' ? [rule.assignmentId] : [],
   );
-  if (assignmentIds.length === 0) return true;
-
-  const now = new Date();
-  const count = await tx.employeeAssignment.count({
-    where: {
-      id: { in: assignmentIds },
-      startedAt: { lte: now },
-      OR: [{ endedAt: null }, { endedAt: { gt: now } }],
-      user: { status: 'ACTIVE' },
-      organizationalUnit: { status: 'ACTIVE' },
-      position: { status: 'ACTIVE' },
-    },
-  });
-  return count === assignmentIds.length;
+  if (assignmentIds.length) {
+    const now = new Date();
+    const count = await tx.employeeAssignment.count({
+      where: {
+        id: { in: assignmentIds },
+        startedAt: { lte: now },
+        OR: [{ endedAt: null }, { endedAt: { gt: now } }],
+        user: { status: 'ACTIVE' },
+        organizationalUnit: { status: 'ACTIVE' },
+        position: { status: 'ACTIVE' },
+      },
+    });
+    if (count !== assignmentIds.length) return 'invalid-approver';
+  }
+  const positionIds = rules.flatMap((rule) =>
+    rule.type === 'POSITION' ? [rule.positionId] : [],
+  );
+  if (positionIds.length) {
+    const count = await tx.position.count({
+      where: { id: { in: positionIds }, status: 'ACTIVE' },
+    });
+    if (count !== positionIds.length) return 'invalid-selector';
+  }
+  const roleIds = rules.flatMap((rule) =>
+    rule.type === 'ROLE' ? [rule.roleId] : [],
+  );
+  if (roleIds.length) {
+    const count = await tx.systemRole.count({
+      where: { id: { in: roleIds }, isActive: true },
+    });
+    if (count !== roleIds.length) return 'invalid-selector';
+  }
+  return 'valid';
 }
 
 @Injectable()
@@ -207,9 +224,11 @@ export class WorkflowsRepository {
         );
         if (access !== 'allowed') return { kind: access } as const;
 
-        if (!(await areApproverAssignmentsActive(tx, input.approverRules))) {
-          return { kind: 'invalid-approver' } as const;
-        }
+        const approvers = await checkApproverReferences(
+          tx,
+          input.approverRules,
+        );
+        if (approvers !== 'valid') return { kind: approvers } as const;
 
         const { _max } = await tx.workflowStep.aggregate({
           where: { workflowId },
@@ -252,11 +271,12 @@ export class WorkflowsRepository {
         );
         if (access !== 'allowed') return { kind: access } as const;
 
-        if (
-          changes.approverRules !== undefined &&
-          !(await areApproverAssignmentsActive(tx, changes.approverRules))
-        ) {
-          return { kind: 'invalid-approver' } as const;
+        if (changes.approverRules) {
+          const approvers = await checkApproverReferences(
+            tx,
+            changes.approverRules,
+          );
+          if (approvers !== 'valid') return { kind: approvers } as const;
         }
 
         const saved = await tx.workflowStep.update({
