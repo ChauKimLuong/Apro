@@ -444,6 +444,57 @@ describe('Workflow drafts (local e2e)', () => {
   }
 
   describe('workflow steps', () => {
+    it('reorders every step atomically, rejects stale order, and compacts the list after delete', async () => {
+      const workflowId = await createCompanyWorkflow();
+      const ids: string[] = [];
+      for (const name of [
+        'Xác nhận nhu cầu',
+        'Kiểm tra chi phí',
+        'Duyệt cuối',
+      ]) {
+        const created = await addStep('an', workflowId, {
+          ...managerStep,
+          name,
+        }).expect(201);
+        ids.push((created.body as CreatedResource).data.id);
+      }
+      const [first, second, third] = ids;
+      const order = [third, first, second];
+      const reorder = () =>
+        agents.an
+          .patch(`${workflowsPath}/${workflowId}/steps/order`)
+          .set(assignmentHeader, assignments.an)
+          .send({ expectedStepIds: ids, stepIds: order });
+      await reorder()
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: order.map((id, index) => ({ id, stepIndex: index + 1 })),
+          });
+        });
+      await reorder().expect(409);
+      await agents.quang
+        .delete(`${workflowsPath}/${workflowId}/steps/${first}`)
+        .set(assignmentHeader, assignments.quang)
+        .expect(403);
+      await agents.an
+        .delete(`${workflowsPath}/${workflowId}/steps/${first}`)
+        .set(assignmentHeader, assignments.an)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: [
+              { id: third, stepIndex: 1 },
+              { id: second, stepIndex: 2 },
+            ],
+          });
+        });
+      await agents.an
+        .delete(`${workflowsPath}/${workflowId}/steps/${first}`)
+        .set(assignmentHeader, assignments.an)
+        .expect(404);
+    });
+
     it('updates only the submitted fields of step 2 and preserves workflow and step order', async () => {
       const workflowId = await createCompanyWorkflow();
       const first = await addStep('an', workflowId).expect(201);

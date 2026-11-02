@@ -13,7 +13,10 @@ import type {
 } from './dto/create-workflow-step.dto';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
-import { WorkflowsRepository } from './workflows.repository';
+import {
+  WorkflowsRepository,
+  type StepOrderChange,
+} from './workflows.repository';
 
 type WorkflowReadResult<T> =
   { kind: 'found'; data: T } | { kind: 'not-found' } | { kind: 'forbidden' };
@@ -92,7 +95,7 @@ function workflowConfigurationForbidden() {
   });
 }
 
-function workflowNotDraft(action: 'thêm' | 'sửa') {
+function workflowNotDraft(action: 'thêm' | 'sửa' | 'sắp xếp' | 'xóa') {
   return new ConflictException({
     statusCode: 409,
     code: 'WORKFLOW_NOT_DRAFT',
@@ -233,6 +236,59 @@ export class WorkflowsService {
           code: 'WORKFLOW_STEP_UPDATED',
           message: 'Đã cập nhật bước duyệt.',
           data: result.step,
+        };
+    }
+  }
+
+  async changeStepOrder(
+    workflowId: string,
+    input: StepOrderChange,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const deleting = 'deleteId' in input;
+    const result = await this.workflows
+      .changeStepOrder(workflowId, input, userId, actorAssignmentId)
+      .catch((error: unknown) =>
+        throwWorkflowWriteError(error, 'WORKFLOW_STEP_CONFLICT'),
+      );
+
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'WORKFLOW_NOT_FOUND',
+          message: 'Không tìm thấy quy trình đã chọn.',
+        });
+      case 'step-not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'WORKFLOW_STEP_NOT_FOUND',
+          message: 'Không tìm thấy bước duyệt trong quy trình này.',
+        });
+      case 'forbidden':
+        throw workflowConfigurationForbidden();
+      case 'not-draft':
+        throw workflowNotDraft(deleting ? 'xóa' : 'sắp xếp');
+      case 'order-changed':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_STEP_ORDER_CHANGED',
+          message: 'Danh sách bước vừa thay đổi. Vui lòng tải lại quy trình.',
+        });
+      case 'conditional-first':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_FIRST_STEP_CONDITIONAL',
+          message: 'Bước đầu tiên phải luôn chạy. Vui lòng chọn thứ tự khác.',
+        });
+      case 'changed':
+        return {
+          code: deleting ? 'WORKFLOW_STEP_DELETED' : 'WORKFLOW_STEPS_REORDERED',
+          message: deleting
+            ? 'Đã xóa bước duyệt.'
+            : 'Đã đổi thứ tự bước duyệt.',
+          data: result.steps,
         };
     }
   }

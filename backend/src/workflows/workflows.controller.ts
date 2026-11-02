@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -17,6 +18,7 @@ import { readActorAssignmentId } from '../authorization/assignment-context';
 import { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { ListWorkflowsQueryDto } from './dto/list-workflows-query.dto';
+import { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 import { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
 import { WorkflowsService } from './workflows.service';
 
@@ -78,6 +80,34 @@ export class WorkflowsController {
     return this.workflows.addStep(
       workflowId,
       body,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':workflowId/steps/order')
+  reorderSteps(
+    @Param('workflowId', workflowIdPipe) workflowId: string,
+    @Body() body: ReorderWorkflowStepsDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workflows.changeStepOrder(
+      workflowId,
+      { reorder: body },
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Delete(':workflowId/steps/:stepId')
+  removeStep(
+    @Param('workflowId', workflowIdPipe) workflowId: string,
+    @Param('stepId', workflowStepIdPipe) stepId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workflows.changeStepOrder(
+      workflowId,
+      { deleteId: stepId },
       request.authUser.id,
       readActorAssignmentId(request),
     );

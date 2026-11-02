@@ -7,6 +7,7 @@ import type {
   CreateWorkflowStepDto,
 } from './dto/create-workflow-step.dto';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
+import type { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 
 const stepWorkflowSelect = {
   status: true,
@@ -21,6 +22,37 @@ type StepWorkflow = Prisma.WorkflowGetPayload<{
 type StepInput = Pick<CreateWorkflowStepDto, 'name' | 'mode'> & {
   approverRules: ApproverRule[];
 };
+
+export type StepOrderChange =
+  { reorder: ReorderWorkflowStepsDto } | { deleteId: string };
+
+function matchesOrder(steps: { id: string }[], ids: string[]) {
+  return (
+    steps.length === ids.length &&
+    steps.every(({ id }, index) => id === ids[index])
+  );
+}
+
+async function rewriteStepOrder(
+  tx: Prisma.TransactionClient,
+  workflowId: string,
+  steps: { stepIndex: number }[],
+  order: string[],
+) {
+  if (order.length === 0) return;
+  const offset = Math.max(...steps.map(({ stepIndex }) => stepIndex));
+  // Move every existing index clear of the final range before assigning the new order.
+  await tx.workflowStep.updateMany({
+    where: { workflowId },
+    data: { stepIndex: { increment: offset } },
+  });
+  for (const [index, id] of order.entries()) {
+    await tx.workflowStep.update({
+      where: { id_workflowId: { id, workflowId } },
+      data: { stepIndex: index + 1 },
+    });
+  }
+}
 
 async function areApproverAssignmentsActive(
   tx: Prisma.TransactionClient,
@@ -232,6 +264,74 @@ export class WorkflowsRepository {
           data: changes,
         });
         return { kind: 'updated', step: saved } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  changeStepOrder(
+    workflowId: string,
+    input: StepOrderChange,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const workflow = await tx.workflow.findUnique({
+          where: { id: workflowId },
+          select: stepWorkflowSelect,
+        });
+        if (!workflow) return { kind: 'not-found' } as const;
+
+        const access = await this.stepWriteAccess(
+          tx,
+          workflow,
+          userId,
+          actorAssignmentId,
+        );
+        if (access !== 'allowed') return { kind: access } as const;
+
+        const steps = await tx.workflowStep.findMany({
+          where: { workflowId },
+          orderBy: { stepIndex: 'asc' },
+        });
+        const byId = new Map(steps.map((step) => [step.id, step]));
+        let order: string[];
+        if ('reorder' in input) {
+          const { expectedStepIds, stepIds } = input.reorder;
+          if (
+            !matchesOrder(steps, expectedStepIds) ||
+            stepIds.length !== steps.length ||
+            stepIds.some((id) => !byId.has(id))
+          ) {
+            return { kind: 'order-changed' } as const;
+          }
+          if (matchesOrder(steps, stepIds))
+            return { kind: 'changed', steps } as const;
+          order = stepIds;
+        } else {
+          if (!byId.has(input.deleteId))
+            return { kind: 'step-not-found' } as const;
+          order = steps
+            .map(({ id }) => id)
+            .filter((id) => id !== input.deleteId);
+        }
+
+        const first = byId.get(order[0]);
+        if (first && first.conditions !== null)
+          return { kind: 'conditional-first' } as const;
+
+        if ('deleteId' in input) {
+          await tx.workflowStep.delete({
+            where: { id_workflowId: { id: input.deleteId, workflowId } },
+          });
+        }
+        await rewriteStepOrder(tx, workflowId, steps, order);
+        const saved = await tx.workflowStep.findMany({
+          where: { workflowId },
+          orderBy: { stepIndex: 'asc' },
+        });
+        return { kind: 'changed', steps: saved } as const;
       },
       { isolationLevel: 'Serializable' },
     );
