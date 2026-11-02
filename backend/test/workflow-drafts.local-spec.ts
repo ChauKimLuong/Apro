@@ -187,6 +187,18 @@ describe('Workflow drafts (local e2e)', () => {
       .send(input);
   }
 
+  function updateStep(
+    account: Account,
+    workflowId: string,
+    stepId: string,
+    input: Record<string, unknown>,
+  ) {
+    return agents[account]
+      .patch(`${workflowsPath}/${workflowId}/steps/${stepId}`)
+      .set(assignmentHeader, assignments[account])
+      .send(input);
+  }
+
   async function publishRevisionThree() {
     const id = await createTemplate();
     for (const expectedVersion of [1, 2]) {
@@ -270,7 +282,17 @@ describe('Workflow drafts (local e2e)', () => {
     const departmentWorkflowId = (department.body as CreatedResource).data.id;
     await listWorkflows('quang', departmentTemplate).expect(200);
     await getWorkflow('quang', departmentWorkflowId).expect(200);
-    await addStep('quang', departmentWorkflowId).expect(201);
+    const departmentStep = await addStep('quang', departmentWorkflowId).expect(
+      201,
+    );
+    await updateStep(
+      'quang',
+      departmentWorkflowId,
+      (departmentStep.body as CreatedResource).data.id,
+      {
+        name: 'Trưởng phòng duyệt',
+      },
+    ).expect(200);
     await listWorkflows('ha', departmentTemplate).expect(403);
 
     const companyTemplate = await createTemplate();
@@ -286,6 +308,19 @@ describe('Workflow drafts (local e2e)', () => {
       });
     }
     await addStep('quang', companyWorkflowId)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      });
+    const companyStep = await addStep('an', companyWorkflowId).expect(201);
+    await updateStep(
+      'quang',
+      companyWorkflowId,
+      (companyStep.body as CreatedResource).data.id,
+      {
+        name: 'Sửa ngoài phạm vi',
+      },
+    )
       .expect(403)
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({ code: 'MISSING_PERMISSION' });
@@ -409,6 +444,103 @@ describe('Workflow drafts (local e2e)', () => {
   }
 
   describe('workflow steps', () => {
+    it('updates only the submitted fields of step 2 and preserves workflow and step order', async () => {
+      const workflowId = await createCompanyWorkflow();
+      const first = await addStep('an', workflowId).expect(201);
+      const second = await addStep('an', workflowId, {
+        ...managerStep,
+        name: 'Kế toán duyệt',
+      }).expect(201);
+      const firstId = (first.body as CreatedResource).data.id;
+      const secondId = (second.body as CreatedResource).data.id;
+
+      await updateStep('an', workflowId, secondId, {
+        name: '  CFO duyệt chi phí  ',
+      })
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'WORKFLOW_STEP_UPDATED',
+            data: {
+              id: secondId,
+              workflowId,
+              stepIndex: 2,
+              name: 'CFO duyệt chi phí',
+              mode: 'ALL',
+              approverRules: managerStep.approverRules,
+            },
+          });
+        });
+
+      const approverRules = [
+        { type: 'ASSIGNMENT', assignmentId: assignments.ha },
+      ];
+      await updateStep('an', workflowId, secondId, {
+        mode: 'ANY',
+        approverRules,
+      })
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: {
+              id: secondId,
+              stepIndex: 2,
+              name: 'CFO duyệt chi phí',
+              mode: 'ANY',
+              approverRules,
+            },
+          });
+        });
+
+      await getWorkflow('an', workflowId)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: {
+              steps: [
+                { id: firstId, stepIndex: 1, ...managerStep },
+                {
+                  id: secondId,
+                  stepIndex: 2,
+                  name: 'CFO duyệt chi phí',
+                  mode: 'ANY',
+                  approverRules,
+                },
+              ],
+            },
+          });
+        });
+    });
+
+    it('rejects an empty patch, null, or a step belonging to another workflow', async () => {
+      const workflowId = await createCompanyWorkflow();
+      const otherWorkflowId = await createCompanyWorkflow();
+      const created = await addStep('an', workflowId).expect(201);
+      const stepId = (created.body as CreatedResource).data.id;
+
+      await updateStep('an', workflowId, stepId, {})
+        .expect(400)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'WORKFLOW_STEP_NO_CHANGES' });
+        });
+      for (const field of ['name', 'mode', 'approverRules']) {
+        await updateStep('an', workflowId, stepId, { [field]: null }).expect(
+          400,
+        );
+      }
+      await updateStep('an', workflowId, stepId, { stepIndex: 3 }).expect(400);
+      await updateStep('an', otherWorkflowId, stepId, { name: 'Sửa nhầm bước' })
+        .expect(404)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'WORKFLOW_STEP_NOT_FOUND' });
+        });
+      expect(
+        await database.workflowStep.findUniqueOrThrow({
+          where: { id: stepId },
+        }),
+      ).toMatchObject({ ...managerStep, stepIndex: 1 });
+    });
+
     it('appends two steps per workflow and returns them in order from the detail API', async () => {
       const workflowId = await createCompanyWorkflow();
       await getWorkflow('an', workflowId)
@@ -480,9 +612,22 @@ describe('Workflow drafts (local e2e)', () => {
         select: { id: true },
       });
       try {
+        const expiredRules = [{ type: 'ASSIGNMENT', assignmentId: expired.id }];
+        const editingWorkflowId = await createCompanyWorkflow();
+        const existing = await addStep('an', editingWorkflowId).expect(201);
+        const existingStepId = (existing.body as CreatedResource).data.id;
+        await updateStep('an', editingWorkflowId, existingStepId, {
+          approverRules: expiredRules,
+        })
+          .expect(400)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({
+              code: 'INVALID_WORKFLOW_APPROVER_ASSIGNMENT',
+            });
+          });
         await addStep('an', workflowId, {
           ...managerStep,
-          approverRules: [{ type: 'ASSIGNMENT', assignmentId: expired.id }],
+          approverRules: expiredRules,
         })
           .expect(400)
           .expect(({ body }: { body: unknown }) => {
@@ -530,12 +675,20 @@ describe('Workflow drafts (local e2e)', () => {
 
     it('rejects edits after a workflow leaves draft status', async () => {
       const workflowId = await createCompanyWorkflow();
-      await addStep('an', workflowId).expect(201);
+      const created = await addStep('an', workflowId).expect(201);
+      const stepId = (created.body as CreatedResource).data.id;
       for (const status of ['ACTIVE', 'INACTIVE'] as const) {
         await database.workflow.update({
           where: { id: workflowId },
           data: { status },
         });
+        await updateStep('an', workflowId, stepId, {
+          name: 'Sửa sau kích hoạt',
+        })
+          .expect(409)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({ code: 'WORKFLOW_NOT_DRAFT' });
+          });
         await addStep('an', workflowId)
           .expect(409)
           .expect(({ body }: { body: unknown }) => {

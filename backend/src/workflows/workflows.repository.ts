@@ -1,11 +1,49 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { DatabaseService } from '../database/database.service';
+import type { Prisma } from '../generated/prisma/client';
 import type {
   ApproverRule,
   CreateWorkflowStepDto,
 } from './dto/create-workflow-step.dto';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
+
+const stepWorkflowSelect = {
+  status: true,
+  templateRevision: {
+    select: { template: { select: { targetOrganizationalUnitId: true } } },
+  },
+} satisfies Prisma.WorkflowSelect;
+
+type StepWorkflow = Prisma.WorkflowGetPayload<{
+  select: typeof stepWorkflowSelect;
+}>;
+type StepInput = Pick<CreateWorkflowStepDto, 'name' | 'mode'> & {
+  approverRules: ApproverRule[];
+};
+
+async function areApproverAssignmentsActive(
+  tx: Prisma.TransactionClient,
+  rules: ApproverRule[],
+) {
+  const assignmentIds = rules.flatMap((rule) =>
+    rule.type === 'ASSIGNMENT' ? [rule.assignmentId] : [],
+  );
+  if (assignmentIds.length === 0) return true;
+
+  const now = new Date();
+  const count = await tx.employeeAssignment.count({
+    where: {
+      id: { in: assignmentIds },
+      startedAt: { lte: now },
+      OR: [{ endedAt: null }, { endedAt: { gt: now } }],
+      user: { status: 'ACTIVE' },
+      organizationalUnit: { status: 'ACTIVE' },
+      position: { status: 'ACTIVE' },
+    },
+  });
+  return count === assignmentIds.length;
+}
 
 @Injectable()
 export class WorkflowsRepository {
@@ -98,11 +136,26 @@ export class WorkflowsRepository {
     );
   }
 
+  private async stepWriteAccess(
+    tx: Prisma.TransactionClient,
+    workflow: StepWorkflow,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const allowed = await this.authorization.hasPermissionForUnit(
+      userId,
+      actorAssignmentId,
+      'WORKFLOW_UPDATE',
+      workflow.templateRevision.template.targetOrganizationalUnitId,
+      tx,
+    );
+    if (!allowed) return 'forbidden';
+    return workflow.status === 'DRAFT' ? 'allowed' : 'not-draft';
+  }
+
   addStep(
     workflowId: string,
-    input: Pick<CreateWorkflowStepDto, 'name' | 'mode'> & {
-      approverRules: ApproverRule[];
-    },
+    input: StepInput,
     userId: string,
     actorAssignmentId: string,
   ) {
@@ -110,45 +163,20 @@ export class WorkflowsRepository {
       async (tx) => {
         const workflow = await tx.workflow.findUnique({
           where: { id: workflowId },
-          select: {
-            status: true,
-            templateRevision: {
-              select: {
-                template: { select: { targetOrganizationalUnitId: true } },
-              },
-            },
-          },
+          select: stepWorkflowSelect,
         });
         if (!workflow) return { kind: 'not-found' } as const;
 
-        const allowed = await this.authorization.hasPermissionForUnit(
+        const access = await this.stepWriteAccess(
+          tx,
+          workflow,
           userId,
           actorAssignmentId,
-          'WORKFLOW_UPDATE',
-          workflow.templateRevision.template.targetOrganizationalUnitId,
-          tx,
         );
-        if (!allowed) return { kind: 'forbidden' } as const;
-        if (workflow.status !== 'DRAFT') return { kind: 'not-draft' } as const;
+        if (access !== 'allowed') return { kind: access } as const;
 
-        const assignmentIds = input.approverRules.flatMap((rule) =>
-          rule.type === 'ASSIGNMENT' ? [rule.assignmentId] : [],
-        );
-
-        if (assignmentIds.length > 0) {
-          const now = new Date();
-          const count = await tx.employeeAssignment.count({
-            where: {
-              id: { in: assignmentIds },
-              startedAt: { lte: now },
-              OR: [{ endedAt: null }, { endedAt: { gt: now } }],
-              user: { status: 'ACTIVE' },
-              organizationalUnit: { status: 'ACTIVE' },
-              position: { status: 'ACTIVE' },
-            },
-          });
-          if (count !== assignmentIds.length)
-            return { kind: 'invalid-approver' } as const;
+        if (!(await areApproverAssignmentsActive(tx, input.approverRules))) {
+          return { kind: 'invalid-approver' } as const;
         }
 
         const { _max } = await tx.workflowStep.aggregate({
@@ -163,6 +191,47 @@ export class WorkflowsRepository {
           },
         });
         return { kind: 'created', step } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  updateStep(
+    workflowId: string,
+    stepId: string,
+    changes: Partial<StepInput>,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const key = { id: stepId, workflowId };
+        const step = await tx.workflowStep.findUnique({
+          where: { id_workflowId: key },
+          select: { workflow: { select: stepWorkflowSelect } },
+        });
+        if (!step) return { kind: 'not-found' } as const;
+
+        const access = await this.stepWriteAccess(
+          tx,
+          step.workflow,
+          userId,
+          actorAssignmentId,
+        );
+        if (access !== 'allowed') return { kind: access } as const;
+
+        if (
+          changes.approverRules !== undefined &&
+          !(await areApproverAssignmentsActive(tx, changes.approverRules))
+        ) {
+          return { kind: 'invalid-approver' } as const;
+        }
+
+        const saved = await tx.workflowStep.update({
+          where: { id_workflowId: key },
+          data: changes,
+        });
+        return { kind: 'updated', step: saved } as const;
       },
       { isolationLevel: 'Serializable' },
     );

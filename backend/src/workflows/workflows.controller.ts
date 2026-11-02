@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -16,6 +17,7 @@ import { readActorAssignmentId } from '../authorization/assignment-context';
 import { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { ListWorkflowsQueryDto } from './dto/list-workflows-query.dto';
+import { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
 import { WorkflowsService } from './workflows.service';
 
 const workflowIdPipe = new ParseUUIDPipe({
@@ -25,6 +27,16 @@ const workflowIdPipe = new ParseUUIDPipe({
       statusCode: 400,
       code: 'INVALID_WORKFLOW_ID',
       message: 'Vui lòng chọn lại quy trình từ danh sách.',
+    }),
+});
+
+const workflowStepIdPipe = new ParseUUIDPipe({
+  version: '4',
+  exceptionFactory: () =>
+    new BadRequestException({
+      statusCode: 400,
+      code: 'INVALID_WORKFLOW_STEP_ID',
+      message: 'Vui lòng chọn lại bước duyệt trong quy trình.',
     }),
 });
 
@@ -65,6 +77,22 @@ export class WorkflowsController {
   ) {
     return this.workflows.addStep(
       workflowId,
+      body,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':workflowId/steps/:stepId')
+  updateStep(
+    @Param('workflowId', workflowIdPipe) workflowId: string,
+    @Param('stepId', workflowStepIdPipe) stepId: string,
+    @Body() body: UpdateWorkflowStepDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workflows.updateStep(
+      workflowId,
+      stepId,
       body,
       request.authUser.id,
       readActorAssignmentId(request),

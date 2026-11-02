@@ -12,6 +12,7 @@ import type {
   CreateWorkflowStepDto,
 } from './dto/create-workflow-step.dto';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
+import type { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
 import { WorkflowsRepository } from './workflows.repository';
 
 type WorkflowReadResult<T> =
@@ -91,6 +92,22 @@ function workflowConfigurationForbidden() {
   });
 }
 
+function workflowNotDraft(action: 'thêm' | 'sửa') {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'WORKFLOW_NOT_DRAFT',
+    message: `Chỉ có thể ${action} bước duyệt trong quy trình nháp.`,
+  });
+}
+
+function invalidWorkflowApprover() {
+  return new BadRequestException({
+    statusCode: 400,
+    code: 'INVALID_WORKFLOW_APPROVER_ASSIGNMENT',
+    message: 'Vui lòng chọn phân công người duyệt đang hiệu lực.',
+  });
+}
+
 @Injectable()
 export class WorkflowsService {
   constructor(private readonly workflows: WorkflowsRepository) {}
@@ -158,21 +175,63 @@ export class WorkflowsService {
       case 'forbidden':
         throw workflowConfigurationForbidden();
       case 'not-draft':
-        throw new ConflictException({
-          statusCode: 409,
-          code: 'WORKFLOW_NOT_DRAFT',
-          message: 'Chỉ có thể thêm bước duyệt vào quy trình nháp.',
-        });
+        throw workflowNotDraft('thêm');
       case 'invalid-approver':
-        throw new BadRequestException({
-          statusCode: 400,
-          code: 'INVALID_WORKFLOW_APPROVER_ASSIGNMENT',
-          message: 'Vui lòng chọn phân công người duyệt đang hiệu lực.',
-        });
+        throw invalidWorkflowApprover();
       case 'created':
         return {
           code: 'WORKFLOW_STEP_CREATED',
           message: 'Đã thêm bước duyệt.',
+          data: result.step,
+        };
+    }
+  }
+
+  async updateStep(
+    workflowId: string,
+    stepId: string,
+    input: UpdateWorkflowStepDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const changes = {
+      ...(input.name !== undefined && { name: input.name.trim() }),
+      ...(input.mode !== undefined && { mode: input.mode }),
+      ...(input.approverRules !== undefined && {
+        approverRules: normalizeApproverRules(input.approverRules),
+      }),
+    };
+    if (Object.keys(changes).length === 0) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'WORKFLOW_STEP_NO_CHANGES',
+        message: 'Vui lòng gửi ít nhất một trường cần cập nhật.',
+      });
+    }
+
+    const result = await this.workflows
+      .updateStep(workflowId, stepId, changes, userId, actorAssignmentId)
+      .catch((error: unknown) =>
+        throwWorkflowWriteError(error, 'WORKFLOW_STEP_CONFLICT'),
+      );
+
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'WORKFLOW_STEP_NOT_FOUND',
+          message: 'Không tìm thấy bước duyệt trong quy trình này.',
+        });
+      case 'forbidden':
+        throw workflowConfigurationForbidden();
+      case 'not-draft':
+        throw workflowNotDraft('sửa');
+      case 'invalid-approver':
+        throw invalidWorkflowApprover();
+      case 'updated':
+        return {
+          code: 'WORKFLOW_STEP_UPDATED',
+          message: 'Đã cập nhật bước duyệt.',
           data: result.step,
         };
     }
