@@ -15,6 +15,7 @@ import { can } from '@/features/permissions/can';
 import { FormInputs } from '@/features/forms/components/form-inputs';
 import { workflowStepName } from '@/features/workflows/lib/workflow-graph';
 import { api } from '@/lib/api/client';
+import { createWorkflow, loadWorkflow, loadWorkflowDirectory, loadWorkflows, saveWorkflow } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import { readEditorDraft, writeEditorDraft, removeEditorDraft } from '@/lib/editor-drafts';
 import { isWorkflowDraft } from '../lib/workflow-draft';
@@ -42,7 +43,7 @@ import {
   TbPlayerPause,
 } from 'react-icons/tb';
 import dynamic from 'next/dynamic';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type {
   Definition,
   Step,
@@ -66,9 +67,10 @@ const WorkflowCanvas = dynamic(() => import('./workflow-canvas').then((m) => m.W
 export function Workflows() {
   const { actor, confirm } = useSession(),
     action = useAction(),
-    list = useResource<WorkflowListItem[]>('workflows'),
+    list = useResource<WorkflowListItem[]>('workflows', useCallback((_path: string, signal: AbortSignal) => loadWorkflows(actor, signal), [actor])),
     directory = useResource<WorkflowDirectory>(
       can(actor, 'WORKFLOW_UPDATE') ? 'workflows/directory' : null,
+      loadWorkflowDirectory,
     );
   const simulationRevision = useRef(0);
   const draftPrefix = `orva:workflow-draft:${actor.assignmentId}:`;
@@ -192,7 +194,9 @@ export function Workflows() {
     if (dirty && !(await confirm('Rời bản nháp chưa lưu?', 'Các thay đổi chưa lưu sẽ bị bỏ.')))
       return;
     await action.run(async () => {
-      const w = await api<WorkflowDetail>('workflows/' + id);
+      const row = list.data?.find((item) => item.id === id);
+      if (id.startsWith('new:') && !row) return;
+      const w = id.startsWith('new:') && row ? await createWorkflow(row) : await loadWorkflow(id);
       if (dirty && selected) removeEditorDraft(draftPrefix + selected.id);
       load(w, true);
       inspect('step');
@@ -212,7 +216,7 @@ export function Workflows() {
     }
     history.current = { past: [], future: [] };
     const baseline = w.draft_definition ||
-      w.versions[0]?.definition || { schemaVersion: 1, steps: [freshStep()] };
+      w.versions[0]?.definition || { schemaVersion: 1, steps: [] };
     savedDefinition.current = JSON.stringify(baseline);
     const next = local?.definition ?? baseline;
     const changed = JSON.stringify(next) !== savedDefinition.current;
@@ -221,7 +225,7 @@ export function Workflows() {
     setSelectedStepId((current) =>
       selected?.id === w.id && next.steps.some((s) => s.id === current)
         ? current
-        : next.steps[0].id,
+        : next.steps[0]?.id ?? '',
     );
     setDefinition(next);
     setDirty(changed);
@@ -291,10 +295,7 @@ export function Workflows() {
     if (!selected || !definition) return null;
     let result: WorkflowDetail | null = null;
     const ok = await action.run(async () => {
-      result = await api<WorkflowDetail>('workflows/' + selected.id + '/draft', 'PUT', {
-        definition,
-        expectedRevision: selected.draft_revision,
-      });
+      result = await saveWorkflow(selected, definition);
       load(result);
     }, 'Đã lưu nháp. Phiên bản đang dùng giữ nguyên.');
     return ok ? result : null;
@@ -313,7 +314,7 @@ export function Workflows() {
         onFiltersChange={setLibraryFilters}
       />
     );
-  const edit = can(actor, 'WORKFLOW_UPDATE'),
+  const edit = selected.status === 'DRAFT' && can(actor, 'WORKFLOW_UPDATE'),
     dir = directory.data ?? emptyDirectory;
   const published = selected.versions.find((v) => v.id === selected.published_version_id);
   const activeIndex = Math.max(
@@ -442,29 +443,6 @@ export function Workflows() {
           <div className="actions wf-document-actions">
             <div className="wf-document-status" role="group" aria-label="Trạng thái nhận đơn">
               <Badge status={selected.status} />
-              {edit && (
-                <button
-                  className={
-                    'button wf-receiving-toggle ' +
-                    (selected.status === 'ACTIVE' ? 'is-stop' : 'is-start')
-                  }
-                  disabled={action.busy || dirty}
-                  title={dirty ? 'Lưu bản nháp trước khi đổi trạng thái nhận đơn' : undefined}
-                  onClick={() =>
-                    action.run(
-                      async () =>
-                        load(
-                          await api<WorkflowDetail>('workflows/' + selected.id + '/status', 'PATCH', {
-                            status: selected.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-                          }),
-                        ),
-                      'Đã cập nhật trạng thái.',
-                    )
-                  }
-                >
-                  {selected.status === 'ACTIVE' ? 'Dừng nhận đơn mới' : 'Mở nhận đơn mới'}
-                </button>
-              )}
             </div>
             <span className={'wf-save-state' + (dirty ? ' is-dirty' : '')} role="status">
               {dirty
@@ -482,17 +460,6 @@ export function Workflows() {
                 onClick={save}
               >
                 <FloppyDisk size={17} /> Lưu nháp
-              </button>
-            )}
-            {can(actor, 'WORKFLOW_PUBLISH') && (
-              <button
-                className="button primary"
-                disabled={action.busy}
-                onClick={() => {
-                  inspect('publish');
-                }}
-              >
-                <RocketLaunch size={17} /> Ban hành
               </button>
             )}
           </div>
@@ -731,7 +698,7 @@ export function Workflows() {
                     .filter(
                       ([id]) =>
                         (id !== 'simulation' || edit) &&
-                        (id !== 'publish' || edit || can(actor, 'WORKFLOW_PUBLISH')),
+                        (id !== 'publish' || edit || (selected.status === 'DRAFT' && can(actor, 'WORKFLOW_MANAGE'))),
                     )
                     .map(([id, label]) => {
                       const Icon =
@@ -814,166 +781,9 @@ export function Workflows() {
                     <FloppyDisk size={18} />
                     Lưu bản nháp
                   </button>
-                  <button
-                    className="button full-button"
-                    disabled={action.busy}
-                    onClick={() =>
-                      action.run(
-                        () => api('workflows/' + selected.id + '/validate', 'POST', { definition }),
-                        'Cấu hình hợp lệ về cấu trúc và tham chiếu.',
-                      )
-                    }
-                  >
-                    Kiểm tra cấu hình
-                  </button>
-                </>
-              )}
-              {can(actor, 'WORKFLOW_PUBLISH') && (
-                <>
-                  <label className="field-label">
-                    Ghi chú ban hành
-                    <textarea
-                      rows={3}
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      maxLength={500}
-                      placeholder="Mô tả thay đổi quy trình"
-                    />
-                  </label>
-                  <button
-                    className="button primary full-button"
-                    disabled={action.busy || !note.trim()}
-                    onClick={async () => {
-                      if (
-                        !(await confirm(
-                          'Ban hành phiên bản quy trình?',
-                          'Đơn gửi mới sẽ dùng phiên bản này. Đơn đang chạy và gửi lại vẫn giữ phiên bản cũ.',
-                        ))
-                      )
-                        return;
-                      const current = dirty ? await save() : selected;
-                      if (!current) return;
-                      await action.run(async () => {
-                        load(
-                          await api<WorkflowDetail>('workflows/' + selected.id + '/publish', 'POST', {
-                            expectedRevision: current.draft_revision,
-                            changeNote: note,
-                          }),
-                        );
-                        setNote('');
-                      }, 'Đã ban hành phiên bản quy trình mới.');
-                    }}
-                  >
-                    <RocketLaunch size={18} />
-                    Ban hành phiên bản mới
-                  </button>
                 </>
               )}
             </section>
-            {edit && (
-              <section
-                className="panel panel-pad"
-                data-inspector-panel="simulation"
-                hidden={viewMode === 'flow' && inspector !== 'simulation'}
-              >
-                <h2>Mô phỏng tuyến xử lý</h2>
-                <p className="helper">Dữ liệu thử; không tạo hoặc gửi yêu cầu thật.</p>
-                <label className="field-label">
-                  Người gửi
-                  <select
-                    value={sender}
-                    onChange={(e) => {
-                      setSender(e.target.value);
-                      clearSimulation();
-                    }}
-                  >
-                    <option value="">Chọn người gửi</option>
-                    {dir.assignments.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.full_name} · {a.unit_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <FormInputs
-                  fields={fields}
-                  values={data}
-                  onChange={(key, value) => {
-                    setData({ ...data, [key]: value });
-                    clearSimulation();
-                  }}
-                />
-                <button
-                  className="button full-button wf-simulate"
-                  disabled={action.busy || !sender}
-                  onClick={() =>
-                    action.run(async () => {
-                      const revision = ++simulationRevision.current;
-                      try {
-                        const result = await api<WorkflowSimulation>('workflows/' + selected.id + '/simulate', 'POST', {
-                          definition,
-                          requesterAssignmentId: sender,
-                          formData: data,
-                        });
-                        if (revision === simulationRevision.current) {
-                          setSimulation(result);
-                          goToPlaybackStep(result.steps.length ? 0 : null);
-                        }
-                      } catch (error) {
-                        if (revision === simulationRevision.current) throw error;
-                      }
-                    })
-                  }
-                >
-                  <Play size={18} />
-                  Mô phỏng
-                </button>
-                {playback}
-                {visibleSimulation && (
-                  <div className="simulation-results">
-                    <b>
-                      {playbackStep !== null ? 'Các bước đã xem' : visibleSimulation.valid
-                        ? 'Tuyến dự kiến hợp lệ'
-                        : 'Tuyến có bước chưa xác định được người duyệt'}
-                    </b>
-                    <ol>
-                      {visibleSimulation.steps.map((s) => (
-                        <li key={s.id}>
-                          <strong>{workflowStepName(s.name)}</strong>
-                          <p>
-                            {!s.condition.matched
-                              ? 'Bỏ qua — điều kiện không đúng'
-                              : s.error ||
-                                s.assignees
-                                  .map(
-                                    (a) =>
-                                      a.name +
-                                      (a.delegatedFrom ? ' (thay ' + a.delegatedFrom + ')' : '') +
-                                      (a.delegationWarning ? ' · ' + a.delegationWarning : ''),
-                                  )
-                                  .join(', ')}
-                          </p>
-                          {s.condition.conditions.map((c, i) => (
-                            <small key={i}>
-                              {fields.find((f) => f.key === c.field)?.label || c.field}{' '}
-                              {operatorLabels[c.operator]}{' '}
-                              {typeof c.value === 'number'
-                                ? formatMoneyValue(c.value)
-                                : JSON.stringify(c.value)}
-                              : {c.matched ? 'Đúng' : 'Sai'} (giá trị:{' '}
-                              {typeof c.actual === 'number'
-                                ? formatMoneyValue(c.actual)
-                                : JSON.stringify(c.actual)}
-                              )
-                            </small>
-                          ))}
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-              </section>
-            )}
             <section
               className="panel panel-pad"
               data-inspector-panel="versions"
@@ -1038,32 +848,6 @@ export function Workflows() {
                       })}
                     </ul>
                   </details>
-                  {edit && (
-                    <button
-                      className="button"
-                      disabled={action.busy}
-                      onClick={async () => {
-                        if (
-                          !(await confirm(
-                            'Đưa phiên bản này vào nháp?',
-                            'Bản đang soạn sẽ được thay thế. Phiên bản đang dùng giữ nguyên cho đến khi ban hành.',
-                          ))
-                        )
-                          return;
-                        await action.run(async () => {
-                          load(
-                            await api<WorkflowDetail>('workflows/' + selected.id + '/restore', 'POST', {
-                              sourceVersionId: version.id,
-                              expectedRevision: selected.draft_revision,
-                            }),
-                          );
-                          setVersion(null);
-                        }, 'Đã phục hồi cấu hình vào nháp.');
-                      }}
-                    >
-                      Đưa vào bản nháp
-                    </button>
-                  )}
                 </div>
               )}
             </section>
