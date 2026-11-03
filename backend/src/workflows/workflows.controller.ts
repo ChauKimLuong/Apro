@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -19,6 +20,7 @@ import { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { ListWorkflowsQueryDto } from './dto/list-workflows-query.dto';
 import { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
+import { UpdateWorkflowConditionsDto } from './dto/update-workflow-conditions.dto';
 import { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
 import { WorkflowsService } from './workflows.service';
 
@@ -121,6 +123,22 @@ export class WorkflowsController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.workflows.updateStep(
+      workflowId,
+      stepId,
+      body,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Put(':workflowId/steps/:stepId/conditions')
+  updateConditions(
+    @Param('workflowId', workflowIdPipe) workflowId: string,
+    @Param('stepId', workflowStepIdPipe) stepId: string,
+    @Body() body: UpdateWorkflowConditionsDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workflows.updateConditions(
       workflowId,
       stepId,
       body,

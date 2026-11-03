@@ -444,6 +444,100 @@ describe('Workflow drafts (local e2e)', () => {
   }
 
   describe('workflow steps', () => {
+    it('stores typed conditions on the pinned revision and keeps the first step unconditional', async () => {
+      const workflowId = await createCompanyWorkflow();
+      const first = await addStep('an', workflowId).expect(201);
+      const second = await addStep('an', workflowId, {
+        ...managerStep,
+        name: 'CFO duyệt',
+      }).expect(201);
+      const firstId = (first.body as CreatedResource).data.id;
+      const secondId = (second.body as CreatedResource).data.id;
+      const savedWorkflow = await database.workflow.findUniqueOrThrow({
+        where: { id: workflowId },
+      });
+      const currentDraft = workingPath(savedWorkflow.formTemplateId);
+      await agents.an
+        .post(currentDraft)
+        .set(assignmentHeader, assignments.an)
+        .send({ expectedBaseVersion: 1 })
+        .expect(201);
+      await agents.an
+        .put(currentDraft)
+        .set(assignmentHeader, assignments.an)
+        .send({
+          expectedVersion: 1,
+          name: 'Bản 2',
+          fields: [{ key: 'vendor', type: 'TEXT', label: 'Nhà cung cấp' }],
+        })
+        .expect(200);
+      await agents.an
+        .post(`${currentDraft}/publish`)
+        .set(assignmentHeader, assignments.an)
+        .send({ expectedVersion: 2 })
+        .expect(200);
+
+      const change = (
+        stepId: string,
+        conditions: unknown,
+        account: Account = 'an',
+      ) =>
+        agents[account]
+          .put(`${workflowsPath}/${workflowId}/steps/${stepId}/conditions`)
+          .set(assignmentHeader, assignments[account])
+          .send({ conditionMode: 'ALL', conditions });
+
+      const conditions = [
+        { fieldKey: 'amount', operator: 'GTE', value: 20000000 },
+      ];
+      await change(firstId, conditions).expect(400);
+      await change(secondId, conditions, 'quang').expect(403);
+      await change(secondId, [
+        { fieldKey: 'amount', operator: 'GTE', value: '20000000' },
+      ]).expect(400);
+      await change(secondId, [
+        { fieldKey: 'vendor', operator: 'EQ', value: 'A' },
+      ]).expect(400);
+      await change(secondId, conditions)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: { conditions, conditionMode: 'ALL' },
+          });
+        });
+      await getWorkflow('an', workflowId)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: {
+              templateVersion: 1,
+              steps: [
+                { id: firstId, conditions: null },
+                { id: secondId, conditions },
+              ],
+            },
+          });
+        });
+      await agents.an
+        .patch(`${workflowsPath}/${workflowId}/steps/order`)
+        .set(assignmentHeader, assignments.an)
+        .send({
+          expectedStepIds: [firstId, secondId],
+          stepIds: [secondId, firstId],
+        })
+        .expect(409);
+      await agents.an
+        .delete(`${workflowsPath}/${workflowId}/steps/${firstId}`)
+        .set(assignmentHeader, assignments.an)
+        .expect(409);
+
+      await change(secondId, null)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ data: { conditions: null } });
+        });
+    });
+
     it('accepts manager level, position and role selectors and rejects unknown or ambiguous references', async () => {
       const workflowId = await createCompanyWorkflow();
       const approach = [

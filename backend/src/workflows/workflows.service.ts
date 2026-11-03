@@ -10,6 +10,7 @@ import { Prisma } from '../generated/prisma/client';
 import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { readApproverRules, type ApproverRule } from './workflow-approvers';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
+import type { UpdateWorkflowConditionsDto } from './dto/update-workflow-conditions.dto';
 import type { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
 import {
   WorkflowsRepository,
@@ -232,6 +233,50 @@ export class WorkflowsService {
         return {
           code: 'WORKFLOW_STEP_UPDATED',
           message: 'Đã cập nhật bước duyệt.',
+          data: result.step,
+        };
+    }
+  }
+
+  async updateConditions(
+    workflowId: string,
+    stepId: string,
+    input: UpdateWorkflowConditionsDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.workflows
+      .updateConditions(workflowId, stepId, input, userId, actorAssignmentId)
+      .catch((error: unknown) =>
+        throwWorkflowWriteError(error, 'WORKFLOW_STEP_CONFLICT'),
+      );
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'WORKFLOW_STEP_NOT_FOUND',
+          message: 'Không tìm thấy bước duyệt trong quy trình này.',
+        });
+      case 'forbidden':
+        throw workflowConfigurationForbidden();
+      case 'not-draft':
+        throw workflowNotDraft('sửa');
+      case 'conditional-first':
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'WORKFLOW_FIRST_STEP_CONDITIONAL',
+          message: 'Bước đầu tiên phải luôn chạy.',
+        });
+      case 'invalid':
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'INVALID_WORKFLOW_CONDITION',
+          message: `Điều kiện ${result.index + 1} không phù hợp với trường hoặc kiểu dữ liệu của phiên bản mẫu đã gắn.`,
+        });
+      case 'updated':
+        return {
+          code: 'WORKFLOW_CONDITIONS_UPDATED',
+          message: 'Đã lưu điều kiện chạy bước.',
           data: result.step,
         };
     }

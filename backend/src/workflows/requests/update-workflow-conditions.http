@@ -1,0 +1,30 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+
+### Đăng nhập An
+# @prompt password Mật khẩu của An
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### Chỉ chạy bước CFO khi số tiền từ 20 triệu - 200
+# @prompt workflowId UUID workflow nháp gắn mẫu có trường amount kiểu NUMBER
+# @prompt stepId UUID bước từ vị trí số 2
+PUT {{baseUrl}}/workflows/{{workflowId}}/steps/{{stepId}}/conditions
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "conditionMode": "ALL",
+  "conditions": [{ "fieldKey": "amount", "operator": "GTE", "value": 20000000 }]
+}
+
+### Xóa nhóm điều kiện để bước luôn chạy - 200
+# @prompt workflowId UUID workflow nháp
+# @prompt stepId UUID bước cần đổi
+PUT {{baseUrl}}/workflows/{{workflowId}}/steps/{{stepId}}/conditions
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "conditionMode": "ALL", "conditions": null }

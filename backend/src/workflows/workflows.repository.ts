@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { DatabaseService } from '../database/database.service';
-import type { Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import type { ApproverRule } from './workflow-approvers';
+import type { UpdateWorkflowConditionsDto } from './dto/update-workflow-conditions.dto';
+import { readWorkflowConditions } from './workflow-conditions';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 
@@ -11,6 +13,16 @@ const stepWorkflowSelect = {
   status: true,
   templateRevision: {
     select: { template: { select: { targetOrganizationalUnitId: true } } },
+  },
+} satisfies Prisma.WorkflowSelect;
+
+const workflowWithConditionFields = {
+  ...stepWorkflowSelect,
+  templateRevision: {
+    select: {
+      ...stepWorkflowSelect.templateRevision.select,
+      fields: { select: { key: true, type: true, options: true } },
+    },
   },
 } satisfies Prisma.WorkflowSelect;
 
@@ -277,6 +289,60 @@ export class WorkflowsRepository {
             changes.approverRules,
           );
           if (approvers !== 'valid') return { kind: approvers } as const;
+        }
+
+        const saved = await tx.workflowStep.update({
+          where: { id_workflowId: key },
+          data: changes,
+        });
+        return { kind: 'updated', step: saved } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  updateConditions(
+    workflowId: string,
+    stepId: string,
+    input: UpdateWorkflowConditionsDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const key = { id: stepId, workflowId };
+        const step = await tx.workflowStep.findUnique({
+          where: { id_workflowId: key },
+          select: {
+            stepIndex: true,
+            workflow: { select: workflowWithConditionFields },
+          },
+        });
+        if (!step) return { kind: 'not-found' } as const;
+
+        const access = await this.stepWriteAccess(
+          tx,
+          step.workflow,
+          userId,
+          actorAssignmentId,
+        );
+        if (access !== 'allowed') return { kind: access } as const;
+
+        let changes: Prisma.WorkflowStepUpdateInput;
+        if (input.conditions === null) {
+          changes = { conditionMode: 'ALL', conditions: Prisma.DbNull };
+        } else {
+          if (step.stepIndex === 1)
+            return { kind: 'conditional-first' } as const;
+          const parsed = readWorkflowConditions(
+            input.conditions,
+            step.workflow.templateRevision.fields,
+          );
+          if (parsed.kind === 'invalid') return parsed;
+          changes = {
+            conditionMode: input.conditionMode,
+            conditions: parsed.conditions,
+          };
         }
 
         const saved = await tx.workflowStep.update({
