@@ -129,6 +129,12 @@ export async function saveWorkflow(current: WorkflowDetail, definition: Definiti
     } else if (JSON.stringify(payload) !== JSON.stringify(stepPayload(previous))) {
       await api(path + '/' + id, 'PATCH', payload);
     }
+    if (JSON.stringify(step.when) !== JSON.stringify(previous?.when)) {
+      await api(path + '/' + id + '/conditions', 'PUT', {
+        conditionMode: step.when?.mode ?? 'ALL',
+        conditions: step.when?.conditions.map(({ field, ...condition }) => ({ fieldKey: field, ...condition })) ?? null,
+      });
+    }
     nextIds.push(id);
   }
   for (const step of initial.filter(({ id }) => !selected.has(id))) {
