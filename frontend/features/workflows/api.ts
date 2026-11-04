@@ -93,6 +93,11 @@ export async function createWorkflow(row: WorkflowListItem) {
   return loadWorkflow(data.id);
 }
 
+export async function copyWorkflow(id: string) {
+  const { data } = await api<{ data: { id: string } }>('workflows/' + id + '/drafts', 'POST');
+  return loadWorkflow(data.id);
+}
+
 function stepPayload(step: Step) {
   return {
     name: step.name, mode: step.mode,

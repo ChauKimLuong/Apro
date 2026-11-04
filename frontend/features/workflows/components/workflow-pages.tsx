@@ -15,7 +15,7 @@ import { can } from '@/features/permissions/can';
 import { FormInputs } from '@/features/forms/components/form-inputs';
 import { workflowStepName } from '@/features/workflows/lib/workflow-graph';
 import { api } from '@/lib/api/client';
-import { createWorkflow, loadWorkflow, loadWorkflowDirectory, loadWorkflows, saveWorkflow } from '../api';
+import { copyWorkflow, createWorkflow, loadWorkflow, loadWorkflowDirectory, loadWorkflows, saveWorkflow } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import { readEditorDraft, writeEditorDraft, removeEditorDraft } from '@/lib/editor-drafts';
 import { isWorkflowDraft } from '../lib/workflow-draft';
@@ -443,6 +443,25 @@ export function Workflows() {
           <div className="actions wf-document-actions">
             <div className="wf-document-status" role="group" aria-label="Trạng thái nhận đơn">
               <Badge status={selected.status} />
+              {selected.status === 'ACTIVE' && can(actor, 'WORKFLOW_UPDATE') && (
+                <button
+                  className={
+                    'button wf-receiving-toggle ' +
+                    (selected.status === 'ACTIVE' ? 'is-stop' : 'is-start')
+                  }
+                  disabled={action.busy || dirty}
+                  title={dirty ? 'Lưu bản nháp trước khi đổi trạng thái nhận đơn' : undefined}
+                  onClick={() =>
+                    action.run(
+                      async () =>
+                        load(await copyWorkflow(selected.id)),
+                      'Đã tạo bản nháp chỉnh sửa.',
+                    )
+                  }
+                >
+                  Tạo bản nháp chỉnh sửa
+                </button>
+              )}
             </div>
             <span className={'wf-save-state' + (dirty ? ' is-dirty' : '')} role="status">
               {dirty
@@ -460,6 +479,17 @@ export function Workflows() {
                 onClick={save}
               >
                 <FloppyDisk size={17} /> Lưu nháp
+              </button>
+            )}
+            {(selected.status === 'DRAFT' && can(actor, 'WORKFLOW_MANAGE')) && (
+              <button
+                className="button primary"
+                disabled={action.busy}
+                onClick={() => {
+                  inspect('publish');
+                }}
+              >
+                <RocketLaunch size={17} /> Ban hành
               </button>
             )}
           </div>
@@ -780,6 +810,33 @@ export function Workflows() {
                   >
                     <FloppyDisk size={18} />
                     Lưu bản nháp
+                  </button>
+                </>
+              )}
+              {(selected.status === 'DRAFT' && can(actor, 'WORKFLOW_MANAGE')) && (
+                <>
+                  <button
+                    className="button primary full-button"
+                    disabled={action.busy || !definition.steps.length}
+                    onClick={async () => {
+                      if (
+                        !(await confirm(
+                          'Ban hành phiên bản quy trình?',
+                          'Đơn gửi mới sẽ dùng phiên bản này. Đơn đang chạy và gửi lại vẫn giữ phiên bản cũ.',
+                        ))
+                      )
+                        return;
+                      const current = dirty ? await save() : selected;
+                      if (!current) return;
+                      await action.run(async () => {
+                        await api('workflows/' + current.id + '/activate', 'PATCH');
+                        load(await loadWorkflow(current.id));
+                        setNote('');
+                      }, 'Đã ban hành phiên bản quy trình mới.');
+                    }}
+                  >
+                    <RocketLaunch size={18} />
+                    Ban hành phiên bản mới
                   </button>
                 </>
               )}
