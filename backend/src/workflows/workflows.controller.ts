@@ -131,6 +131,18 @@ export class WorkflowsController {
     );
   }
 
+  @Patch(':workflowId/activate')
+  activate(
+    @Param('workflowId', workflowIdPipe) workflowId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workflows.activate(
+      workflowId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Put(':workflowId/steps/:stepId/conditions')
   updateConditions(
     @Param('workflowId', workflowIdPipe) workflowId: string,

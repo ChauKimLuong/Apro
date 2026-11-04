@@ -5,6 +5,7 @@ enum AuditEventType {
   FORM_TEMPLATE_DEACTIVATED
   FORM_TEMPLATE_REACTIVATED
   FORM_TEMPLATE_PUBLISHED
+  WORKFLOW_STATUS_CHANGED
 
   @@map("audit_event_type")
 }
@@ -20,8 +21,10 @@ model AuditLog {
   occurredAt        DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(6)
 
   formTemplate FormTemplate?      @relation(fields: [formTemplateId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_form_template")
+  workflow     Workflow?          @relation(fields: [workflowId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_workflow")
   actor        EmployeeAssignment @relation(fields: [actorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_actor_assignment")
 
   @@index([formTemplateId, occurredAt], map: "ix_audit_logs_form_occurred")
+  @@index([workflowId, occurredAt], map: "ix_audit_logs_workflow_occurred")
   @@map("audit_logs")
 }

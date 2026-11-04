@@ -335,6 +335,63 @@ export class WorkflowsService {
     }
   }
 
+  async activate(
+    workflowId: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.workflows
+      .activate(workflowId, userId, actorAssignmentId)
+      .catch((error: unknown) =>
+        throwWorkflowWriteError(error, 'WORKFLOW_ACTIVATION_CONFLICT'),
+      );
+
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'WORKFLOW_NOT_FOUND',
+          message: 'Không tìm thấy quy trình đã chọn.',
+        });
+      case 'forbidden':
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'MISSING_PERMISSION',
+          message:
+            'Bạn không có quyền kích hoạt quy trình trong đơn vị áp dụng mẫu này.',
+        });
+      case 'template-changed':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_TEMPLATE_VERSION_CHANGED',
+          message:
+            'Chỉ có thể kích hoạt quy trình gắn với phiên bản mẫu đang sử dụng trong đơn vị còn hoạt động.',
+        });
+      case 'empty':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_EMPTY',
+          message: 'Vui lòng thêm ít nhất một bước duyệt trước khi kích hoạt.',
+        });
+      case 'invalid-step':
+      case 'invalid-approvers':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_STEP_INVALID',
+          message:
+            result.kind === 'invalid-approvers'
+              ? `Vui lòng kiểm tra lại người duyệt của bước ${result.stepIndex}.`
+              : `Cấu hình bước ${result.stepIndex} không hợp lệ. Vui lòng kiểm tra thứ tự và điều kiện.`,
+        });
+      case 'active':
+        return {
+          code: 'WORKFLOW_ACTIVATED',
+          message: 'Đã kích hoạt quy trình.',
+          data: result.data,
+        };
+    }
+  }
+
   async createDraft(
     input: CreateWorkflowDto,
     userId: string,

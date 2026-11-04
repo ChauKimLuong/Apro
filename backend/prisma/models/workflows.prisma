@@ -17,6 +17,7 @@ model Workflow {
   templateRevision FormTemplateRevision @relation(fields: [formTemplateId, templateVersion], references: [formTemplateId, version], onDelete: NoAction, onUpdate: NoAction, map: "fk_workflows_template_revision")
 
   steps            WorkflowStep[]
+  auditLogs        AuditLog[]
 
   @@unique([formTemplateId, templateVersion, version], map: "ux_workflows_template_revision_version")
   @@unique([id, formTemplateId, templateVersion], map: "ux_workflows_id_template_revision")

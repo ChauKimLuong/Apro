@@ -77,6 +77,7 @@ describe('Workflow drafts (local e2e)', () => {
           create: [
             { permission: { connect: { code: 'WORKFLOW_UPDATE' } } },
             { permission: { connect: { code: 'WORKFLOW_VIEW' } } },
+            { permission: { connect: { code: 'WORKFLOW_MANAGE' } } },
           ],
         },
         roleAssignments: {
@@ -98,6 +99,9 @@ describe('Workflow drafts (local e2e)', () => {
     try {
       await database.$transaction(async (tx) => {
         const ids = { in: templateIds };
+        await tx.auditLog.deleteMany({
+          where: { workflow: { formTemplateId: ids } },
+        });
         await tx.workflowStep.deleteMany({
           where: { workflow: { formTemplateId: ids } },
         });
@@ -442,6 +446,173 @@ describe('Workflow drafts (local e2e)', () => {
     const response = await createWorkflow('an', id, 1).expect(201);
     return (response.body as CreatedResource).data.id;
   }
+
+  function activateWorkflow(account: Account, id: string) {
+    return agents[account]
+      .patch(`${workflowsPath}/${id}/activate`)
+      .set(assignmentHeader, assignments[account]);
+  }
+
+  describe('workflow activation', () => {
+    it('requires valid steps and activates one workflow per template, with idempotent audit logs', async () => {
+      const firstId = await createCompanyWorkflow();
+      const first = await database.workflow.findUniqueOrThrow({
+        where: { id: firstId },
+      });
+      await activateWorkflow('an', firstId)
+        .expect(409)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'WORKFLOW_EMPTY' });
+        });
+
+      await addStep('an', firstId).expect(201);
+      await activateWorkflow('quang', firstId).expect(403);
+      await activateWorkflow('an', firstId).expect(200);
+      await activateWorkflow('an', firstId).expect(200);
+      expect(
+        await database.auditLog.count({ where: { workflowId: firstId } }),
+      ).toBe(1);
+
+      const second = await createWorkflow('an', first.formTemplateId, 1).expect(
+        201,
+      );
+      const secondId = (second.body as CreatedResource).data.id;
+      await addStep('an', secondId).expect(201);
+      const cfo = await addStep('an', secondId, {
+        ...managerStep,
+        name: 'CFO duyệt',
+        approverRules: [
+          {
+            type: 'POSITION',
+            positionId: '40000000-0000-4000-8000-000000000102',
+          },
+        ],
+      }).expect(201);
+      const cfoId = (cfo.body as CreatedResource).data.id;
+      await agents.an
+        .put(`${workflowsPath}/${secondId}/steps/${cfoId}/conditions`)
+        .set(assignmentHeader, assignments.an)
+        .send({
+          conditionMode: 'ALL',
+          conditions: [
+            { fieldKey: 'amount', operator: 'GTE', value: 20000000 },
+          ],
+        })
+        .expect(200);
+      await activateWorkflow('an', secondId)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: { id: secondId, status: 'ACTIVE' },
+          });
+        });
+
+      expect(
+        await database.workflow.findMany({
+          where: { formTemplateId: first.formTemplateId },
+          orderBy: { version: 'asc' },
+          select: { id: true, status: true },
+        }),
+      ).toEqual([
+        { id: firstId, status: 'INACTIVE' },
+        { id: secondId, status: 'ACTIVE' },
+      ]);
+      const audit = await database.auditLog.findMany({
+        where: {
+          workflowId: { in: [firstId, secondId] },
+          eventType: 'WORKFLOW_STATUS_CHANGED',
+        },
+        select: { workflowId: true, actorAssignmentId: true, details: true },
+      });
+      expect(audit).toHaveLength(3);
+      const changedStatus = (id: string, status: 'ACTIVE' | 'INACTIVE') =>
+        audit.find(
+          (entry) =>
+            entry.workflowId === id &&
+            typeof entry.details === 'object' &&
+            entry.details !== null &&
+            'status' in entry.details &&
+            entry.details.status === status,
+        );
+      expect(changedStatus(firstId, 'INACTIVE')).toMatchObject({
+        actorAssignmentId: assignments.an,
+        details: { previousStatus: 'ACTIVE', status: 'INACTIVE' },
+      });
+      expect(changedStatus(secondId, 'ACTIVE')).toMatchObject({
+        actorAssignmentId: assignments.an,
+        details: { previousStatus: 'DRAFT', status: 'ACTIVE' },
+      });
+      await addStep('an', secondId).expect(409);
+    });
+
+    it('rejects activation of an old form revision and replaces an old active workflow when switching revisions', async () => {
+      const firstId = await createCompanyWorkflow();
+      await addStep('an', firstId).expect(201);
+      await activateWorkflow('an', firstId).expect(200);
+      const first = await database.workflow.findUniqueOrThrow({
+        where: { id: firstId },
+      });
+      const path = workingPath(first.formTemplateId);
+      await agents.an
+        .post(path)
+        .set(assignmentHeader, assignments.an)
+        .send({ expectedBaseVersion: 1 })
+        .expect(201);
+      await agents.an
+        .put(path)
+        .set(assignmentHeader, assignments.an)
+        .send({ expectedVersion: 1, name: 'Biểu mẫu mới', fields })
+        .expect(200);
+      await agents.an
+        .post(`${path}/publish`)
+        .set(assignmentHeader, assignments.an)
+        .send({ expectedVersion: 2 })
+        .expect(200);
+      await activateWorkflow('an', firstId)
+        .expect(409)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'WORKFLOW_TEMPLATE_VERSION_CHANGED',
+          });
+        });
+
+      const next = await createWorkflow('an', first.formTemplateId, 2).expect(
+        201,
+      );
+      const nextId = (next.body as CreatedResource).data.id;
+      await addStep('an', nextId).expect(201);
+      await activateWorkflow('an', nextId).expect(200);
+      const active = await database.workflow.findMany({
+        where: { formTemplateId: first.formTemplateId, status: 'ACTIVE' },
+        select: { id: true, templateVersion: true },
+      });
+      expect(active).toEqual([{ id: nextId, templateVersion: 2 }]);
+    });
+
+    it('keeps one active workflow when two versions are activated concurrently', async () => {
+      const firstId = await createCompanyWorkflow();
+      const first = await database.workflow.findUniqueOrThrow({
+        where: { id: firstId },
+      });
+      const next = await createWorkflow('an', first.formTemplateId, 1).expect(
+        201,
+      );
+      const nextId = (next.body as CreatedResource).data.id;
+      await addStep('an', firstId).expect(201);
+      await addStep('an', nextId).expect(201);
+      const replies = await Promise.all([
+        activateWorkflow('an', firstId),
+        activateWorkflow('an', nextId),
+      ]);
+      expect(replies.some(({ status }) => status === 200)).toBe(true);
+      for (const { status } of replies) expect([200, 409]).toContain(status);
+      expect(
+        await database.workflow.count({
+          where: { formTemplateId: first.formTemplateId, status: 'ACTIVE' },
+        }),
+      ).toBe(1);
+    });
+  });
 
   describe('workflow steps', () => {
     it('stores typed conditions on the pinned revision and keeps the first step unconditional', async () => {

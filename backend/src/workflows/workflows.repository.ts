@@ -3,7 +3,7 @@ import { AuthorizationRepository } from '../authorization/authorization.reposito
 import { DatabaseService } from '../database/database.service';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
-import type { ApproverRule } from './workflow-approvers';
+import { readApproverRules, type ApproverRule } from './workflow-approvers';
 import type { UpdateWorkflowConditionsDto } from './dto/update-workflow-conditions.dto';
 import { readWorkflowConditions } from './workflow-conditions';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
@@ -418,6 +418,116 @@ export class WorkflowsRepository {
           orderBy: { stepIndex: 'asc' },
         });
         return { kind: 'changed', steps: saved } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  activate(workflowId: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const workflow = await tx.workflow.findUnique({
+          where: { id: workflowId },
+          include: {
+            steps: { orderBy: { stepIndex: 'asc' } },
+            templateRevision: workflowWithConditionFields.templateRevision,
+          },
+        });
+        if (!workflow) return { kind: 'not-found' } as const;
+
+        const { steps, templateRevision, ...data } = workflow;
+        const allowed = await this.authorization.hasPermissionForUnit(
+          userId,
+          actorAssignmentId,
+          'WORKFLOW_MANAGE',
+          templateRevision.template.targetOrganizationalUnitId,
+          tx,
+        );
+        if (!allowed) return { kind: 'forbidden' } as const;
+
+        const [template] = await tx.$queryRaw<
+          { version: number; status: string; targetUnitActive: boolean }[]
+        >`
+        SELECT ft."version", ft."status"::text AS "status", u."status" = 'ACTIVE' AS "targetUnitActive"
+        FROM "form_templates" AS ft
+        JOIN "organizational_units" AS u ON u."id" = ft."target_organizational_unit_id"
+        WHERE ft."id" = ${workflow.formTemplateId}::uuid AND ft."deleted_at" IS NULL
+        FOR UPDATE OF ft
+      `;
+        if (
+          !template ||
+          template.status !== 'ACTIVE' ||
+          !template.targetUnitActive ||
+          template.version !== workflow.templateVersion
+        ) {
+          return { kind: 'template-changed' } as const;
+        }
+        if (workflow.status === 'ACTIVE')
+          return { kind: 'active', data } as const;
+        if (steps.length === 0) return { kind: 'empty' } as const;
+
+        for (const [index, step] of steps.entries()) {
+          const approvers = readApproverRules(step.approverRules);
+          if (
+            step.stepIndex !== index + 1 ||
+            (index === 0 && step.conditions !== null) ||
+            approvers.kind !== 'valid' ||
+            (step.conditions !== null &&
+              readWorkflowConditions(step.conditions, templateRevision.fields)
+                .kind !== 'valid')
+          ) {
+            return { kind: 'invalid-step', stepIndex: step.stepIndex } as const;
+          }
+          if (
+            (await checkApproverReferences(tx, approvers.rules)) !== 'valid'
+          ) {
+            return {
+              kind: 'invalid-approvers',
+              stepIndex: step.stepIndex,
+            } as const;
+          }
+        }
+
+        const previous = await tx.workflow.updateManyAndReturn({
+          where: { formTemplateId: workflow.formTemplateId, status: 'ACTIVE' },
+          data: { status: 'INACTIVE' },
+          select: { id: true, templateVersion: true, version: true },
+        });
+        const saved = await tx.workflow.update({
+          where: { id: workflowId },
+          data: { status: 'ACTIVE' },
+        });
+
+        const occurredAt = new Date();
+        await tx.auditLog.createMany({
+          data: [
+            ...previous.map((item) => ({
+              workflowId: item.id,
+              actorAssignmentId,
+              eventType: 'WORKFLOW_STATUS_CHANGED' as const,
+              occurredAt,
+              details: {
+                status: 'INACTIVE',
+                previousStatus: 'ACTIVE',
+                templateVersion: item.templateVersion,
+                version: item.version,
+              },
+            })),
+            {
+              workflowId,
+              actorAssignmentId,
+              eventType: 'WORKFLOW_STATUS_CHANGED',
+              occurredAt,
+              details: {
+                status: 'ACTIVE',
+                previousStatus: workflow.status,
+                templateVersion: saved.templateVersion,
+                version: saved.version,
+              },
+            },
+          ],
+        });
+        return { kind: 'active', data: saved } as const;
       },
       { isolationLevel: 'Serializable' },
     );

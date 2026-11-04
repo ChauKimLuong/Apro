@@ -1,0 +1,29 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+
+### Đăng nhập An
+# @prompt password Mật khẩu của An
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### Kích hoạt quy trình có bước hợp lệ - 200 ACTIVE
+# @prompt workflowId UUID workflow thử gắn đúng bản mẫu đang dùng
+PATCH {{baseUrl}}/workflows/{{workflowId}}/activate
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Kích hoạt bản thứ hai của cùng mẫu - 200, bản trước chuyển INACTIVE
+# @prompt secondWorkflowId UUID bản quy trình thứ hai
+PATCH {{baseUrl}}/workflows/{{secondWorkflowId}}/activate
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Kiểm tra các phiên bản workflow của mẫu
+# @prompt templateId UUID của mẫu thử
+GET {{baseUrl}}/workflows?formTemplateId={{templateId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Kích hoạt workflow thiếu bước hoặc của phiên bản mẫu cũ - 409
+# @prompt workflowId UUID workflow thử chưa đủ điều kiện
+PATCH {{baseUrl}}/workflows/{{workflowId}}/activate
+X-Employee-Assignment-Id: {{anAssignmentId}}
