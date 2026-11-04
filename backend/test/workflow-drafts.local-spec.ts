@@ -453,6 +453,114 @@ describe('Workflow drafts (local e2e)', () => {
       .set(assignmentHeader, assignments[account]);
   }
 
+  function copyActiveWorkflow(account: Account, id: string) {
+    return agents[account]
+      .post(`${workflowsPath}/${id}/drafts`)
+      .set(assignmentHeader, assignments[account]);
+  }
+
+  describe('copying an active workflow', () => {
+    it('copies all step configuration to the next draft and keeps the active version available', async () => {
+      const firstId = await createCompanyWorkflow();
+      const first = await database.workflow.findUniqueOrThrow({
+        where: { id: firstId },
+      });
+      await addStep('an', firstId).expect(201);
+      const cfo = await addStep('an', firstId, {
+        ...managerStep,
+        name: 'CFO duyệt',
+        approverRules: [
+          {
+            type: 'POSITION',
+            positionId: '40000000-0000-4000-8000-000000000102',
+          },
+        ],
+      }).expect(201);
+      const cfoId = (cfo.body as CreatedResource).data.id;
+      await agents.an
+        .put(`${workflowsPath}/${firstId}/steps/${cfoId}/conditions`)
+        .set(assignmentHeader, assignments.an)
+        .send({
+          conditionMode: 'ANY',
+          conditions: [
+            { fieldKey: 'amount', operator: 'GTE', value: 20000000 },
+          ],
+        })
+        .expect(200);
+      await database.workflowStep.update({
+        where: { id: cfoId },
+        data: {
+          slaMinutes: 120,
+          remindBeforeMinutes: 30,
+          escalationAssignmentId: assignments.an,
+        },
+      });
+      await activateWorkflow('an', firstId).expect(200);
+      await createWorkflow('an', first.formTemplateId, 1).expect(201);
+      await copyActiveWorkflow('quang', firstId).expect(403);
+
+      const copied = await copyActiveWorkflow('an', firstId)
+        .expect(201)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'WORKFLOW_EDIT_DRAFT_CREATED',
+            data: {
+              formTemplateId: first.formTemplateId,
+              templateVersion: 1,
+              version: 3,
+              status: 'DRAFT',
+            },
+          });
+        });
+      const draftId = (copied.body as CreatedResource).data.id;
+      const readSteps = (workflowId: string) =>
+        database.workflowStep.findMany({
+          where: { workflowId },
+          orderBy: { stepIndex: 'asc' },
+        });
+      const original = await readSteps(firstId);
+      const draft = await readSteps(draftId);
+      expect(draft).toHaveLength(2);
+      for (const [index, step] of draft.entries()) {
+        expect(step.id).not.toBe(original[index].id);
+        expect(step).toEqual({
+          ...original[index],
+          id: step.id,
+          workflowId: draftId,
+        });
+      }
+      await updateStep('an', draftId, draft[1].id, {
+        name: 'CFO rà chi phí',
+      }).expect(200);
+      expect(await readSteps(firstId)).toEqual(original);
+      expect(
+        await database.workflow.findUniqueOrThrow({
+          where: { id: firstId },
+          select: { status: true },
+        }),
+      ).toEqual({ status: 'ACTIVE' });
+
+      await activateWorkflow('an', draftId).expect(200);
+      expect(
+        await database.workflow.findUniqueOrThrow({
+          where: { id: firstId },
+          select: { status: true },
+        }),
+      ).toEqual({ status: 'INACTIVE' });
+    });
+
+    it('rejects copying a workflow that has not been activated', async () => {
+      const workflowId = await createCompanyWorkflow();
+      await addStep('an', workflowId).expect(201);
+      await copyActiveWorkflow('an', workflowId)
+        .expect(409)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'WORKFLOW_SOURCE_NOT_ACTIVE' });
+        });
+      await copyActiveWorkflow('an', randomUUID()).expect(404);
+    });
+  });
+
   describe('workflow activation', () => {
     it('requires valid steps and activates one workflow per template, with idempotent audit logs', async () => {
       const firstId = await createCompanyWorkflow();
@@ -576,6 +684,13 @@ describe('Workflow drafts (local e2e)', () => {
           });
         });
 
+      await copyActiveWorkflow('an', firstId)
+        .expect(409)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'WORKFLOW_TEMPLATE_VERSION_CHANGED',
+          });
+        });
       const next = await createWorkflow('an', first.formTemplateId, 2).expect(
         201,
       );

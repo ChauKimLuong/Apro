@@ -159,6 +159,18 @@ export class WorkflowsController {
     );
   }
 
+  @Post(':workflowId/drafts')
+  copyActiveDraft(
+    @Param('workflowId', workflowIdPipe) workflowId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.workflows.copyActiveDraft(
+      workflowId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Post()
   createDraft(
     @Body() body: CreateWorkflowDto,

@@ -392,6 +392,55 @@ export class WorkflowsService {
     }
   }
 
+  async copyActiveDraft(
+    workflowId: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.workflows
+      .copyActiveDraft(workflowId, userId, actorAssignmentId)
+      .catch((error: unknown) =>
+        throwWorkflowWriteError(error, 'WORKFLOW_VERSION_CONFLICT'),
+      );
+
+    switch (result.kind) {
+      case 'not-found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'WORKFLOW_NOT_FOUND',
+          message: 'Không tìm thấy quy trình đã chọn.',
+        });
+      case 'forbidden':
+        throw workflowConfigurationForbidden();
+      case 'not-active':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_SOURCE_NOT_ACTIVE',
+          message:
+            'Vui lòng chọn quy trình đang sử dụng để tạo bản nháp chỉnh sửa.',
+        });
+      case 'template-changed':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_TEMPLATE_VERSION_CHANGED',
+          message:
+            'Phiên bản hoặc trạng thái mẫu đã thay đổi. Vui lòng tạo quy trình từ mẫu đang sử dụng.',
+        });
+      case 'empty-source':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_EMPTY',
+          message: 'Quy trình đang chọn chưa có bước duyệt để sao chép.',
+        });
+      case 'created':
+        return {
+          code: 'WORKFLOW_EDIT_DRAFT_CREATED',
+          message: 'Đã tạo bản nháp chỉnh sửa từ quy trình đang sử dụng.',
+          data: result.workflow,
+        };
+    }
+  }
+
   async createDraft(
     input: CreateWorkflowDto,
     userId: string,

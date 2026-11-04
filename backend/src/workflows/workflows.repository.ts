@@ -106,6 +106,21 @@ async function checkApproverReferences(
   return 'valid';
 }
 
+async function createNextDraft(
+  tx: Prisma.TransactionClient,
+  formTemplateId: string,
+  templateVersion: number,
+) {
+  const revision = { formTemplateId, templateVersion };
+  const { _max } = await tx.workflow.aggregate({
+    where: revision,
+    _max: { version: true },
+  });
+  return tx.workflow.create({
+    data: { ...revision, version: (_max.version ?? 0) + 1 },
+  });
+}
+
 @Injectable()
 export class WorkflowsRepository {
   constructor(
@@ -533,6 +548,87 @@ export class WorkflowsRepository {
     );
   }
 
+  copyActiveDraft(
+    workflowId: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const source = await tx.workflow.findUnique({
+          where: { id: workflowId },
+          select: {
+            status: true,
+            formTemplateId: true,
+            templateVersion: true,
+            templateRevision: {
+              select: {
+                template: {
+                  select: {
+                    status: true,
+                    version: true,
+                    targetOrganizationalUnitId: true,
+                    deletedAt: true,
+                  },
+                },
+              },
+            },
+            steps: {
+              orderBy: { stepIndex: 'asc' },
+              select: {
+                stepIndex: true,
+                name: true,
+                mode: true,
+                approverRules: true,
+                conditionMode: true,
+                conditions: true,
+                slaMinutes: true,
+                remindBeforeMinutes: true,
+                escalationAssignmentId: true,
+              },
+            },
+          },
+        });
+        if (!source) return { kind: 'not-found' } as const;
+
+        const { template } = source.templateRevision;
+        const allowed = await this.authorization.hasPermissionForUnit(
+          userId,
+          actorAssignmentId,
+          'WORKFLOW_UPDATE',
+          template.targetOrganizationalUnitId,
+          tx,
+        );
+        if (!allowed) return { kind: 'forbidden' } as const;
+        if (source.status !== 'ACTIVE') return { kind: 'not-active' } as const;
+        if (
+          template.deletedAt ||
+          template.status !== 'ACTIVE' ||
+          template.version !== source.templateVersion
+        ) {
+          return { kind: 'template-changed' } as const;
+        }
+        if (!source.steps.length) return { kind: 'empty-source' } as const;
+
+        const workflow = await createNextDraft(
+          tx,
+          source.formTemplateId,
+          source.templateVersion,
+        );
+        await tx.workflowStep.createMany({
+          data: source.steps.map((step) => ({
+            ...step,
+            workflowId: workflow.id,
+            approverRules: step.approverRules ?? Prisma.JsonNull,
+            conditions: step.conditions ?? Prisma.DbNull,
+          })),
+        });
+        return { kind: 'created', workflow } as const;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
   createDraft(
     input: CreateWorkflowDto,
     userId: string,
@@ -567,17 +663,11 @@ export class WorkflowsRepository {
           return { kind: 'template-changed' } as const;
         }
 
-        const revision = {
-          formTemplateId: template.id,
-          templateVersion: input.templateVersion,
-        };
-        const { _max } = await tx.workflow.aggregate({
-          where: revision,
-          _max: { version: true },
-        });
-        const workflow = await tx.workflow.create({
-          data: { ...revision, version: (_max.version ?? 0) + 1 },
-        });
+        const workflow = await createNextDraft(
+          tx,
+          template.id,
+          input.templateVersion,
+        );
 
         return { kind: 'created', workflow } as const;
       },
