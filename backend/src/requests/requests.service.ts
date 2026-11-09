@@ -53,6 +53,14 @@ function draftAssignmentForbidden() {
   });
 }
 
+function submittedAssignmentUnavailable() {
+  return new ForbiddenException({
+    statusCode: 403,
+    code: 'REQUEST_ASSIGNMENT_UNAVAILABLE',
+    message: 'Vui lòng chọn lại phân công đang thao tác.',
+  });
+}
+
 @Injectable()
 export class RequestsService {
   constructor(private readonly requests: RequestsRepository) {}
@@ -84,6 +92,37 @@ export class RequestsService {
       canEdit: result.canEdit,
       canSubmit: result.canSubmit,
     };
+  }
+
+  async listSubmitted(userId: string, actorAssignmentId: string) {
+    const result = await this.requests.listSubmitted(userId, actorAssignmentId);
+    if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
+
+    return {
+      data: result.items.map(({ templateRevision, ...item }) => ({
+        ...item,
+        templateName: templateRevision.name,
+      })),
+    };
+  }
+
+  async getSubmitted(id: string, userId: string, actorAssignmentId: string) {
+    const result = await this.requests.findSubmitted(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
+
+    if (result.kind === 'not_found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'SUBMITTED_REQUEST_NOT_FOUND',
+        message: 'Không tìm thấy đơn đã gửi. Vui lòng kiểm tra lại danh sách.',
+      });
+    }
+
+    return { request: result.request };
   }
 
   async createDraft(

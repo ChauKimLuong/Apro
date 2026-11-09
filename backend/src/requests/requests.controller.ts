@@ -58,6 +58,28 @@ export class RequestsController {
     );
   }
 
+  @Get('submitted')
+  @Header('Cache-Control', 'no-store')
+  listSubmitted(@Req() request: AuthenticatedRequest) {
+    return this.requests.listSubmitted(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get(':requestId/submitted')
+  @Header('Cache-Control', 'no-store')
+  getSubmitted(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getSubmitted(
+      requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Post()
   createDraft(
     @Body() input: CreateRequestDraftDto,

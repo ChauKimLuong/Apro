@@ -153,6 +153,22 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, assignmentId);
   }
 
+  function listSubmitted(account: Account, assignmentId = accounts[account]) {
+    return agent(account)
+      .get(`${requestsPath}/submitted`)
+      .set(assignmentHeader, assignmentId);
+  }
+
+  function getSubmitted(
+    account: Account,
+    id: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${requestsPath}/${id}/submitted`)
+      .set(assignmentHeader, assignmentId);
+  }
+
   function submitDraft(
     account: Account,
     id: string,
@@ -988,6 +1004,51 @@ describe('Request drafts (local e2e)', () => {
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({ request: { workflowId: v2 } });
       });
+
+    const path = `${templatesPath}/manage/${formTemplateId}/working-draft`;
+    await agent('an')
+      .post(path)
+      .set(assignmentHeader, accounts.an)
+      .send({ expectedBaseVersion: 1 })
+      .expect(201);
+    await agent('an')
+      .put(path)
+      .set(assignmentHeader, accounts.an)
+      .send({
+        expectedVersion: 1,
+        name: 'Đề nghị điều chỉnh lương phiên bản mới',
+        fields: [{ key: 'note', label: 'Nội dung mới', type: 'TEXT' }],
+      })
+      .expect(200);
+    await agent('an')
+      .post(`${path}/publish`)
+      .set(assignmentHeader, accounts.an)
+      .send({ expectedVersion: 2 })
+      .expect(200);
+    await activateWorkflow(formTemplateId, 2);
+
+    await getSubmitted('ha', id)
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toEqual({
+          request: {
+            id,
+            status: 'PENDING',
+            templateVersion: 1,
+            submittedAt: submitted.submittedAt?.toISOString(),
+            decidedAt: null,
+            formData: original.formData,
+            workflow: { id: v1, version: 1 },
+          },
+        });
+      });
+    const list = await listSubmitted('ha').expect(200);
+    const { data: items } = list.body as { data: Array<{ id: string }> };
+    expect(items.find((item) => item.id === id)).toMatchObject({
+      templateName: firstName,
+      templateVersion: 1,
+    });
   });
 
   it('returns field errors for missing or invalid persisted values and keeps the draft', async () => {
@@ -1160,5 +1221,119 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, accounts.ha)
       .send({ expectedDraftVersion: draftVersion, workflowId: randomUUID() })
       .expect(400);
+  });
+
+  it('lists submitted summaries in sending order and distinguishes drafts cancelled before and after sending', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const first = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', first.id, first.draftVersion).expect(200);
+    const latest = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', latest.id, latest.draftVersion).expect(200);
+    await database.request.update({
+      where: { id: latest.id },
+      data: { status: 'CANCELLED' },
+    });
+
+    const cancelledDraft = await openReadyDraft(formTemplateId);
+    await database.request.update({
+      where: { id: cancelledDraft.id },
+      data: { status: 'CANCELLED' },
+    });
+    const draft = await openEditableDraft();
+
+    const list = await listSubmitted('ha')
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    const { data: items } = list.body as { data: Array<{ id: string }> };
+    expect(items[0]).toMatchObject({
+      id: latest.id,
+      templateName: firstName,
+      templateVersion: 1,
+      status: 'CANCELLED',
+    });
+    expect(items[1]).toMatchObject({ id: first.id, status: 'PENDING' });
+    expect(items[0]).not.toHaveProperty('formData');
+    expect(items.map(({ id }) => id)).not.toContain(cancelledDraft.id);
+    expect(items.map(({ id }) => id)).not.toContain(draft.id);
+    await getSubmitted('ha', latest.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: { id: latest.id, status: 'CANCELLED' },
+        });
+      });
+    for (const id of [cancelledDraft.id, draft.id, randomUUID()]) {
+      await getSubmitted('ha', id)
+        .expect(404)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'SUBMITTED_REQUEST_NOT_FOUND' });
+        });
+    }
+  });
+
+  it('lets only the owning active assignment read submitted requests, independently of REQUEST_SUBMIT', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+
+    for (const route of [
+      `${requestsPath}/submitted`,
+      `${requestsPath}/${id}/submitted`,
+    ]) {
+      await request(app.getHttpServer()).get(route).expect(401);
+      await agent('ha').get(route).expect(400);
+    }
+    await getSubmitted('ha', 'khong-hop-le').expect(400);
+    await listSubmitted('ha', haSecondaryAssignmentId).expect(200, {
+      data: [],
+    });
+    await getSubmitted('ha', id, haSecondaryAssignmentId).expect(404);
+    await getSubmitted('chi', id).expect(404);
+    await listSubmitted('chi', accounts.ha).expect(403);
+    await getSubmitted('chi', id, accounts.ha)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_ASSIGNMENT_UNAVAILABLE' });
+      });
+
+    const grant = await database.roleAssignment.findFirstOrThrow({
+      where: {
+        employeeAssignmentId: accounts.ha,
+        revokedAt: null,
+        systemRole: { code: 'REQUESTER' },
+      },
+      select: { id: true },
+    });
+    await database.roleAssignment.update({
+      where: { id: grant.id },
+      data: { revokedAt: new Date() },
+    });
+    try {
+      const list = await listSubmitted('ha').expect(200);
+      const { data: items } = list.body as { data: Array<{ id: string }> };
+      expect(items.map((item) => item.id)).toContain(id);
+      await getSubmitted('ha', id).expect(200);
+    } finally {
+      await database.roleAssignment.update({
+        where: { id: grant.id },
+        data: { revokedAt: null },
+      });
+    }
+
+    await database.employeeAssignment.update({
+      where: { id: accounts.ha },
+      data: { endedAt: new Date() },
+    });
+    try {
+      await listSubmitted('ha').expect(403);
+      await getSubmitted('ha', id).expect(403);
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: accounts.ha },
+        data: { endedAt: null },
+      });
+    }
   });
 });

@@ -220,6 +220,71 @@ export class RequestsRepository {
     );
   }
 
+  listSubmitted(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const items = await tx.request.findMany({
+          where: {
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: { not: null },
+          },
+          orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            submittedAt: true,
+            templateRevision: { select: { name: true } },
+          },
+        });
+
+        return { kind: 'found', items } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  findSubmitted(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const request = await tx.request.findFirst({
+          where: {
+            id,
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: { not: null },
+          },
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            submittedAt: true,
+            decidedAt: true,
+            formData: true,
+            workflow: { select: { id: true, version: true } },
+          },
+        });
+
+        if (!request) return { kind: 'not_found' } as const;
+        return { kind: 'found', request } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   createDraft(
     input: CreateRequestDraftDto,
     userId: string,
