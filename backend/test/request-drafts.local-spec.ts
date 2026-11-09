@@ -790,6 +790,150 @@ describe('Request drafts (local e2e)', () => {
     }
   });
 
+  it('creates one pending request directly and recovers a concurrent retry', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const workflowId = await activateWorkflow(formTemplateId, 1);
+    const requestId = randomUUID();
+    const input = {
+      requestId,
+      formTemplateId,
+      templateVersion: 1,
+      values: readyValues,
+    };
+    const send = (values = readyValues) =>
+      agent('ha')
+        .post(`${requestsPath}/submit`)
+        .set(assignmentHeader, accounts.ha)
+        .send({ ...input, values });
+
+    const [first, retry] = await Promise.all([
+      send().expect(201),
+      send().expect(201),
+    ]);
+    expect(first.body).toEqual(retry.body);
+    expect(first.body).toMatchObject({
+      message: 'Đã gửi đơn.',
+      request: {
+        id: requestId,
+        status: 'PENDING',
+        workflowId,
+        requesterAssignmentId: accounts.ha,
+        formData: {
+          template: { id: formTemplateId, version: 1 },
+          values: readyValues,
+        },
+      },
+    });
+    const requests = await database.request.findMany({
+      where: { formTemplateId },
+    });
+    expect(requests).toMatchObject([{ id: requestId, status: 'PENDING' }]);
+    expect(requests[0].submittedAt).toEqual(requests[0].createdAt);
+    await send({ ...readyValues, amount: 1 })
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_SUBMISSION_CONFLICT' });
+      });
+  });
+
+  it('does not create a request on direct submission errors', async () => {
+    const formTemplateId = await publishCompanyTemplate(2, editableFields);
+    const path = `${requestsPath}/submit`;
+    const input = { formTemplateId, templateVersion: 2, values: readyValues };
+    const send = (account: Account, body: unknown) =>
+      agent(account)
+        .post(path)
+        .set(assignmentHeader, accounts[account])
+        .send(body as Record<string, unknown>);
+
+    await request(app.getHttpServer()).post(path).send(input).expect(401);
+    await send('chi', input)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_SUBMIT_FORBIDDEN' });
+      });
+    await send('ha', { ...input, values: null }).expect(400);
+    await send('ha', { ...input, values: { amount: 0 } })
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'REQUEST_SUBMIT_VALUES_INVALID',
+          errors: expect.arrayContaining([
+            { field: 'values.reason', message: 'Vui lòng điền “Lý do”.' },
+          ]) as unknown,
+        });
+      });
+    await send('ha', { ...input, templateVersion: 1 })
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'REQUEST_TEMPLATE_VERSION_CHANGED',
+        });
+      });
+    await send('ha', input)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_WORKFLOW_UNAVAILABLE' });
+      });
+    expect(await database.request.count({ where: { formTemplateId } })).toBe(0);
+  });
+
+  it('saves partial data explicitly and sends the latest draft edits in one operation', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const savedValues = { reason: 'Nội dung đã lưu' };
+    const saved = await agent('ha')
+      .post(requestsPath)
+      .set(assignmentHeader, accounts.ha)
+      .send({ formTemplateId, templateVersion: 1, values: savedValues })
+      .expect(201);
+    const { id, draftVersion } = (saved.body as DraftResponse).request;
+    const before = await database.request.findUniqueOrThrow({ where: { id } });
+    expect(before).toMatchObject({
+      status: 'DRAFT',
+      formData: { values: savedValues },
+    });
+
+    const latestValues = {
+      ...readyValues,
+      reason: 'Nội dung sửa ngay trước khi gửi',
+    };
+    const send = (values: Record<string, unknown>) =>
+      agent('ha')
+        .post(`${requestsPath}/${id}/submit`)
+        .set(assignmentHeader, accounts.ha)
+        .send({ expectedDraftVersion: draftVersion, values });
+
+    await send({ reason: latestValues.reason }).expect(400);
+    await send(latestValues)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_WORKFLOW_UNAVAILABLE' });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      before,
+    );
+
+    const workflowId = await activateWorkflow(formTemplateId, 1);
+    await send(latestValues)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: {
+            id,
+            status: 'PENDING',
+            workflowId,
+            formData: { values: latestValues },
+          },
+        });
+      });
+    expect(
+      await database.request.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({
+      status: 'PENDING',
+      formData: { values: latestValues },
+    });
+  });
+
   it('submits the saved values and pins the workflow after a newer workflow activates', async () => {
     const formTemplateId = await publishCompanyTemplate(1, editableFields);
     const v1 = await activateWorkflow(formTemplateId, 1);

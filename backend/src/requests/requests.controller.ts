@@ -17,6 +17,7 @@ import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
 import { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
+import { SubmitNewRequestDto } from './dto/submit-new-request.dto';
 import { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
 import { RequestsService } from './requests.service';
 
@@ -92,7 +93,19 @@ export class RequestsController {
   ) {
     return this.requests.submitDraft(
       requestId,
-      input.expectedDraftVersion,
+      input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post('submit')
+  submitNewRequest(
+    @Body() input: SubmitNewRequestDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.submitNewRequest(
+      input,
       request.authUser.id,
       readActorAssignmentId(request),
     );

@@ -4,6 +4,8 @@ import { DatabaseService } from '../database/database.service';
 import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
+import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
+import type { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
 import type { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
 import {
   validateDraftValues,
@@ -14,6 +16,65 @@ function isJsonObject(
   value: Prisma.JsonValue | undefined,
 ): value is Prisma.JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+type TemplateKey = Pick<
+  CreateRequestDraftDto,
+  'formTemplateId' | 'templateVersion'
+>;
+
+const requestTemplateSelect = {
+  id: true,
+  version: true,
+  currentRevision: {
+    select: {
+      name: true,
+      fields: {
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          key: true,
+          label: true,
+          type: true,
+          isRequired: true,
+          sortOrder: true,
+          options: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.FormTemplateSelect;
+
+function requestFormData(
+  template: Prisma.FormTemplateGetPayload<{
+    select: typeof requestTemplateSelect;
+  }>,
+  values: Prisma.InputJsonObject,
+) {
+  return {
+    template: {
+      id: template.id,
+      version: template.version,
+      name: template.currentRevision.name,
+      fields: template.currentRevision.fields.map(
+        ({ sortOrder, ...field }) => ({ ...field, order: sortOrder }),
+      ),
+    },
+    values,
+  };
+}
+
+function matchesValues(
+  stored: Prisma.JsonObject,
+  submitted: Record<string, unknown>,
+) {
+  const entries = Object.entries(submitted);
+  return (
+    Object.keys(stored).length === entries.length &&
+    entries.every(
+      ([key, value]) => Object.hasOwn(stored, key) && stored[key] === value,
+    )
+  );
 }
 
 @Injectable()
@@ -35,6 +96,49 @@ export class RequestsRepository {
       tx,
     );
     return grants.length > 0;
+  }
+
+  private async submissionTemplateError(
+    template: Awaited<ReturnType<typeof lockFormTemplate>> | undefined,
+    input: TemplateKey,
+    userId: string,
+    actorAssignmentId: string,
+    tx: Prisma.TransactionClient,
+  ) {
+    if (
+      !template ||
+      template.status !== 'ACTIVE' ||
+      !template.targetUnitActive
+    ) {
+      return 'template_unavailable' as const;
+    }
+    const units = await this.authorization.listAssignmentUnitAncestors(
+      actorAssignmentId,
+      tx,
+      userId,
+    );
+    if (!units.some(({ id }) => id === template.targetOrganizationalUnitId)) {
+      return 'outside_template_scope' as const;
+    }
+    return template.version !== input.templateVersion
+      ? ('template_changed' as const)
+      : null;
+  }
+
+  private findSubmissionWorkflow(
+    tx: Prisma.TransactionClient,
+    input: TemplateKey,
+  ) {
+    // Callers hold the template lock and read the workflow committed by its previous holder.
+    return tx.workflow.findFirst({
+      where: {
+        formTemplateId: input.formTemplateId,
+        templateVersion: input.templateVersion,
+        status: 'ACTIVE',
+        steps: { some: {} },
+      },
+      select: { id: true },
+    });
   }
 
   listDrafts(userId: string, actorAssignmentId: string) {
@@ -146,49 +250,25 @@ export class RequestsRepository {
             deletedAt: null,
             targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
           },
-          select: {
-            id: true,
-            version: true,
-            currentRevision: {
-              select: {
-                name: true,
-                fields: {
-                  orderBy: { sortOrder: 'asc' },
-                  select: {
-                    id: true,
-                    key: true,
-                    label: true,
-                    type: true,
-                    isRequired: true,
-                    sortOrder: true,
-                    options: true,
-                  },
-                },
-              },
-            },
-          },
+          select: requestTemplateSelect,
         });
         if (!template) return { kind: 'template_not_found' } as const;
         if (template.version !== input.templateVersion) {
           return { kind: 'version_changed' } as const;
         }
 
+        const { values, errors } = validateDraftValues(
+          template.currentRevision.fields,
+          input.values ?? {},
+        );
+        if (errors.length) return { kind: 'invalid_values', errors } as const;
+
         const draft = await tx.request.create({
           data: {
             formTemplateId: template.id,
             templateVersion: template.version,
             requesterAssignmentId: actorAssignmentId,
-            formData: {
-              template: {
-                id: template.id,
-                version: template.version,
-                name: template.currentRevision.name,
-                fields: template.currentRevision.fields.map(
-                  ({ sortOrder, ...field }) => ({ ...field, order: sortOrder }),
-                ),
-              },
-              values: {},
-            },
+            formData: requestFormData(template, values),
           },
         });
 
@@ -274,10 +354,11 @@ export class RequestsRepository {
 
   submitDraft(
     id: string,
-    expectedDraftVersion: number,
+    input: SubmitRequestDraftDto,
     userId: string,
     actorAssignmentId: string,
   ) {
+    const { expectedDraftVersion } = input;
     return this.database.$transaction(
       async (tx) => {
         const canSubmit = await this.canSubmitDraft(
@@ -320,44 +401,23 @@ export class RequestsRepository {
         if (!isJsonObject(formData) || !isJsonObject(formData.values)) {
           throw new Error('Invalid stored request values');
         }
-        const errors = validateSubmissionValues(
+        const { values, errors } = validateSubmissionValues(
           draft.templateRevision.fields,
-          formData.values,
+          input.values ?? formData.values,
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
         const template = await lockFormTemplate(tx, draft.formTemplateId);
-        if (
-          !template ||
-          template.status !== 'ACTIVE' ||
-          !template.targetUnitActive
-        ) {
-          return { kind: 'template_unavailable' } as const;
-        }
-        const units = await this.authorization.listAssignmentUnitAncestors(
+        const templateError = await this.submissionTemplateError(
+          template,
+          draft,
+          userId,
           actorAssignmentId,
           tx,
-          userId,
         );
-        if (
-          !units.some(({ id }) => id === template.targetOrganizationalUnitId)
-        ) {
-          return { kind: 'outside_template_scope' } as const;
-        }
-        if (template.version !== draft.templateVersion) {
-          return { kind: 'template_changed' } as const;
-        }
+        if (templateError) return { kind: templateError };
 
-        // ReadCommitted sees the workflow committed by the previous holder of the template lock.
-        const workflow = await tx.workflow.findFirst({
-          where: {
-            formTemplateId: draft.formTemplateId,
-            templateVersion: draft.templateVersion,
-            status: 'ACTIVE',
-            steps: { some: {} },
-          },
-          select: { id: true },
-        });
+        const workflow = await this.findSubmissionWorkflow(tx, draft);
         if (!workflow) return { kind: 'workflow_unavailable' } as const;
 
         const [submitted] = await tx.request.updateManyAndReturn({
@@ -370,11 +430,90 @@ export class RequestsRepository {
             status: 'PENDING',
             workflowId: workflow.id,
             submittedAt: new Date(),
+            formData: { ...formData, values },
           },
         });
 
         if (!submitted) return { kind: 'stale' } as const;
         return { kind: 'submitted', request: submitted } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
+  submitNewRequest(
+    input: SubmitNewRequestDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        if (!(await this.canSubmitDraft(userId, actorAssignmentId, tx))) {
+          return { kind: 'forbidden' } as const;
+        }
+
+        const template = await lockFormTemplate(tx, input.formTemplateId);
+        // A stable ID lets the client recover a successful submit after an interrupted response.
+        if (input.requestId) {
+          const existing = await tx.request.findFirst({
+            where: {
+              id: input.requestId,
+              requesterAssignmentId: actorAssignmentId,
+            },
+          });
+          if (existing) {
+            const { formData } = existing;
+            if (
+              existing.status === 'PENDING' &&
+              existing.formTemplateId === input.formTemplateId.toLowerCase() &&
+              existing.templateVersion === input.templateVersion &&
+              isJsonObject(formData) &&
+              isJsonObject(formData.values) &&
+              matchesValues(formData.values, input.values)
+            ) {
+              return { kind: 'submitted', request: existing } as const;
+            }
+            return { kind: 'submission_conflict' } as const;
+          }
+        }
+
+        const templateError = await this.submissionTemplateError(
+          template,
+          input,
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (templateError) return { kind: templateError };
+
+        const publication = await tx.formTemplate.findUniqueOrThrow({
+          where: { id: input.formTemplateId },
+          select: requestTemplateSelect,
+        });
+        const { values, errors } = validateSubmissionValues(
+          publication.currentRevision.fields,
+          input.values,
+        );
+        if (errors.length) return { kind: 'invalid_values', errors } as const;
+
+        const workflow = await this.findSubmissionWorkflow(tx, input);
+        if (!workflow) return { kind: 'workflow_unavailable' } as const;
+
+        const submittedAt = new Date();
+        const request = await tx.request.create({
+          data: {
+            ...(input.requestId ? { id: input.requestId } : {}),
+            formTemplateId: publication.id,
+            templateVersion: publication.version,
+            requesterAssignmentId: actorAssignmentId,
+            status: 'PENDING',
+            workflowId: workflow.id,
+            createdAt: submittedAt,
+            submittedAt,
+            formData: requestFormData(publication, values),
+          },
+        });
+        return { kind: 'submitted', request } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );

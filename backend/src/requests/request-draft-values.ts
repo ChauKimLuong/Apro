@@ -72,5 +72,5 @@ export function validateSubmissionValues(
     }
   }
 
-  return errors;
+  return { values, errors };
 }

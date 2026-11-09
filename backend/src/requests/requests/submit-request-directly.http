@@ -1,0 +1,88 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@templateId = cdb09912-8cf5-483d-80c1-38d87572b51f
+@templateVersion = 2
+
+# Bật cookie jar. Các giá trị mẫu dành cho Đề nghị đi công tác trên DB local.
+# Nếu dùng DB khác, chọn ID và phiên bản từ danh sách bên dưới rồi sửa các giá trị cho đúng mẫu.
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Xem mẫu đang dùng theo phân công của Hà - 200
+GET {{baseUrl}}/form-templates/active
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Gửi đơn mới thiếu trường bắt buộc - 400, không tạo đơn
+POST {{baseUrl}}/requests/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "formTemplateId": "{{templateId}}",
+  "templateVersion": {{templateVersion}},
+  "values": { "destination": "Đà Nẵng" }
+}
+
+### Gửi đơn mới trực tiếp - 201 PENDING
+POST {{baseUrl}}/requests/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "formTemplateId": "{{templateId}}",
+  "templateVersion": {{templateVersion}},
+  "values": {
+    "destination": "Đà Nẵng",
+    "trip_type": "Trong nước",
+    "departure_date": "2026-12-15",
+    "return_date": "2026-12-16",
+    "estimated_cost": 4500000,
+    "advance": false,
+    "agenda": "Khảo sát địa điểm triển khai cùng khách hàng."
+  }
+}
+
+### Lưu riêng một đơn nháp với dữ liệu đang điền - 201 DRAFT
+# @name savePartial
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "formTemplateId": "{{templateId}}",
+  "templateVersion": {{templateVersion}},
+  "values": { "destination": "Đà Nẵng" }
+}
+
+### Thử gửi đơn nháp với giá trị thiếu - 400, giữ nguyên bản đã lưu
+POST {{baseUrl}}/requests/{{savePartial.response.body.$.request.id}}/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedDraftVersion": {{savePartial.response.body.$.request.draftVersion}},
+  "values": { "destination": "Huế" }
+}
+
+### Gửi đơn nháp kèm dữ liệu mới nhất - 200 PENDING, địa điểm là Huế
+POST {{baseUrl}}/requests/{{savePartial.response.body.$.request.id}}/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedDraftVersion": {{savePartial.response.body.$.request.draftVersion}},
+  "values": {
+    "destination": "Huế",
+    "trip_type": "Trong nước",
+    "departure_date": "2026-12-17",
+    "return_date": "2026-12-18",
+    "estimated_cost": 3200000,
+    "advance": false,
+    "agenda": "Bàn giao tài liệu và hướng dẫn sử dụng cho khách hàng."
+  }
+}

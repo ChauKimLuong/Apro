@@ -92,7 +92,7 @@ describe('Form template review queue (local e2e)', () => {
     fixture = await database.$transaction(async (tx) => {
       const author = await tx.systemRole.create({
         data: {
-          code: 'REQUESTER',
+          code: 'AUDITOR',
           name: 'Review queue test author',
           rolePermissions: {
             create: [{ permission: { connect: { code: 'FORM_UPDATE' } } }],
@@ -2224,6 +2224,7 @@ describe('Form template review queue (local e2e)', () => {
           name: revisedName,
           version: 2,
           fieldCount: 2,
+          canCreateRequest: true,
           targetOrganizationalUnit: { id: units.department },
           fields: [
             {
@@ -2247,7 +2248,13 @@ describe('Form template review queue (local e2e)', () => {
         .get(path)
         .set(header, chiDepartment)
         .expect(200);
-      expect(switched.body).toEqual(ha.body);
+      expect(switched.body).toEqual({
+        data: {
+          ...(ha.body as { data: ActiveTemplate }).data,
+          canCreateRequest: false,
+          canSubmitRequest: false,
+        },
+      });
       await agents.chi
         .get(`${activePath}/${active.company}`)
         .set(header, assignments.chi)

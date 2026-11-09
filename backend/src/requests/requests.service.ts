@@ -6,9 +6,36 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
+import { Prisma } from '../generated/prisma/client';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
+import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
+import type { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
 import type { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
 import { RequestsRepository } from './requests.repository';
+
+type SubmissionResult = Awaited<
+  ReturnType<
+    RequestsRepository['submitDraft'] | RequestsRepository['submitNewRequest']
+  >
+>;
+
+function invalidDraftValues(errors: Array<{ field: string; message: string }>) {
+  return new BadRequestException({
+    statusCode: 400,
+    code: 'REQUEST_DRAFT_VALUES_INVALID',
+    message: 'Vui lòng kiểm tra lại dữ liệu đã nhập.',
+    errors,
+  });
+}
+
+function submissionConflict() {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'REQUEST_SUBMISSION_CONFLICT',
+    message:
+      'Yêu cầu gửi đơn này đã được xử lý. Vui lòng kiểm tra mục Đơn đã gửi.',
+  });
+}
 
 function draftChanged() {
   return new ConflictException({
@@ -96,6 +123,8 @@ export class RequestsService {
           code: 'TEMPLATE_VERSION_CHANGED',
           message: 'Mẫu đã có phiên bản mới. Vui lòng tải lại mẫu để tạo đơn.',
         });
+      case 'invalid_values':
+        throw invalidDraftValues(result.errors);
       case 'created':
         return {
           message: 'Đã tạo đơn nháp.',
@@ -140,12 +169,7 @@ export class RequestsService {
       case 'stale':
         throw draftChanged();
       case 'invalid_values':
-        throw new BadRequestException({
-          statusCode: 400,
-          code: 'REQUEST_DRAFT_VALUES_INVALID',
-          message: 'Vui lòng kiểm tra lại dữ liệu đã nhập.',
-          errors: result.errors,
-        });
+        throw invalidDraftValues(result.errors);
       case 'saved':
         return { message: 'Đã lưu đơn nháp.', request: result.request };
     }
@@ -153,17 +177,46 @@ export class RequestsService {
 
   async submitDraft(
     id: string,
-    expectedDraftVersion: number,
+    input: SubmitRequestDraftDto,
     userId: string,
     actorAssignmentId: string,
   ) {
     const result = await this.requests
-      .submitDraft(id, expectedDraftVersion, userId, actorAssignmentId)
+      .submitDraft(id, input, userId, actorAssignmentId)
       .catch((error: unknown) => {
         if (isTransactionWriteConflict(error)) throw draftChanged();
         throw error;
       });
+    return this.submissionResponse(result);
+  }
 
+  async submitNewRequest(
+    input: SubmitNewRequestDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.requests
+      .submitNewRequest(input, userId, actorAssignmentId)
+      .catch((error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          throw submissionConflict();
+        }
+        if (isTransactionWriteConflict(error)) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'REQUEST_CREATE_CONFLICT',
+            message: 'Có thay đổi đồng thời. Vui lòng thử gửi đơn lại.',
+          });
+        }
+        throw error;
+      });
+    return this.submissionResponse(result);
+  }
+
+  private submissionResponse(result: SubmissionResult) {
     switch (result.kind) {
       case 'forbidden':
         throw new ForbiddenException({
@@ -192,6 +245,8 @@ export class RequestsService {
         });
       case 'stale':
         throw draftChanged();
+      case 'submission_conflict':
+        throw submissionConflict();
       case 'invalid_values':
         throw new BadRequestException({
           statusCode: 400,
