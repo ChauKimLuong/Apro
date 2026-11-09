@@ -121,6 +121,9 @@ export class WorkflowsService {
       userId,
       actorAssignmentId,
     );
+    if (result.kind === 'found') {
+      return { data: result.data, template: result.template };
+    }
     return readWorkflowResult(result, {
       code: 'FORM_TEMPLATE_NOT_FOUND',
       message: 'Không tìm thấy mẫu biểu đã chọn.',

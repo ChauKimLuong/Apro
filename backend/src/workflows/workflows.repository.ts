@@ -138,7 +138,11 @@ export class WorkflowsRepository {
       async (tx) => {
         const template = await tx.formTemplate.findFirst({
           where: { id: formTemplateId, deletedAt: null },
-          select: { targetOrganizationalUnitId: true },
+          select: {
+            targetOrganizationalUnitId: true,
+            version: true,
+            status: true,
+          },
         });
         if (!template) return { kind: 'not-found' } as const;
 
@@ -163,7 +167,11 @@ export class WorkflowsRepository {
             templateRevision: { select: { name: true } },
           },
         });
-        return { kind: 'found', data } as const;
+        return {
+          kind: 'found',
+          data,
+          template: { version: template.version, status: template.status },
+        } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -180,7 +188,12 @@ export class WorkflowsRepository {
               select: {
                 name: true,
                 template: {
-                  select: { code: true, targetOrganizationalUnitId: true },
+                  select: {
+                    code: true,
+                    targetOrganizationalUnitId: true,
+                    version: true,
+                    status: true,
+                  },
                 },
                 fields: {
                   orderBy: { sortOrder: 'asc' },
