@@ -15,6 +15,7 @@ import {
 import type { AuthenticatedRequest } from '../auth/auth-session';
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
+import { CancelRequestDto } from './dto/cancel-request.dto';
 import { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
 import { SubmitNewRequestDto } from './dto/submit-new-request.dto';
@@ -116,6 +117,20 @@ export class RequestsController {
     return this.requests.submitDraft(
       requestId,
       input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':requestId/cancel')
+  cancelRequest(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Body() input: CancelRequestDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.cancelRequest(
+      requestId,
+      input.expectedStatus,
       request.authUser.id,
       readActorAssignmentId(request),
     );

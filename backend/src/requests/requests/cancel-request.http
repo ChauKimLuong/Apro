@@ -1,0 +1,61 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+
+# Bật cookie jar. Seed REQUEST_CANCEL cho An và Hà bằng seed-provisioning.cjs --requester-only.
+# Chuẩn bị một đơn nháp và một đơn chờ duyệt của Hà để thử các ca độc lập.
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Danh sách đơn nháp
+GET {{baseUrl}}/requests/drafts
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Hủy đơn nháp và chạy lại cùng yêu cầu - 200, đơn rời danh sách Đơn nháp
+# @prompt draftId ID đơn nháp của Hà
+PATCH {{baseUrl}}/requests/{{draftId}}/cancel
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStatus": "DRAFT" }
+
+### Tab cũ gửi yêu cầu hủy nháp sau khi đơn đã gửi - 409 REQUEST_CANCEL_CONFLICT
+# @prompt pendingId ID đơn chờ duyệt của Hà
+PATCH {{baseUrl}}/requests/{{pendingId}}/cancel
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStatus": "DRAFT" }
+
+### Hủy đơn từ màn chi tiết đang chờ duyệt - 200 CANCELLED
+# @prompt pendingId ID đơn chờ duyệt của Hà
+PATCH {{baseUrl}}/requests/{{pendingId}}/cancel
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStatus": "PENDING" }
+
+### Xem lại đơn đã hủy - 200 CANCELLED, canCancel false
+# @prompt pendingId ID đơn đã gửi của Hà vừa hủy
+GET {{baseUrl}}/requests/{{pendingId}}/submitted
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập An
+# @prompt anPassword Mật khẩu hiện tại của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An có REQUEST_CANCEL nhưng dùng phân công khác với chủ đơn - 404 REQUEST_NOT_FOUND
+# @prompt pendingId ID đơn đã gửi của Hà
+PATCH {{baseUrl}}/requests/{{pendingId}}/cancel
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStatus": "PENDING" }

@@ -168,6 +168,7 @@ async function seedExampleRequesters(tx, effectiveFrom) {
   for (const data of [
     { code: 'REQUEST_CREATE', name: 'Tạo đơn' },
     { code: 'REQUEST_SUBMIT', name: 'Gửi đơn' },
+    { code: 'REQUEST_CANCEL', name: 'Hủy đơn' },
   ]) {
     const permission = await tx.permission.upsert({
       where: { code: data.code },

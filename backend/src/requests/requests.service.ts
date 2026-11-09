@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import { Prisma } from '../generated/prisma/client';
+import type { CancelRequestDto } from './dto/cancel-request.dto';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
 import type { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
@@ -91,6 +92,7 @@ export class RequestsService {
       request: result.draft,
       canEdit: result.canEdit,
       canSubmit: result.canSubmit,
+      canCancel: result.canCancel,
     };
   }
 
@@ -122,7 +124,7 @@ export class RequestsService {
       });
     }
 
-    return { request: result.request };
+    return { request: result.request, canCancel: result.canCancel };
   }
 
   async createDraft(
@@ -169,6 +171,7 @@ export class RequestsService {
           message: 'Đã tạo đơn nháp.',
           request: result.draft,
           canSubmit: result.canSubmit,
+          canCancel: result.canCancel,
         };
     }
   }
@@ -227,6 +230,44 @@ export class RequestsService {
         throw error;
       });
     return this.submissionResponse(result);
+  }
+
+  async cancelRequest(
+    id: string,
+    expectedStatus: CancelRequestDto['expectedStatus'],
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.requests.cancelRequest(
+      id,
+      expectedStatus,
+      userId,
+      actorAssignmentId,
+    );
+
+    switch (result.kind) {
+      case 'forbidden':
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'REQUEST_CANCEL_FORBIDDEN',
+          message: 'Phân công đang chọn không có quyền hủy đơn.',
+        });
+      case 'not_found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'REQUEST_NOT_FOUND',
+          message: 'Không tìm thấy đơn. Vui lòng kiểm tra lại phân công.',
+        });
+      case 'conflict':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'REQUEST_CANCEL_CONFLICT',
+          message:
+            'Trạng thái đơn đã thay đổi. Vui lòng mở lại đơn để kiểm tra.',
+        });
+      case 'cancelled':
+        return { message: 'Đã hủy đơn.', request: result.request };
+    }
   }
 
   async submitNewRequest(

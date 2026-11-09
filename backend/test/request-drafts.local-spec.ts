@@ -181,6 +181,18 @@ describe('Request drafts (local e2e)', () => {
       .send({ expectedDraftVersion });
   }
 
+  function cancelRequest(
+    account: Account,
+    id: string,
+    expectedStatus: 'DRAFT' | 'PENDING',
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .patch(`${requestsPath}/${id}/cancel`)
+      .set(assignmentHeader, assignmentId)
+      .send({ expectedStatus });
+  }
+
   async function activateWorkflow(
     formTemplateId: string,
     templateVersion: number,
@@ -1041,6 +1053,7 @@ describe('Request drafts (local e2e)', () => {
             formData: original.formData,
             workflow: { id: v1, version: 1 },
           },
+          canCancel: true,
         });
       });
     const list = await listSubmitted('ha').expect(200);
@@ -1230,16 +1243,10 @@ describe('Request drafts (local e2e)', () => {
     await submitDraft('ha', first.id, first.draftVersion).expect(200);
     const latest = await openReadyDraft(formTemplateId);
     await submitDraft('ha', latest.id, latest.draftVersion).expect(200);
-    await database.request.update({
-      where: { id: latest.id },
-      data: { status: 'CANCELLED' },
-    });
+    await cancelRequest('ha', latest.id, 'PENDING').expect(200);
 
     const cancelledDraft = await openReadyDraft(formTemplateId);
-    await database.request.update({
-      where: { id: cancelledDraft.id },
-      data: { status: 'CANCELLED' },
-    });
+    await cancelRequest('ha', cancelledDraft.id, 'DRAFT').expect(200);
     const draft = await openEditableDraft();
 
     const list = await listSubmitted('ha')
@@ -1356,6 +1363,7 @@ describe('Request drafts (local e2e)', () => {
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({
           canSubmit: true,
+          canCancel: true,
           request: { requesterAssignmentId: accounts.an, status: 'DRAFT' },
         });
       });
@@ -1415,4 +1423,143 @@ describe('Request drafts (local e2e)', () => {
       });
     }
   });
+
+  it('lets An cancel a draft and removes it from both request lists', async () => {
+    const created = await createDraft('an', editableTemplateId, 1).expect(201);
+    const { id } = (created.body as DraftResponse).request;
+    await getDraft('an', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ canCancel: true });
+      });
+
+    const response = {
+      message: 'Đã hủy đơn.',
+      request: { id, status: 'CANCELLED', submittedAt: null },
+    };
+    await cancelRequest('an', id, 'DRAFT').expect(200, response);
+    await cancelRequest('an', id, 'DRAFT').expect(200, response);
+    await getDraft('an', id).expect(404);
+    await getSubmitted('an', id).expect(404);
+    for (const list of [listDrafts('an'), listSubmitted('an')]) {
+      await list.expect(200).expect(({ body }: { body: unknown }) => {
+        const { data } = body as { data: Array<{ id: string }> };
+        expect(data.map((item) => item.id)).not.toContain(id);
+      });
+    }
+  });
+
+  it('rejects cancellation from a stale draft tab and preserves the submitted snapshot when cancelled', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await getDraft('ha', id).expect(200);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const submitted = await database.request.findUniqueOrThrow({
+      where: { id },
+    });
+
+    await cancelRequest('ha', id, 'DRAFT')
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_CANCEL_CONFLICT' });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      submitted,
+    );
+    await getSubmitted('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          canCancel: true,
+          request: { status: 'PENDING' },
+        });
+      });
+
+    const cancel = () =>
+      cancelRequest('ha', id, 'PENDING').expect(200, {
+        message: 'Đã hủy đơn.',
+        request: {
+          id,
+          status: 'CANCELLED',
+          submittedAt: submitted.submittedAt?.toISOString(),
+        },
+      });
+    await Promise.all([cancel(), cancel()]);
+    await cancelRequest('ha', id, 'DRAFT').expect(409);
+    await getSubmitted('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          canCancel: false,
+          request: { id, status: 'CANCELLED', formData: submitted.formData },
+        });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      { ...submitted, status: 'CANCELLED' },
+    );
+  });
+
+  it('requires REQUEST_CANCEL on the owning assignment and validates the request', async () => {
+    const { id } = await openEditableDraft();
+    const url = `${requestsPath}/${id}/cancel`;
+    await request(app.getHttpServer())
+      .patch(url)
+      .send({ expectedStatus: 'DRAFT' })
+      .expect(401);
+    await agent('ha')
+      .patch(url)
+      .set(assignmentHeader, accounts.ha)
+      .send({ expectedStatus: 'APPROVED' })
+      .expect(400);
+    await cancelRequest('chi', id, 'DRAFT')
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_CANCEL_FORBIDDEN' });
+      });
+    await cancelRequest('an', id, 'DRAFT').expect(404);
+
+    const grant = await database.roleAssignment.create({
+      data: {
+        employeeAssignmentId: haSecondaryAssignmentId,
+        scopeType: 'ORGANIZATIONAL_UNIT',
+        validFrom: new Date(),
+        systemRoleId: (
+          await database.systemRole.findUniqueOrThrow({
+            where: { code: 'REQUESTER' },
+            select: { id: true },
+          })
+        ).id,
+      },
+    });
+    try {
+      await cancelRequest('ha', id, 'DRAFT', haSecondaryAssignmentId)
+        .expect(404)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'REQUEST_NOT_FOUND' });
+        });
+      await getDraft('ha', id).expect(200);
+    } finally {
+      await database.roleAssignment.delete({ where: { id: grant.id } });
+    }
+  });
+
+  it.each(['APPROVED', 'REJECTED'] as const)(
+    'rejects cancellation of a %s request',
+    async (status) => {
+      const formTemplateId = await publishCompanyTemplate(1, editableFields);
+      await activateWorkflow(formTemplateId, 1);
+      const { id, draftVersion } = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', id, draftVersion).expect(200);
+      const decided = await database.request.update({
+        where: { id },
+        data: { status, decidedAt: new Date() },
+      });
+
+      await cancelRequest('ha', id, 'PENDING').expect(409);
+      expect(
+        await database.request.findUniqueOrThrow({ where: { id } }),
+      ).toEqual(decided);
+    },
+  );
 });

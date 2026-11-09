@@ -3,6 +3,7 @@ import { AuthorizationRepository } from '../authorization/authorization.reposito
 import { DatabaseService } from '../database/database.service';
 import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
+import type { CancelRequestDto } from './dto/cancel-request.dto';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
 import type { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
@@ -93,6 +94,20 @@ export class RequestsRepository {
       userId,
       actorAssignmentId,
       'REQUEST_SUBMIT',
+      tx,
+    );
+    return grants.length > 0;
+  }
+
+  private async canCancelRequest(
+    userId: string,
+    actorAssignmentId: string,
+    tx: Prisma.TransactionClient,
+  ) {
+    const grants = await this.authorization.findAssignmentPermissionScopes(
+      userId,
+      actorAssignmentId,
+      'REQUEST_CANCEL',
       tx,
     );
     return grants.length > 0;
@@ -209,11 +224,17 @@ export class RequestsRepository {
           actorAssignmentId,
           tx,
         );
+        const canCancel = await this.canCancelRequest(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
         return {
           kind: 'found',
           draft,
           canEdit: grants.length > 0,
           canSubmit,
+          canCancel,
         } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -279,7 +300,10 @@ export class RequestsRepository {
         });
 
         if (!request) return { kind: 'not_found' } as const;
-        return { kind: 'found', request } as const;
+        const canCancel =
+          request.status === 'PENDING' &&
+          (await this.canCancelRequest(userId, actorAssignmentId, tx));
+        return { kind: 'found', request, canCancel } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -342,7 +366,12 @@ export class RequestsRepository {
           actorAssignmentId,
           tx,
         );
-        return { kind: 'created', draft, canSubmit } as const;
+        const canCancel = await this.canCancelRequest(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        return { kind: 'created', draft, canSubmit, canCancel } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -501,6 +530,45 @@ export class RequestsRepository {
 
         if (!submitted) return { kind: 'stale' } as const;
         return { kind: 'submitted', request: submitted } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
+  cancelRequest(
+    id: string,
+    expectedStatus: CancelRequestDto['expectedStatus'],
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        if (!(await this.canCancelRequest(userId, actorAssignmentId, tx))) {
+          return { kind: 'forbidden' } as const;
+        }
+
+        const owner = { id, requesterAssignmentId: actorAssignmentId };
+        const select = { id: true, status: true, submittedAt: true } as const;
+        const [cancelled] = await tx.request.updateManyAndReturn({
+          where: { ...owner, status: expectedStatus },
+          data: { status: 'CANCELLED' },
+          select,
+        });
+        if (cancelled)
+          return { kind: 'cancelled', request: cancelled } as const;
+
+        const request = await tx.request.findFirst({ where: owner, select });
+        if (!request) return { kind: 'not_found' } as const;
+
+        const wasSubmitted = request.submittedAt !== null;
+        if (
+          request.status === 'CANCELLED' &&
+          wasSubmitted === (expectedStatus === 'PENDING')
+        ) {
+          return { kind: 'cancelled', request } as const;
+        }
+
+        return { kind: 'conflict' } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
