@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -6,7 +7,16 @@ import {
 } from '@nestjs/common';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
+import type { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
 import { RequestsRepository } from './requests.repository';
+
+function draftChanged() {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'REQUEST_DRAFT_CHANGED',
+    message: 'Đơn nháp đã thay đổi. Vui lòng mở lại đơn trước khi lưu.',
+  });
+}
 
 @Injectable()
 export class RequestsService {
@@ -51,6 +61,52 @@ export class RequestsService {
         });
       case 'created':
         return { message: 'Đã tạo đơn nháp.', request: result.draft };
+    }
+  }
+
+  async saveDraft(
+    id: string,
+    input: UpdateRequestDraftDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.requests
+      .saveDraft(id, input, userId, actorAssignmentId)
+      .catch((error: unknown) => {
+        if (isTransactionWriteConflict(error)) throw draftChanged();
+        throw error;
+      });
+
+    switch (result.kind) {
+      case 'forbidden':
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'REQUEST_CREATE_FORBIDDEN',
+          message: 'Phân công đang chọn không có quyền lập đơn.',
+        });
+      case 'not_found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'REQUEST_NOT_FOUND',
+          message: 'Không tìm thấy đơn. Vui lòng kiểm tra lại phân công.',
+        });
+      case 'not_editable':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'REQUEST_DRAFT_NOT_EDITABLE',
+          message: 'Đơn này đã rời trạng thái nháp và không thể lưu thêm.',
+        });
+      case 'stale':
+        throw draftChanged();
+      case 'invalid_values':
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'REQUEST_DRAFT_VALUES_INVALID',
+          message: 'Vui lòng kiểm tra lại dữ liệu đã nhập.',
+          errors: result.errors,
+        });
+      case 'saved':
+        return { message: 'Đã lưu đơn nháp.', request: result.request };
     }
   }
 }

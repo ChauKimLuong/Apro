@@ -27,6 +27,13 @@ const fields = [
     options: ['Bình thường', 'Khẩn'],
   },
 ];
+const editableFields = [
+  ...fields,
+  { key: 'subject', label: 'Tiêu đề', type: 'TEXT' },
+  { key: 'amount', label: 'Số tiền', type: 'NUMBER' },
+  { key: 'has_attachment', label: 'Có đính kèm', type: 'CHECKBOX' },
+  { key: 'effective_date', label: 'Ngày hiệu lực', type: 'DATE' },
+];
 const firstName = 'Đề nghị điều chỉnh lương';
 const requestsPath = '/requests';
 const templatesPath = '/form-templates';
@@ -34,7 +41,7 @@ const templatesPath = '/form-templates';
 type Account = keyof typeof accounts;
 type Agent = ReturnType<typeof request.agent>;
 type CreatedTemplate = { data: { id: string } };
-type CreatedDraft = { request: { id: string } };
+type DraftResponse = { request: { id: string; draftVersion: number } };
 
 // Run after migrate deploy and seed-provisioning.cjs on a separate local DB.
 // npm run test:e2e -- --runInBand --testRegex=request-drafts.local-spec.ts
@@ -46,6 +53,7 @@ describe('Request drafts (local e2e)', () => {
   let companyTemplateId: string;
   let outsideTemplateId: string;
   let inactiveTemplateId: string;
+  let editableTemplateId: string;
 
   function agent(account: Account) {
     const session = agents[account];
@@ -53,7 +61,10 @@ describe('Request drafts (local e2e)', () => {
     return session;
   }
 
-  async function publishCompanyTemplate(version: number) {
+  async function publishCompanyTemplate(
+    version: number,
+    templateFields = fields,
+  ) {
     const response = await agent('an')
       .post(templatesPath)
       .set(assignmentHeader, accounts.an)
@@ -61,7 +72,7 @@ describe('Request drafts (local e2e)', () => {
         code: `REQUEST_${randomUUID().replaceAll('-', '').toUpperCase()}`,
         name: firstName,
         targetOrganizationalUnitId: companyId,
-        fields,
+        fields: templateFields,
       })
       .expect(201);
     const { id } = (response.body as CreatedTemplate).data;
@@ -75,7 +86,7 @@ describe('Request drafts (local e2e)', () => {
       await agent('an')
         .put(path)
         .set(assignmentHeader, accounts.an)
-        .send({ expectedVersion, name: firstName, fields })
+        .send({ expectedVersion, name: firstName, fields: templateFields })
         .expect(200);
     }
     await agent('an')
@@ -96,6 +107,23 @@ describe('Request drafts (local e2e)', () => {
       .post(requestsPath)
       .set(assignmentHeader, assignmentId)
       .send({ formTemplateId, templateVersion });
+  }
+
+  async function openEditableDraft() {
+    const response = await createDraft('ha', editableTemplateId, 1).expect(201);
+    return (response.body as DraftResponse).request;
+  }
+
+  function saveDraft(
+    id: string,
+    expectedDraftVersion: number,
+    values: Record<string, unknown>,
+    actorAssignmentId = accounts.ha,
+  ) {
+    return agent('ha')
+      .patch(`${requestsPath}/${id}/draft`)
+      .set(assignmentHeader, actorAssignmentId)
+      .send({ expectedDraftVersion, values });
   }
 
   beforeAll(async () => {
@@ -156,6 +184,7 @@ describe('Request drafts (local e2e)', () => {
       data: { targetOrganizationalUnitId: otherBranchId },
     });
     inactiveTemplateId = await publishCompanyTemplate(1);
+    editableTemplateId = await publishCompanyTemplate(1, editableFields);
     await agent('an')
       .patch(`${templatesPath}/${inactiveTemplateId}/deactivate`)
       .set(assignmentHeader, accounts.an)
@@ -243,6 +272,7 @@ describe('Request drafts (local e2e)', () => {
           message: 'Đã tạo đơn nháp.',
           request: {
             status: 'DRAFT',
+            draftVersion: 1,
             requesterAssignmentId: accounts.ha,
             formTemplateId,
             templateVersion: 3,
@@ -267,7 +297,7 @@ describe('Request drafts (local e2e)', () => {
           },
         });
       });
-    const { id } = (created.body as CreatedDraft).request;
+    const { id } = (created.body as DraftResponse).request;
     const original = await database.request.findUniqueOrThrow({
       where: { id },
     });
@@ -302,6 +332,24 @@ describe('Request drafts (local e2e)', () => {
     expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
       original,
     );
+    await saveDraft(id, 1, { amount: 100 }).expect(400);
+    await saveDraft(id, 1, { reason: 'Lưu theo nội dung bản 3' })
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: {
+            templateVersion: 3,
+            draftVersion: 2,
+            formData: {
+              template: {
+                version: 3,
+                fields: [{ key: 'reason' }, { key: 'priority' }],
+              },
+              values: { reason: 'Lưu theo nội dung bản 3' },
+            },
+          },
+        });
+      });
     await createDraft('ha', formTemplateId, 4)
       .expect(201)
       .expect(({ body }: { body: unknown }) => {
@@ -312,5 +360,161 @@ describe('Request drafts (local e2e)', () => {
           },
         });
       });
+  });
+
+  it('saves partial values, keeps zero and false, and clears omitted keys on the next save', async () => {
+    const { id, draftVersion } = await openEditableDraft();
+    expect(draftVersion).toBe(1);
+    const values = {
+      subject: 'Đề nghị thay đổi',
+      amount: 0,
+      has_attachment: false,
+      effective_date: '2028-02-29',
+      priority: 'Bình thường',
+    };
+
+    await saveDraft(id, 1, values)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          message: 'Đã lưu đơn nháp.',
+          request: {
+            id,
+            draftVersion: 2,
+            status: 'DRAFT',
+            workflowId: null,
+            formData: { values },
+          },
+        });
+      });
+
+    await saveDraft(id, 2, { amount: 0, has_attachment: false }).expect(200);
+    const saved = await database.request.findUniqueOrThrow({ where: { id } });
+    expect(saved.draftVersion).toBe(3);
+    expect(saved.formData).toMatchObject({
+      template: { version: 1, name: firstName },
+    });
+    expect(saved.formData).toHaveProperty('values', {
+      amount: 0,
+      has_attachment: false,
+    });
+    await saveDraft(id, 3, {})
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: { draftVersion: 4, formData: { values: {} } },
+        });
+      });
+    expect(
+      (await database.request.findUniqueOrThrow({ where: { id } })).formData,
+    ).toHaveProperty('values', {});
+  });
+
+  it('rejects unknown keys and invalid values without changing the saved draft', async () => {
+    const { id } = await openEditableDraft();
+    const original = await database.request.findUniqueOrThrow({
+      where: { id },
+    });
+    await saveDraft(id, 1, {
+      reason: 17,
+      subject: null,
+      amount: '0',
+      has_attachment: 'false',
+      effective_date: '2026-02-29',
+      priority: 'Không có trong danh sách',
+      unknown_field: true,
+    })
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'REQUEST_DRAFT_VALUES_INVALID',
+          errors: [
+            { field: 'values.reason' },
+            { field: 'values.subject' },
+            { field: 'values.amount' },
+            { field: 'values.has_attachment' },
+            { field: 'values.effective_date' },
+            { field: 'values.priority' },
+            { field: 'values.unknown_field' },
+          ],
+        });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      original,
+    );
+  });
+
+  it('validates the route and body, and requires a session', async () => {
+    const { id } = await openEditableDraft();
+    const path = `${requestsPath}/${id}/draft`;
+    await request(app.getHttpServer())
+      .patch(path)
+      .set(assignmentHeader, accounts.ha)
+      .send({ expectedDraftVersion: 1, values: {} })
+      .expect(401);
+    await saveDraft('khong-hop-le', 1, {})
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_REQUEST_ID' });
+      });
+    for (const input of [
+      { expectedDraftVersion: '1', values: {} },
+      { expectedDraftVersion: 1, values: [] },
+    ]) {
+      await agent('ha')
+        .patch(path)
+        .set(assignmentHeader, accounts.ha)
+        .send(input)
+        .expect(400);
+    }
+  });
+
+  it('blocks other assignments and drafts that are no longer editable', async () => {
+    const { id } = await openEditableDraft();
+    const secondary = haSecondaryAssignmentId;
+    await saveDraft(id, 1, {}, secondary).expect(403);
+
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUESTER' },
+    });
+    const grant = await database.roleAssignment.create({
+      data: {
+        employeeAssignmentId: secondary,
+        systemRoleId: role.id,
+        scopeType: 'ORGANIZATIONAL_UNIT',
+        validFrom: new Date(),
+      },
+    });
+    try {
+      await saveDraft(id, 1, {}, secondary).expect(404);
+    } finally {
+      await database.roleAssignment.delete({ where: { id: grant.id } });
+    }
+
+    await database.request.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+    });
+    await saveDraft(id, 1, {})
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_DRAFT_NOT_EDITABLE' });
+      });
+  });
+
+  it('accepts only one of two concurrent saves of the same draft version', async () => {
+    const { id } = await openEditableDraft();
+    const writes = [{ reason: 'Tab 1' }, { reason: 'Tab 2' }];
+    const responses = await Promise.all(
+      writes.map((values) => saveDraft(id, 1, values)),
+    );
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const rejected = responses.find(({ status }) => status === 409);
+    expect(rejected?.body).toMatchObject({ code: 'REQUEST_DRAFT_CHANGED' });
+    const acceptedIndex = responses.findIndex(({ status }) => status === 200);
+    const saved = await database.request.findUniqueOrThrow({ where: { id } });
+    expect(saved.draftVersion).toBe(2);
+    expect(saved.formData).toHaveProperty('values', writes[acceptedIndex]);
+    await saveDraft(id, 1, {}).expect(409);
   });
 });

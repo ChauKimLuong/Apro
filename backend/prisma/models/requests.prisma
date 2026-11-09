@@ -12,6 +12,7 @@ model Request {
   id                    String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   formTemplateId        String        @map("form_template_id") @db.Uuid
   templateVersion       Int           @map("template_version")
+  draftVersion          Int           @default(1) @map("draft_version")
   workflowId            String?       @map("workflow_id") @db.Uuid
   requesterAssignmentId String        @map("requester_assignment_id") @db.Uuid
   status                RequestStatus @default(DRAFT)

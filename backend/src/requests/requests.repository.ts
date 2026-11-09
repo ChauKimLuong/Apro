@@ -3,6 +3,8 @@ import { AuthorizationRepository } from '../authorization/authorization.reposito
 import { DatabaseService } from '../database/database.service';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
+import type { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
+import { validateDraftValues } from './request-draft-values';
 
 @Injectable()
 export class RequestsRepository {
@@ -88,6 +90,79 @@ export class RequestsRepository {
         });
 
         return { kind: 'created', draft } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  saveDraft(
+    id: string,
+    input: UpdateRequestDraftDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'REQUEST_CREATE',
+          tx,
+        );
+        if (grants.length === 0) return { kind: 'forbidden' } as const;
+
+        const owner = { id, requesterAssignmentId: actorAssignmentId };
+        const draft = await tx.request.findFirst({
+          where: owner,
+          select: {
+            status: true,
+            draftVersion: true,
+            formData: true,
+            templateRevision: {
+              select: {
+                fields: {
+                  select: { key: true, label: true, type: true, options: true },
+                },
+              },
+            },
+          },
+        });
+        if (!draft) return { kind: 'not_found' } as const;
+        if (draft.status !== 'DRAFT') return { kind: 'not_editable' } as const;
+        if (draft.draftVersion !== input.expectedDraftVersion) {
+          return { kind: 'stale' } as const;
+        }
+
+        const { values, errors } = validateDraftValues(
+          draft.templateRevision.fields,
+          input.values,
+        );
+        if (errors.length) return { kind: 'invalid_values', errors } as const;
+
+        const formData = draft.formData;
+        if (
+          formData === null ||
+          typeof formData !== 'object' ||
+          Array.isArray(formData)
+        ) {
+          throw new Error('Request formData must be an object');
+        }
+
+        const [saved] = await tx.request.updateManyAndReturn({
+          where: {
+            ...owner,
+            status: 'DRAFT',
+            draftVersion: input.expectedDraftVersion,
+          },
+          data: {
+            formData: { ...formData, values },
+            draftVersion: { increment: 1 },
+          },
+        });
+
+        return saved
+          ? ({ kind: 'saved', request: saved } as const)
+          : ({ kind: 'stale' } as const);
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
