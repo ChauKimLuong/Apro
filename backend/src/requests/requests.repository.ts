@@ -13,6 +13,75 @@ export class RequestsRepository {
     private readonly authorization: AuthorizationRepository,
   ) {}
 
+  listDrafts(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const drafts = await tx.request.findMany({
+          where: { requesterAssignmentId: actorAssignmentId, status: 'DRAFT' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            draftVersion: true,
+            createdAt: true,
+            templateRevision: { select: { name: true } },
+          },
+        });
+
+        return { kind: 'found', drafts } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  findDraft(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const draft = await tx.request.findFirst({
+          where: {
+            id,
+            requesterAssignmentId: actorAssignmentId,
+            status: 'DRAFT',
+          },
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            draftVersion: true,
+            formData: true,
+            createdAt: true,
+          },
+        });
+        if (!draft) return { kind: 'not_found' } as const;
+
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'REQUEST_CREATE',
+          tx,
+        );
+
+        return { kind: 'found', draft, canEdit: grants.length > 0 } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   createDraft(
     input: CreateRequestDraftDto,
     userId: string,

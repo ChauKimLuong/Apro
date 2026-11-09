@@ -226,6 +226,21 @@ export class AuthorizationRepository {
     return grant !== null;
   }
 
+  async isActiveAssignmentForUser(
+    userId: string,
+    actorAssignmentId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const assignment = await tx.employeeAssignment.findFirst({
+      where: {
+        ...activeAssignmentWhere(userId, new Date()),
+        id: actorAssignmentId,
+      },
+      select: { id: true },
+    });
+    return assignment !== null;
+  }
+
   async listAssignmentUnitAncestors(
     actorAssignmentId: string,
     tx: Prisma.TransactionClient,

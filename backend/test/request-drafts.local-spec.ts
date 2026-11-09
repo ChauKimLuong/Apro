@@ -126,6 +126,22 @@ describe('Request drafts (local e2e)', () => {
       .send({ expectedDraftVersion, values });
   }
 
+  function listDrafts(account: Account, assignmentId = accounts[account]) {
+    return agent(account)
+      .get(`${requestsPath}/drafts`)
+      .set(assignmentHeader, assignmentId);
+  }
+
+  function getDraft(
+    account: Account,
+    id: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${requestsPath}/${id}/draft`)
+      .set(assignmentHeader, assignmentId);
+  }
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -350,6 +366,34 @@ describe('Request drafts (local e2e)', () => {
           },
         });
       });
+    await getDraft('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          canEdit: true,
+          request: {
+            id,
+            templateVersion: 3,
+            draftVersion: 2,
+            formData: {
+              template: {
+                name: firstName,
+                version: 3,
+                fields: [{ key: 'reason' }, { key: 'priority' }],
+              },
+              values: { reason: 'Lưu theo nội dung bản 3' },
+            },
+          },
+        });
+      });
+    await listDrafts('ha')
+      .expect(200)
+      .expect(({ body }: { body: { data: Array<{ id: string }> } }) => {
+        expect(body.data.find((draft) => draft.id === id)).toMatchObject({
+          templateName: firstName,
+          templateVersion: 3,
+        });
+      });
     await createDraft('ha', formTemplateId, 4)
       .expect(201)
       .expect(({ body }: { body: unknown }) => {
@@ -516,5 +560,149 @@ describe('Request drafts (local e2e)', () => {
     expect(saved.draftVersion).toBe(2);
     expect(saved.formData).toHaveProperty('values', writes[acceptedIndex]);
     await saveDraft(id, 1, {}).expect(409);
+
+    const reopened = await getDraft('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: {
+            draftVersion: 2,
+            formData: { values: writes[acceptedIndex] },
+          },
+        });
+      });
+    const version = (reopened.body as DraftResponse).request.draftVersion;
+    await saveDraft(id, version, { reason: 'Lưu sau khi mở lại' })
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: {
+            draftVersion: 3,
+            formData: { values: { reason: 'Lưu sau khi mở lại' } },
+          },
+        });
+      });
+  });
+
+  it('lists only draft summaries and opens the saved values for the same assignment', async () => {
+    const first = await openEditableDraft();
+    const latest = await openEditableDraft();
+    const cancelled = await openEditableDraft();
+    const values = {
+      subject: 'Đã lưu ở lượt trước',
+      amount: 0,
+      has_attachment: false,
+    };
+    await database.request.update({
+      where: { id: cancelled.id },
+      data: { status: 'CANCELLED' },
+    });
+    await saveDraft(latest.id, 1, values).expect(200);
+
+    await listDrafts('ha')
+      .expect('Cache-Control', 'no-store')
+      .expect(200)
+      .expect(({ body }: { body: { data: Array<{ id: string }> } }) => {
+        expect(body.data[0]).toMatchObject({
+          id: latest.id,
+          status: 'DRAFT',
+          templateName: firstName,
+          templateVersion: 1,
+          draftVersion: 2,
+        });
+        expect(body.data[1]?.id).toBe(first.id);
+        expect(body.data[0]).not.toHaveProperty('formData');
+        expect(body.data.some((item) => item.id === cancelled.id)).toBe(false);
+      });
+
+    await getDraft('ha', latest.id)
+      .expect('Cache-Control', 'no-store')
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          canEdit: true,
+          request: { id: latest.id, draftVersion: 2, formData: { values } },
+        });
+      });
+    await getDraft('ha', cancelled.id)
+      .expect(404)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_DRAFT_NOT_FOUND' });
+      });
+  });
+
+  it('keeps drafts private when the account switches to another assignment', async () => {
+    const { id } = await openEditableDraft();
+    await listDrafts('ha', haSecondaryAssignmentId).expect(200, { data: [] });
+    await getDraft('ha', id, haSecondaryAssignmentId).expect(404);
+    await getDraft('chi', id).expect(404);
+    await getDraft('ha', randomUUID()).expect(404);
+    await listDrafts('chi', accounts.ha).expect(403);
+    await getDraft('chi', id, accounts.ha)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'REQUEST_DRAFT_ASSIGNMENT_UNAVAILABLE',
+        });
+      });
+  });
+
+  it('lets an active owner read but not save after REQUEST_CREATE is revoked', async () => {
+    const { id } = await openEditableDraft();
+    const grant = await database.roleAssignment.findFirstOrThrow({
+      where: {
+        employeeAssignmentId: accounts.ha,
+        revokedAt: null,
+        systemRole: { code: 'REQUESTER' },
+      },
+      select: { id: true },
+    });
+    await database.roleAssignment.update({
+      where: { id: grant.id },
+      data: { revokedAt: new Date() },
+    });
+    try {
+      await listDrafts('ha')
+        .expect(200)
+        .expect(({ body }: { body: { data: Array<{ id: string }> } }) => {
+          expect(body.data.some((draft) => draft.id === id)).toBe(true);
+        });
+      await getDraft('ha', id)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ canEdit: false, request: { id } });
+        });
+      await saveDraft(id, 1, { reason: 'Không được lưu' }).expect(403);
+    } finally {
+      await database.roleAssignment.update({
+        where: { id: grant.id },
+        data: { revokedAt: null },
+      });
+    }
+  });
+
+  it('requires a session and an active selection for both draft reads', async () => {
+    const { id } = await openEditableDraft();
+    for (const path of [
+      `${requestsPath}/drafts`,
+      `${requestsPath}/${id}/draft`,
+    ]) {
+      await request(app.getHttpServer()).get(path).expect(401);
+      await agent('ha').get(path).expect(400);
+    }
+    await getDraft('ha', 'khong-hop-le').expect(400);
+    await database.employeeAssignment.update({
+      where: { id: haSecondaryAssignmentId },
+      data: { endedAt: new Date() },
+    });
+    try {
+      await listDrafts('ha', haSecondaryAssignmentId).expect(403);
+      await getDraft('ha', id, haSecondaryAssignmentId).expect(403);
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: haSecondaryAssignmentId },
+        data: { endedAt: null },
+      });
+    }
   });
 });

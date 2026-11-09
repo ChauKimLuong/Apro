@@ -2,6 +2,8 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -30,6 +32,28 @@ const requestIdPipe = new ParseUUIDPipe({
 @UseGuards(AuthSessionGuard)
 export class RequestsController {
   constructor(private readonly requests: RequestsService) {}
+
+  @Get('drafts')
+  @Header('Cache-Control', 'no-store')
+  listDrafts(@Req() request: AuthenticatedRequest) {
+    return this.requests.listDrafts(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get(':requestId/draft')
+  @Header('Cache-Control', 'no-store')
+  getDraft(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getDraft(
+      requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
 
   @Post()
   createDraft(

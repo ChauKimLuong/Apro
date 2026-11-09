@@ -1,0 +1,52 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Bật cookie jar. Có thể tạo và lưu một đơn trước bằng save-request-draft.http.
+
+### Chưa đăng nhập - 401
+GET {{baseUrl}}/requests/drafts
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Danh sách đơn nháp của phân công Phòng CNTT - 200
+GET {{baseUrl}}/requests/drafts
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Mở lại đơn hoặc tải phiên bản mới sau khi PATCH trả 409 - 200
+# @name reopenedDraft
+# @prompt requestId ID đơn nháp của Hà trong danh sách
+GET {{baseUrl}}/requests/{{requestId}}/draft
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Lưu lại bằng phiên bản vừa tải - 200
+# Gửi lại giá trị đã lưu để thử cập nhật mà vẫn giữ phần nội dung hiện có.
+PATCH {{baseUrl}}/requests/{{reopenedDraft.response.body.$.request.id}}/draft
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedDraftVersion": {{reopenedDraft.response.body.$.request.draftVersion}},
+  "values": {{reopenedDraft.response.body.$.request.formData.values}}
+}
+
+### Hà chọn ID phân công của Chi - 403
+GET {{baseUrl}}/requests/drafts
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu hiện tại của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi dùng đúng phân công của mình để mở ID đơn của Hà - 404
+GET {{baseUrl}}/requests/{{reopenedDraft.response.body.$.request.id}}/draft
+X-Employee-Assignment-Id: {{chiAssignmentId}}
