@@ -7,6 +7,7 @@ function exampleId(group, number) {
 const company = exampleId(3, 101);
 const division = exampleId(3, 102);
 const department = exampleId(3, 103);
+const anNumber = 101;
 const haNumber = 105;
 
 const units = [
@@ -32,7 +33,7 @@ const positions = [
 // Managers appear before the employees who report to them.
 const roster = [
   {
-    number: 101,
+    number: anNumber,
     fullName: 'An',
     email: 'an@example.test',
     organizationalUnitId: company,
@@ -146,11 +147,11 @@ async function seedOrganizationExample(tx, users, systemRoleId, effectiveFrom) {
   }
 
   await tx.roleAssignment.upsert({
-    where: { id: exampleId(5, 101) },
+    where: { id: exampleId(5, anNumber) },
     update: {},
     create: {
-      id: exampleId(5, 101),
-      employeeAssignmentId: exampleId(2, 101),
+      id: exampleId(5, anNumber),
+      employeeAssignmentId: exampleId(2, anNumber),
       systemRoleId,
       scopeType: 'GLOBAL',
       validFrom: effectiveFrom,
@@ -158,19 +159,7 @@ async function seedOrganizationExample(tx, users, systemRoleId, effectiveFrom) {
   });
 }
 
-async function seedExampleRequester(tx, effectiveFrom) {
-  const assignmentId = exampleId(2, haNumber);
-  const assignment = await tx.employeeAssignment.findUnique({
-    where: { id: assignmentId },
-    select: { organizationalUnitId: true, user: { select: { email: true } } },
-  });
-  if (
-    assignment?.user.email !== 'ha@example.test' ||
-    assignment.organizationalUnitId !== department
-  ) {
-    throw new Error('Cần seed phân công Phòng CNTT của Hà trong Công ty A.');
-  }
-
+async function seedExampleRequesters(tx, effectiveFrom) {
   const role = await tx.systemRole.upsert({
     where: { code: 'REQUESTER' },
     update: {},
@@ -185,28 +174,52 @@ async function seedExampleRequester(tx, effectiveFrom) {
       update: {},
       create: data,
     });
-    const rolePermission = { systemRoleId: role.id, permissionId: permission.id };
+    const rolePermission = {
+      systemRoleId: role.id,
+      permissionId: permission.id,
+    };
     await tx.rolePermission.upsert({
       where: { systemRoleId_permissionId: rolePermission },
       update: {},
       create: rolePermission,
     });
   }
-  await tx.roleAssignment.upsert({
-    where: { id: exampleId(5, haNumber) },
-    update: {},
-    create: {
-      id: exampleId(5, haNumber),
-      employeeAssignmentId: assignmentId,
-      systemRoleId: role.id,
-      scopeType: 'ORGANIZATIONAL_UNIT',
-      validFrom: effectiveFrom,
-    },
-  });
+  const requesters = [
+    { number: anNumber, grantId: exampleId(5, 201) },
+    { number: haNumber, grantId: exampleId(5, haNumber) },
+  ];
+  for (const { number, grantId } of requesters) {
+    const person = roster.find((item) => item.number === number);
+    const assignmentId = exampleId(2, number);
+    const assignment = await tx.employeeAssignment.findUnique({
+      where: { id: assignmentId },
+      select: { organizationalUnitId: true, user: { select: { email: true } } },
+    });
+    if (
+      !person ||
+      assignment?.user.email !== person.email ||
+      assignment.organizationalUnitId !== person.organizationalUnitId
+    ) {
+      throw new Error(
+        `Cần seed phân công mẫu của ${person?.fullName ?? number} trong Công ty A.`,
+      );
+    }
+    await tx.roleAssignment.upsert({
+      where: { id: grantId },
+      update: {},
+      create: {
+        id: grantId,
+        employeeAssignmentId: assignmentId,
+        systemRoleId: role.id,
+        scopeType: 'ORGANIZATIONAL_UNIT',
+        validFrom: effectiveFrom,
+      },
+    });
+  }
 }
 
 module.exports = {
   prepareOrganizationExample,
   seedOrganizationExample,
-  seedExampleRequester,
+  seedExampleRequesters,
 };

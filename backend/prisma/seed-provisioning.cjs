@@ -4,7 +4,7 @@ const { PrismaClient } = require('../dist/generated/prisma/client.js');
 const {
   prepareOrganizationExample,
   seedOrganizationExample,
-  seedExampleRequester,
+  seedExampleRequesters,
 } = require('./seed-organization-example.cjs');
 
 const accounts = [
@@ -83,8 +83,10 @@ async function main() {
 
   try {
     if (process.argv.includes('--requester-only')) {
-      await prisma.$transaction((tx) => seedExampleRequester(tx, new Date()));
-      console.log('Đã cập nhật vai trò lập đơn cho phân công Phòng CNTT của Hà.');
+      await prisma.$transaction((tx) => seedExampleRequesters(tx, new Date()));
+      console.log(
+        'Đã cập nhật vai trò lập đơn cho phân công CEO của An và Phòng CNTT của Hà.',
+      );
       return;
     }
 
@@ -175,7 +177,7 @@ async function main() {
         role.id,
         effectiveFrom,
       );
-      await seedExampleRequester(tx, effectiveFrom);
+      await seedExampleRequesters(tx, effectiveFrom);
     });
 
     console.log(

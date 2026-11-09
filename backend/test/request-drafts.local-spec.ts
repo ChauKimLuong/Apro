@@ -1336,4 +1336,83 @@ describe('Request drafts (local e2e)', () => {
       });
     }
   });
+
+  it('gives An permission to create drafts and keeps template deactivation independent', async () => {
+    const formTemplateId = await publishCompanyTemplate(1);
+    const path = `${templatesPath}/active/${formTemplateId}`;
+
+    const capabilities = (account: Account) =>
+      agent(account).get(path).set(assignmentHeader, accounts[account]);
+
+    await capabilities('an')
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          data: { canCreateRequest: true, canDeactivate: true },
+        });
+      });
+    await createDraft('an', formTemplateId, 1)
+      .expect(201)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          canSubmit: true,
+          request: { requesterAssignmentId: accounts.an, status: 'DRAFT' },
+        });
+      });
+    await capabilities('ha')
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          data: { canCreateRequest: true, canDeactivate: false },
+        });
+      });
+    await capabilities('chi')
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          data: { canCreateRequest: false, canDeactivate: false },
+        });
+      });
+
+    const requesterGrant = await database.roleAssignment.findFirstOrThrow({
+      where: {
+        employeeAssignmentId: accounts.an,
+        scopeType: 'ORGANIZATIONAL_UNIT',
+        systemRole: { code: 'REQUESTER' },
+      },
+      select: { id: true },
+    });
+    await database.roleAssignment.update({
+      where: { id: requesterGrant.id },
+      data: { revokedAt: new Date() },
+    });
+    try {
+      await createDraft('an', formTemplateId, 1)
+        .expect(403)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'REQUEST_CREATE_FORBIDDEN' });
+        });
+      await capabilities('an')
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: { canCreateRequest: false, canDeactivate: true },
+          });
+        });
+      await agent('an')
+        .patch(`${templatesPath}/${formTemplateId}/deactivate`)
+        .set(assignmentHeader, accounts.an)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            data: { id: formTemplateId, status: 'INACTIVE' },
+          });
+        });
+    } finally {
+      await database.roleAssignment.update({
+        where: { id: requesterGrant.id },
+        data: { revokedAt: null },
+      });
+    }
+  });
 });
