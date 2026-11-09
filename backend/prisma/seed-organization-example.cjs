@@ -7,6 +7,7 @@ function exampleId(group, number) {
 const company = exampleId(3, 101);
 const division = exampleId(3, 102);
 const department = exampleId(3, 103);
+const haNumber = 105;
 
 const units = [
   { id: company, name: 'Công ty A', type: 'COMPANY' },
@@ -62,7 +63,7 @@ const roster = [
     manager: 103,
   },
   {
-    number: 105,
+    number: haNumber,
     fullName: 'Hà',
     email: 'ha@example.test',
     organizationalUnitId: department,
@@ -157,4 +158,50 @@ async function seedOrganizationExample(tx, users, systemRoleId, effectiveFrom) {
   });
 }
 
-module.exports = { prepareOrganizationExample, seedOrganizationExample };
+async function seedExampleRequester(tx, effectiveFrom) {
+  const assignmentId = exampleId(2, haNumber);
+  const assignment = await tx.employeeAssignment.findUnique({
+    where: { id: assignmentId },
+    select: { organizationalUnitId: true, user: { select: { email: true } } },
+  });
+  if (
+    assignment?.user.email !== 'ha@example.test' ||
+    assignment.organizationalUnitId !== department
+  ) {
+    throw new Error('Cần seed phân công Phòng CNTT của Hà trong Công ty A.');
+  }
+
+  const role = await tx.systemRole.upsert({
+    where: { code: 'REQUESTER' },
+    update: {},
+    create: { code: 'REQUESTER', name: 'Người lập đơn' },
+  });
+  const permission = await tx.permission.upsert({
+    where: { code: 'REQUEST_CREATE' },
+    update: {},
+    create: { code: 'REQUEST_CREATE', name: 'Tạo đơn' },
+  });
+  const rolePermission = { systemRoleId: role.id, permissionId: permission.id };
+  await tx.rolePermission.upsert({
+    where: { systemRoleId_permissionId: rolePermission },
+    update: {},
+    create: rolePermission,
+  });
+  await tx.roleAssignment.upsert({
+    where: { id: exampleId(5, haNumber) },
+    update: {},
+    create: {
+      id: exampleId(5, haNumber),
+      employeeAssignmentId: assignmentId,
+      systemRoleId: role.id,
+      scopeType: 'ORGANIZATIONAL_UNIT',
+      validFrom: effectiveFrom,
+    },
+  });
+}
+
+module.exports = {
+  prepareOrganizationExample,
+  seedOrganizationExample,
+  seedExampleRequester,
+};

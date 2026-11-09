@@ -55,6 +55,7 @@ model FormTemplateRevision {
   currentFor FormTemplate? @relation("FormCurrentRevision")
   workingFor FormTemplateWorkingDraft? @relation("FormWorkingRevision")
   workflows  Workflow[]
+  requests   Request[]
   fields     FormField[]
 
   @@id([formTemplateId, version])

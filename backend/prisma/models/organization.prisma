@@ -87,6 +87,7 @@ model EmployeeAssignment {
   reviewedFormTemplates FormTemplate[]       @relation("FormReviewer")
   workingFormDrafts     FormTemplateWorkingDraft[] @relation("FormWorkingAuthor")
   escalatedWorkflowSteps WorkflowStep[]
+  requests               Request[]
 
   @@unique([id, userId])
   @@index([userId], map: "ix_assignments_user")
