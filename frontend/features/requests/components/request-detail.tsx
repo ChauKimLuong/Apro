@@ -10,9 +10,8 @@ import './request-detail.css';
 import { useAction } from '@/components/shared/use-action';
 
 import { useSession } from '@/features/auth/hooks/use-session';
-import { Template } from '@/features/forms/types';
+
 import { can } from '@/features/permissions/can';
-import { RequestCollaboration } from '@/features/requests/components/request-collaboration';
 import {
   SubmissionHistory,
   WorkflowProgress,
@@ -34,14 +33,16 @@ import {
 } from 'react-icons/tb';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
-import { useRequestDecision } from '../hooks/use-request-decision';
+import { useCallback, useState } from 'react';
+import { loadActiveTemplate } from '@/features/forms/catalog';
+import { loadOwnRequest } from '../api';
 import { requestHref, requestListHref, type RequestSource } from '../request-navigation';
 
 export function RequestDetail({ id, source = 'requests' }: { id: string; source?: RequestSource }) {
-  const decide = useRequestDecision(id);
-  const resource = useResource<RequestItem>('requests/' + id),
-    { actor, confirm } = useSession(),
+  const { actor, confirm } = useSession();
+  const load = useCallback((key: string, signal: AbortSignal) =>
+    loadOwnRequest(key, actor, signal), [actor]);
+  const resource = useResource<RequestItem>(id, load),
     action = useAction(),
     router = useRouter(),
     searchParams = useSearchParams();
@@ -89,18 +90,12 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
   async function copy() {
     if (!can(actor, 'REQUEST_CREATE')) return;
     await action.run(async () => {
-      const forms = await api<Template[]>('forms');
-      const form = forms.find(
-        (f) =>
-          f.workflow_id === r.workflow_id &&
-          f.status === 'ACTIVE' &&
-          f.workflow_status === 'ACTIVE',
-      );
-      if (!form) throw new Error('Biểu mẫu đã ngừng hoạt động. Vui lòng chọn mẫu mới từ thư viện.');
+      if (!r.form_template_id) throw new Error('Không tìm thấy mẫu của đơn.');
+      const form = await loadActiveTemplate(r.form_template_id);
       sessionStorage.setItem(
         'flowpilot:copy:' + actor.assignmentId,
         JSON.stringify({
-          workflowId: r.workflow_id,
+          templateId: form.id,
           formData: Object.fromEntries(
             form.fields
               .filter(
@@ -147,7 +142,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 <Printer size={18} aria-hidden="true" />
                 In / Lưu PDF
               </Link>
-              {own && ['DRAFT', 'RETURNED'].includes(r.status) && (
+              {own && r.canEdit && (
                 <button className="button primary" disabled={busy} onClick={() => setEditing(true)}>
                   {r.status === 'RETURNED' ? 'Bổ sung và gửi lại' : 'Tiếp tục soạn'}{' '}
                   <ArrowRight size={18} />
@@ -247,11 +242,6 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               ),
             },
             {
-              id: 'collaboration',
-              label: 'Tài liệu & trao đổi',
-              content: <RequestCollaboration request={r} onChanged={resource.reload} />,
-            },
-            {
               id: 'activity',
               label: 'Lịch sử',
               content: (
@@ -293,7 +283,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                   {task.step_name}
                   {task.due_at ? ` · Hạn: ${fmtDate(task.due_at, true)}` : ''}
                 </p>
-                {can(actor, 'REQUEST_APPROVE') && (
+                {r.canApprove && (
                   <button
                     className="button primary full-button"
                     type="button"
@@ -304,17 +294,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                     Phê duyệt bước này
                   </button>
                 )}
-                {can(actor, 'REQUEST_RETURN') && (
-                  <button
-                    type="button"
-                    className="button full-button"
-                    disabled={busy}
-                    onClick={() => openDecision('RETURNED')}
-                  >
-                    Trả để bổ sung
-                  </button>
-                )}
-                {can(actor, 'REQUEST_REJECT') && (
+                {r.canReject && (
                   <button
                     className="button danger-outline full-button"
                     type="button"
@@ -327,6 +307,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 )}
               </div>
             )}
+            {r.computedLeaveDays !== undefined && <p>{r.computedLeaveDays} ngày làm việc</p>}
             <div className="definition-list">
               <div>
                 <span>Người gửi</span>
@@ -363,8 +344,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               </p>
             )}
             {own &&
-              ['DRAFT', 'PENDING', 'RETURNED'].includes(r.status) &&
-              can(actor, 'REQUEST_CANCEL') && (
+              r.canCancel && (
                 <button
                   className="button danger-outline full-button"
                   disabled={action.busy}
@@ -376,7 +356,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                       )
                     )
                       action.run(async () => {
-                        await api('requests/' + id + '/cancel', 'POST');
+                        await api('requests/' + id + '/cancel', 'PATCH', { expectedStatus: r.status });
                         resource.reload();
                       }, 'Đã hủy yêu cầu.');
                   }}
@@ -425,13 +405,12 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 await action.run(
                   async () => {
                     if (!task) return;
-                    const updated = await decide({
-                      decision,
-                      comment: comment.trim(),
-                      taskId: task.id,
-                      expectedRevision: r.revision,
-                    });
-                    resource.setData(updated);
+                    const operation = decision === 'APPROVED' ? 'approve' : 'reject';
+                    const body = decision === 'APPROVED'
+                      ? (comment.trim() ? { comment: comment.trim() } : {})
+                      : { reason: comment.trim() };
+                    await api('approval-tasks/' + encodeURIComponent(task.id) + '/' + operation, 'POST', body);
+                    resource.reload();
                     window.dispatchEvent(new Event('flowpilot:notifications-changed'));
                   },
                   decision === 'APPROVED'

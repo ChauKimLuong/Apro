@@ -88,6 +88,18 @@ export type RequestLog = {
 };
 export type RequestDetail = RequestSummary & {
   revision: number;
+  form_template_id?: string;
+  taskId?: string;
+  requestId?: string;
+  submissionRound?: number;
+  canEdit?: boolean;
+  canSubmit?: boolean;
+  canCancel?: boolean;
+  canApprove?: boolean;
+  canReject?: boolean;
+  leaveDaysConfig?: import('@/features/forms/catalog').LeaveDaysConfig | null;
+  computedLeaveDays?: number;
+  attachments?: import('./api').Attachment[];
   instance: {
     id: string;
     status: InstanceStatus;

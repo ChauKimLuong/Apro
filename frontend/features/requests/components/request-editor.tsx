@@ -11,9 +11,9 @@ import { Field, Template } from '@/features/forms/types';
 import { can } from '@/features/permissions/can';
 
 import { RequestItem, type FormData, type FormValue } from '@/features/requests/types';
+import { loadActiveTemplate, loadActiveTemplates } from '@/features/forms/catalog';
 import { useRequestSave } from '../hooks/use-request-save';
 import {
-  formDataSignature,
   isFormData,
   readRequestDraft,
   reconcileRequestDraft,
@@ -84,7 +84,7 @@ function validate(fields: Field[], data: FormData) {
 export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved?: () => void }) {
   const { actor, confirm } = useSession(),
     router = useRouter(),
-    forms = useResource<Template[]>(draft ? null : 'forms'),
+    forms = useResource<Template[]>(draft ? null : 'active', loadActiveTemplates),
     action = useAction();
   const [selected, setSelected] = useState<Template | null>(null),
     [values, setValues] = useState<FormData>(draft?.form_data || {}),
@@ -93,6 +93,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     [localSaved, setLocalSaved] = useState(false),
     [recoveredRequestId, setRecoveredRequestId] = useState<string | null>(null),
     [recentIds, setRecentIds] = useState<string[]>([]);
+  const selection = useRef(0);
   const [previewDate] = useState(() => new Date().toISOString());
   const dirty = useRef(false),
     titleRef = useRef<HTMLHeadingElement>(null);
@@ -135,7 +136,11 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
   useEffect(() => {
     chooseLinkedTemplate();
   }, [forms.data]);
-  function choose(form: Template) {
+  async function choose(summary: Template) {
+    const version = ++selection.current;
+    await action.run(async () => {
+    const form = await loadActiveTemplate(summary.id);
+    if (version !== selection.current) return;
     setSelected(form);
     setErrors({});
     action.setError('');
@@ -153,7 +158,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     const copyKey = 'flowpilot:copy:' + actor.assignmentId;
     try {
       const copied = JSON.parse(sessionStorage.getItem(copyKey) ?? 'null');
-      if (copied?.workflowId === form.workflow_id && isFormData(copied.formData)) {
+      if (copied?.templateId === form.id && isFormData(copied.formData)) {
         copiedValues = copied.formData;
         sessionStorage.removeItem(copyKey);
       }
@@ -163,6 +168,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     setLocalSaved(saved !== null);
     setValues(initial);
     dirty.current = Object.keys(initial).length > 0;
+    });
   }
   function change(key: string, value: FormValue) {
     if (action.busy || saveOperation.pendingSubmit || saveOperation.creationUnknown) return;
@@ -172,9 +178,22 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     setErrors((e) => ({ ...e, [key]: '' }));
     setLocalSaved(writeRequestDraft(localKey, next));
   }
+  const leave = draft?.leaveDaysConfig ?? selected?.leaveDaysConfig;
+  const start = leave ? values[leave.startFieldKey] : null;
+  const end = leave ? values[leave.endFieldKey] : null;
+  const leaveDays = typeof start === 'string' && typeof end === 'string' && start <= end
+    ? Array.from({ length: 7 }, (_, day) => {
+        const first = Date.parse(start + 'T00:00:00Z');
+        const last = Date.parse(end + 'T00:00:00Z');
+        const offset = (day - new Date(first).getUTCDay() + 7) % 7;
+        return day === 0 || day === 6 ? 0 : Math.max(0, Math.floor((last - first - offset * 86400000) / 604800000) + 1);
+      }).reduce((sum, count) => sum + count, 0)
+    : null;
   async function save(submit: boolean) {
     if (submit) {
       const invalid = validate(fields, values);
+      if (leave && typeof start === 'string' && typeof end === 'string' && start > end)
+        invalid[leave.endFieldKey] = 'Ngày kết thúc phải từ ngày bắt đầu trở đi.';
       setErrors(invalid);
       if (Object.keys(invalid).length) {
         document.getElementById('field-' + Object.keys(invalid)[0])?.focus();
@@ -190,19 +209,11 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     }
     await action.run(
       async () => {
-        const { id, recoveredCreate } = await saveOperation.save({
-          workflowId: selected?.workflow_id,
-          formData: values,
-          submit,
+        const { id } = await saveOperation.save({
+          templateId: selected?.id, templateVersion: selected?.version,
+          formData: values, submit,
         });
-        if (recoveredCreate && dirty.current && formDataSignature(recoveredCreate) !== formDataSignature(values)) {
-          setLocalSaved(reconcileRequestDraft(localKey, values, recoveredCreate));
-          setRecoveredRequestId(id);
-          saveOperation.startNew();
-          return;
-        }
-        const savedValues = recoveredCreate ?? values;
-        reconcileRequestDraft(localKey, savedValues, savedValues);
+        reconcileRequestDraft(localKey, values, values);
         dirty.current = false;
         saveOperation.complete();
         onSaved?.();
@@ -222,7 +233,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
         )}
         recentIds={recentIds}
         loading={forms.loading}
-        error={forms.error}
+        error={forms.error || action.error}
         canCreateForm={can(actor, 'FORM_CREATE')}
         onChoose={choose}
       />
@@ -343,6 +354,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   onChange={change}
                   errors={{ ...action.errors, ...errors }}
                 />
+                {leaveDays !== null && Number.isFinite(leaveDays) && <p role="status">{leaveDays} ngày làm việc</p>}
               </fieldset>
             </section>
           </div>
@@ -385,7 +397,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 <button
                   type="button"
                   className="button primary"
-                  disabled={action.busy || saveOperation.creationUnknown}
+                  disabled={action.busy || saveOperation.creationUnknown || !(draft?.canSubmit ?? selected?.canSubmitRequest ?? can(actor, 'REQUEST_SUBMIT'))}
                   onClick={() => save(true)}
                 >
                   <PaperPlaneTilt className="tactile-icon" size={18} aria-hidden="true" />{' '}
