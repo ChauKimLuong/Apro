@@ -51,3 +51,26 @@ export function validateDraftValues(
 
   return { values: Object.fromEntries(entries), errors };
 }
+
+export function validateSubmissionValues(
+  fields: Array<DraftField & { isRequired: boolean }>,
+  input: Record<string, unknown>,
+) {
+  const { values, errors } = validateDraftValues(fields, input);
+  const invalidFields = new Set(errors.map(({ field }) => field));
+
+  for (const { key, label, isRequired } of fields) {
+    const path = `values.${key}`;
+    if (!isRequired || invalidFields.has(path)) continue;
+
+    const value = Object.hasOwn(values, key) ? values[key] : undefined;
+    if (
+      value === undefined ||
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      errors.push({ field: path, message: `Vui lòng điền “${label}”.` });
+    }
+  }
+
+  return errors;
+}

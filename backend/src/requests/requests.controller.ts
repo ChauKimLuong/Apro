@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -15,6 +16,7 @@ import type { AuthenticatedRequest } from '../auth/auth-session';
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
 import { CreateRequestDraftDto } from './dto/create-request-draft.dto';
+import { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
 import { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
 import { RequestsService } from './requests.service';
 
@@ -76,6 +78,21 @@ export class RequestsController {
     return this.requests.saveDraft(
       requestId,
       input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post(':requestId/submit')
+  @HttpCode(200)
+  submitDraft(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Body() input: SubmitRequestDraftDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.submitDraft(
+      requestId,
+      input.expectedDraftVersion,
       request.authUser.id,
       readActorAssignmentId(request),
     );

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { DatabaseService } from '../database/database.service';
+import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { readApproverRules, type ApproverRule } from './workflow-approvers';
@@ -460,15 +461,7 @@ export class WorkflowsRepository {
         );
         if (!allowed) return { kind: 'forbidden' } as const;
 
-        const [template] = await tx.$queryRaw<
-          { version: number; status: string; targetUnitActive: boolean }[]
-        >`
-        SELECT ft."version", ft."status"::text AS "status", u."status" = 'ACTIVE' AS "targetUnitActive"
-        FROM "form_templates" AS ft
-        JOIN "organizational_units" AS u ON u."id" = ft."target_organizational_unit_id"
-        WHERE ft."id" = ${workflow.formTemplateId}::uuid AND ft."deleted_at" IS NULL
-        FOR UPDATE OF ft
-      `;
+        const template = await lockFormTemplate(tx, workflow.formTemplateId);
         if (
           !template ||
           template.status !== 'ACTIVE' ||

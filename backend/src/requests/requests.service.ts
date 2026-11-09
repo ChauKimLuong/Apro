@@ -14,7 +14,7 @@ function draftChanged() {
   return new ConflictException({
     statusCode: 409,
     code: 'REQUEST_DRAFT_CHANGED',
-    message: 'Đơn nháp đã thay đổi. Vui lòng mở lại đơn trước khi lưu.',
+    message: 'Đơn nháp đã thay đổi. Vui lòng mở lại đơn để tiếp tục.',
   });
 }
 
@@ -52,7 +52,11 @@ export class RequestsService {
         message: 'Không tìm thấy đơn nháp. Vui lòng kiểm tra lại danh sách.',
       });
     }
-    return { request: result.draft, canEdit: result.canEdit };
+    return {
+      request: result.draft,
+      canEdit: result.canEdit,
+      canSubmit: result.canSubmit,
+    };
   }
 
   async createDraft(
@@ -93,7 +97,11 @@ export class RequestsService {
           message: 'Mẫu đã có phiên bản mới. Vui lòng tải lại mẫu để tạo đơn.',
         });
       case 'created':
-        return { message: 'Đã tạo đơn nháp.', request: result.draft };
+        return {
+          message: 'Đã tạo đơn nháp.',
+          request: result.draft,
+          canSubmit: result.canSubmit,
+        };
     }
   }
 
@@ -140,6 +148,80 @@ export class RequestsService {
         });
       case 'saved':
         return { message: 'Đã lưu đơn nháp.', request: result.request };
+    }
+  }
+
+  async submitDraft(
+    id: string,
+    expectedDraftVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.requests
+      .submitDraft(id, expectedDraftVersion, userId, actorAssignmentId)
+      .catch((error: unknown) => {
+        if (isTransactionWriteConflict(error)) throw draftChanged();
+        throw error;
+      });
+
+    switch (result.kind) {
+      case 'forbidden':
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'REQUEST_SUBMIT_FORBIDDEN',
+          message: 'Phân công đang chọn không có quyền gửi đơn.',
+        });
+      case 'outside_template_scope':
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'REQUEST_TEMPLATE_OUT_OF_SCOPE',
+          message: 'Mẫu này không còn áp dụng cho phân công đang chọn.',
+        });
+      case 'not_found':
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'REQUEST_NOT_FOUND',
+          message: 'Không tìm thấy đơn. Vui lòng kiểm tra lại phân công.',
+        });
+      case 'not_editable':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'REQUEST_DRAFT_NOT_EDITABLE',
+          message:
+            'Đơn này đã rời trạng thái nháp. Vui lòng kiểm tra lại danh sách.',
+        });
+      case 'stale':
+        throw draftChanged();
+      case 'invalid_values':
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'REQUEST_SUBMIT_VALUES_INVALID',
+          message:
+            'Vui lòng kiểm tra các trường được đánh dấu trước khi gửi đơn.',
+          errors: result.errors,
+        });
+      case 'template_unavailable':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'REQUEST_TEMPLATE_UNAVAILABLE',
+          message: 'Mẫu của đơn hiện không còn được sử dụng.',
+        });
+      case 'template_changed':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'REQUEST_TEMPLATE_VERSION_CHANGED',
+          message:
+            'Mẫu đã có phiên bản mới. Vui lòng tạo đơn từ mẫu đang sử dụng.',
+        });
+      case 'workflow_unavailable':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'REQUEST_WORKFLOW_UNAVAILABLE',
+          message:
+            'Mẫu này chưa có quy trình duyệt đang sử dụng. Vui lòng thử lại sau.',
+        });
+      case 'submitted':
+        return { message: 'Đã gửi đơn.', request: result.request };
     }
   }
 }

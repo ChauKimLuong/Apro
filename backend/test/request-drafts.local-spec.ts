@@ -30,13 +30,24 @@ const fields = [
 const editableFields = [
   ...fields,
   { key: 'subject', label: 'Tiêu đề', type: 'TEXT' },
-  { key: 'amount', label: 'Số tiền', type: 'NUMBER' },
-  { key: 'has_attachment', label: 'Có đính kèm', type: 'CHECKBOX' },
+  { key: 'amount', label: 'Số tiền', type: 'NUMBER', isRequired: true },
+  {
+    key: 'has_attachment',
+    label: 'Có đính kèm',
+    type: 'CHECKBOX',
+    isRequired: true,
+  },
   { key: 'effective_date', label: 'Ngày hiệu lực', type: 'DATE' },
 ];
 const firstName = 'Đề nghị điều chỉnh lương';
 const requestsPath = '/requests';
 const templatesPath = '/form-templates';
+const workflowsPath = '/workflows';
+const readyValues = {
+  reason: 'Điều chỉnh theo kỳ đánh giá',
+  amount: 0,
+  has_attachment: false,
+};
 
 type Account = keyof typeof accounts;
 type Agent = ReturnType<typeof request.agent>;
@@ -142,6 +153,55 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, assignmentId);
   }
 
+  function submitDraft(
+    account: Account,
+    id: string,
+    expectedDraftVersion: number,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .post(`${requestsPath}/${id}/submit`)
+      .set(assignmentHeader, assignmentId)
+      .send({ expectedDraftVersion });
+  }
+
+  async function activateWorkflow(
+    formTemplateId: string,
+    templateVersion: number,
+  ) {
+    const response = await agent('an')
+      .post(workflowsPath)
+      .set(assignmentHeader, accounts.an)
+      .send({ formTemplateId, templateVersion })
+      .expect(201);
+    const { id } = (response.body as CreatedTemplate).data;
+    await agent('an')
+      .post(`${workflowsPath}/${id}/steps`)
+      .set(assignmentHeader, accounts.an)
+      .send({
+        name: 'Quản lý trực tiếp duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+      })
+      .expect(201);
+    await agent('an')
+      .patch(`${workflowsPath}/${id}/activate`)
+      .set(assignmentHeader, accounts.an)
+      .expect(200);
+    return id;
+  }
+
+  async function openReadyDraft(formTemplateId: string, templateVersion = 1) {
+    const response = await createDraft(
+      'ha',
+      formTemplateId,
+      templateVersion,
+    ).expect(201);
+    const { id, draftVersion } = (response.body as DraftResponse).request;
+    const saved = await saveDraft(id, draftVersion, readyValues).expect(200);
+    return (saved.body as DraftResponse).request;
+  }
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -214,10 +274,21 @@ describe('Request drafts (local e2e)', () => {
       await database.$transaction(async (tx) => {
         const ids = { in: templateIds };
         await tx.request.deleteMany({ where: { formTemplateId: ids } });
+        await tx.auditLog.deleteMany({
+          where: {
+            OR: [
+              { formTemplateId: ids },
+              { workflow: { formTemplateId: ids } },
+            ],
+          },
+        });
+        await tx.workflowStep.deleteMany({
+          where: { workflow: { formTemplateId: ids } },
+        });
+        await tx.workflow.deleteMany({ where: { formTemplateId: ids } });
         await tx.formTemplateWorkingDraft.deleteMany({
           where: { formTemplateId: ids },
         });
-        await tx.auditLog.deleteMany({ where: { formTemplateId: ids } });
         await tx.formField.deleteMany({ where: { formTemplateId: ids } });
         await tx.formTemplateRevision.deleteMany({
           where: { formTemplateId: ids },
@@ -386,6 +457,19 @@ describe('Request drafts (local e2e)', () => {
           },
         });
       });
+    const savedBeforeSubmit = await database.request.findUniqueOrThrow({
+      where: { id },
+    });
+    await submitDraft('ha', id, 2)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'REQUEST_TEMPLATE_VERSION_CHANGED',
+        });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      savedBeforeSubmit,
+    );
     await listDrafts('ha')
       .expect(200)
       .expect(({ body }: { body: { data: Array<{ id: string }> } }) => {
@@ -704,5 +788,233 @@ describe('Request drafts (local e2e)', () => {
         data: { endedAt: null },
       });
     }
+  });
+
+  it('submits the saved values and pins the workflow after a newer workflow activates', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const v1 = await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    const original = await database.request.findUniqueOrThrow({
+      where: { id },
+    });
+    await getDraft('ha', id).expect(({ body }: { body: unknown }) => {
+      expect(body).toMatchObject({ canSubmit: true });
+    });
+
+    await submitDraft('ha', id, draftVersion)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          message: 'Đã gửi đơn.',
+          request: {
+            id,
+            status: 'PENDING',
+            workflowId: v1,
+            templateVersion: 1,
+            formData: original.formData,
+          },
+        });
+      });
+    await getDraft('ha', id).expect(404);
+    await submitDraft('ha', id, draftVersion)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_DRAFT_NOT_EDITABLE' });
+      });
+
+    const v2 = await activateWorkflow(formTemplateId, 1);
+    expect(v2).not.toBe(v1);
+    const submitted = await database.request.findUniqueOrThrow({
+      where: { id },
+    });
+    expect(submitted).toMatchObject({
+      status: 'PENDING',
+      workflowId: v1,
+      formData: original.formData,
+    });
+    expect(submitted.submittedAt).toBeInstanceOf(Date);
+    const workflow = await database.workflow.findUniqueOrThrow({
+      where: { id: v1 },
+    });
+    expect(workflow.status).toBe('INACTIVE');
+
+    const next = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', next.id, next.draftVersion)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ request: { workflowId: v2 } });
+      });
+  });
+
+  it('returns field errors for missing or invalid persisted values and keeps the draft', async () => {
+    const { id } = await openEditableDraft();
+    await saveDraft(id, 1, { reason: '  ', amount: 0 }).expect(200);
+    const before = await database.request.findUniqueOrThrow({ where: { id } });
+    await submitDraft('ha', id, 2)
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'REQUEST_SUBMIT_VALUES_INVALID',
+          errors: [
+            { field: 'values.reason' },
+            { field: 'values.has_attachment' },
+          ],
+        });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      before,
+    );
+
+    const formData = before.formData;
+    if (!formData || typeof formData !== 'object' || Array.isArray(formData)) {
+      throw new Error('Expected form data object');
+    }
+    const invalid = await database.request.update({
+      where: { id },
+      data: {
+        formData: { ...formData, values: { ...readyValues, amount: '0' } },
+      },
+    });
+    await submitDraft('ha', id, 2)
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'REQUEST_SUBMIT_VALUES_INVALID',
+          errors: [{ field: 'values.amount' }],
+        });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      invalid,
+    );
+  });
+
+  it('checks REQUEST_SUBMIT independently and hides drafts of another assignment', async () => {
+    const { id, draftVersion } = await openReadyDraft(editableTemplateId);
+    await submitDraft('chi', id, draftVersion)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_SUBMIT_FORBIDDEN' });
+      });
+    await submitDraft('ha', randomUUID(), draftVersion).expect(404);
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUESTER' },
+    });
+    const grant = await database.roleAssignment.create({
+      data: {
+        employeeAssignmentId: haSecondaryAssignmentId,
+        systemRoleId: role.id,
+        scopeType: 'ORGANIZATIONAL_UNIT',
+        validFrom: new Date(),
+      },
+    });
+    try {
+      await submitDraft('ha', id, draftVersion, haSecondaryAssignmentId).expect(
+        404,
+      );
+    } finally {
+      await database.roleAssignment.delete({ where: { id: grant.id } });
+    }
+
+    const permission = await database.permission.findUniqueOrThrow({
+      where: { code: 'REQUEST_SUBMIT' },
+    });
+    const link = { systemRoleId: role.id, permissionId: permission.id };
+    await database.rolePermission.delete({
+      where: { systemRoleId_permissionId: link },
+    });
+    try {
+      await getDraft('ha', id)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ canEdit: true, canSubmit: false });
+        });
+      await submitDraft('ha', id, draftVersion).expect(403);
+    } finally {
+      await database.rolePermission.create({ data: link });
+    }
+  });
+
+  it('keeps the draft if its template scope changes, its workflow is missing or its template is deactivated', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    const before = await database.request.findUniqueOrThrow({ where: { id } });
+
+    await submitDraft('ha', id, draftVersion)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_WORKFLOW_UNAVAILABLE' });
+      });
+    await database.formTemplate.update({
+      where: { id: formTemplateId },
+      data: { targetOrganizationalUnitId: otherBranchId },
+    });
+    await submitDraft('ha', id, draftVersion)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_TEMPLATE_OUT_OF_SCOPE' });
+      });
+    await database.formTemplate.update({
+      where: { id: formTemplateId },
+      data: { targetOrganizationalUnitId: companyId },
+    });
+    await agent('an')
+      .patch(`${templatesPath}/${formTemplateId}/deactivate`)
+      .set(assignmentHeader, accounts.an)
+      .send({ expectedVersion: 1 })
+      .expect(200);
+    await submitDraft('ha', id, draftVersion)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_TEMPLATE_UNAVAILABLE' });
+      });
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      before,
+    );
+  });
+
+  it('accepts one concurrent submit and rejects stale draft versions', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const workflowId = await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion - 1)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'REQUEST_DRAFT_CHANGED' });
+      });
+    const outcomes = await Promise.all([
+      submitDraft('ha', id, draftVersion),
+      submitDraft('ha', id, draftVersion),
+    ]);
+    expect(outcomes.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(
+      await database.request.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({
+      status: 'PENDING',
+      workflowId,
+      draftVersion,
+    });
+  });
+
+  it('requires a session and a valid submit body', async () => {
+    const { id, draftVersion } = await openReadyDraft(editableTemplateId);
+    const path = `${requestsPath}/${id}/submit`;
+    await request(app.getHttpServer())
+      .post(path)
+      .send({ expectedDraftVersion: draftVersion })
+      .expect(401);
+    await agent('ha')
+      .post(path)
+      .send({ expectedDraftVersion: draftVersion })
+      .expect(400);
+    await agent('ha')
+      .post(path)
+      .set(assignmentHeader, accounts.ha)
+      .send({ expectedDraftVersion: String(draftVersion) })
+      .expect(400);
+    await agent('ha')
+      .post(path)
+      .set(assignmentHeader, accounts.ha)
+      .send({ expectedDraftVersion: draftVersion, workflowId: randomUUID() })
+      .expect(400);
   });
 });

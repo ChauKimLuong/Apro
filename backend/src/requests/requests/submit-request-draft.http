@@ -1,0 +1,36 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+
+# Bật cookie jar. Trước ca 200, lưu đủ trường bắt buộc và kích hoạt workflow cho đúng phiên bản mẫu.
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Lấy phiên bản đơn nháp đã lưu - 200
+# @name draftForSubmit
+# @prompt requestId ID đơn nháp cần gửi
+GET {{baseUrl}}/requests/{{requestId}}/draft
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Gửi dữ liệu đã lưu - 200 PENDING, có workflowId và submittedAt
+POST {{baseUrl}}/requests/{{draftForSubmit.response.body.$.request.id}}/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedDraftVersion": {{draftForSubmit.response.body.$.request.draftVersion}} }
+
+### Gửi lại cùng request sau khi gửi thành công - 409 REQUEST_DRAFT_NOT_EDITABLE
+POST {{baseUrl}}/requests/{{draftForSubmit.response.body.$.request.id}}/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedDraftVersion": {{draftForSubmit.response.body.$.request.draftVersion}} }
+
+# Để thử lỗi, chạy lại phần GET và POST với một đơn khác.
+# Thiếu trường bắt buộc: 400 REQUEST_SUBMIT_VALUES_INVALID.
+# Mẫu đã lên phiên bản mới: 409 REQUEST_TEMPLATE_VERSION_CHANGED.
+# Đã lưu đủ dữ liệu nhưng chưa có workflow phù hợp: 409 REQUEST_WORKFLOW_UNAVAILABLE.

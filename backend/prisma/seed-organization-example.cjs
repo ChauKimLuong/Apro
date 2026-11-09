@@ -176,17 +176,22 @@ async function seedExampleRequester(tx, effectiveFrom) {
     update: {},
     create: { code: 'REQUESTER', name: 'Người lập đơn' },
   });
-  const permission = await tx.permission.upsert({
-    where: { code: 'REQUEST_CREATE' },
-    update: {},
-    create: { code: 'REQUEST_CREATE', name: 'Tạo đơn' },
-  });
-  const rolePermission = { systemRoleId: role.id, permissionId: permission.id };
-  await tx.rolePermission.upsert({
-    where: { systemRoleId_permissionId: rolePermission },
-    update: {},
-    create: rolePermission,
-  });
+  for (const data of [
+    { code: 'REQUEST_CREATE', name: 'Tạo đơn' },
+    { code: 'REQUEST_SUBMIT', name: 'Gửi đơn' },
+  ]) {
+    const permission = await tx.permission.upsert({
+      where: { code: data.code },
+      update: {},
+      create: data,
+    });
+    const rolePermission = { systemRoleId: role.id, permissionId: permission.id };
+    await tx.rolePermission.upsert({
+      where: { systemRoleId_permissionId: rolePermission },
+      update: {},
+      create: rolePermission,
+    });
+  }
   await tx.roleAssignment.upsert({
     where: { id: exampleId(5, haNumber) },
     update: {},
