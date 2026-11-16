@@ -54,6 +54,7 @@ model WorkflowStep {
 
   workflow             Workflow            @relation(fields: [workflowId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_workflow_steps_workflow")
   escalationAssignment EmployeeAssignment? @relation(fields: [escalationAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_workflow_steps_escalation")
+  runs                 WorkflowStepRun[]
 
   @@unique([workflowId, stepIndex], map: "ux_workflow_steps_workflow_index")
   @@unique([id, workflowId], map: "ux_workflow_steps_id_workflow")

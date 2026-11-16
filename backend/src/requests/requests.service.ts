@@ -124,7 +124,11 @@ export class RequestsService {
       });
     }
 
-    return { request: result.request, canCancel: result.canCancel };
+    return {
+      request: result.request,
+      canCancel: result.canCancel,
+      stepRun: result.stepRun,
+    };
   }
 
   async createDraft(
@@ -356,7 +360,11 @@ export class RequestsService {
             'Mẫu này chưa có quy trình duyệt đang sử dụng. Vui lòng thử lại sau.',
         });
       case 'submitted':
-        return { message: 'Đã gửi đơn.', request: result.request };
+        return {
+          message: 'Đã gửi đơn.',
+          request: result.request,
+          stepRun: result.stepRun,
+        };
     }
   }
 }

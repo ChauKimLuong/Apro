@@ -1,0 +1,59 @@
+enum StepRunStatus {
+  RUNNING
+  BLOCKED
+  SKIPPED
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("step_run_status")
+}
+
+enum ApprovalTaskStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("approval_task_status")
+}
+
+model WorkflowStepRun {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId        String        @map("request_id") @db.Uuid
+  workflowId       String        @map("workflow_id") @db.Uuid
+  workflowStepId   String        @map("workflow_step_id") @db.Uuid
+  status           StepRunStatus
+  conditionMatched Boolean?      @map("condition_matched")
+  blockedReason    String?       @map("blocked_reason")
+  enteredAt        DateTime      @map("entered_at") @db.Timestamptz(6)
+  completedAt      DateTime?     @map("completed_at") @db.Timestamptz(6)
+
+  request Request        @relation(fields: [requestId, workflowId], references: [id, workflowId], onDelete: NoAction, onUpdate: NoAction, map: "fk_step_runs_request_workflow")
+  step    WorkflowStep   @relation(fields: [workflowStepId, workflowId], references: [id, workflowId], onDelete: NoAction, onUpdate: NoAction, map: "fk_step_runs_workflow_step")
+  tasks   ApprovalTask[]
+
+  @@unique([requestId, workflowStepId], map: "ux_step_runs_request_step")
+  @@unique([id, requestId], map: "ux_step_runs_id_request")
+  @@map("workflow_step_runs")
+}
+
+model ApprovalTask {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stepRunId            String             @map("step_run_id") @db.Uuid
+  requestId            String             @map("request_id") @db.Uuid
+  assigneeAssignmentId String             @map("assignee_assignment_id") @db.Uuid
+  assigneeUserId       String             @map("assignee_user_id") @db.Uuid
+  status               ApprovalTaskStatus
+  createdAt            DateTime           @map("created_at") @db.Timestamptz(6)
+  dueAt                DateTime?          @map("due_at") @db.Timestamptz(6)
+  remindAt             DateTime?          @map("remind_at") @db.Timestamptz(6)
+
+  stepRun  WorkflowStepRun    @relation(fields: [stepRunId, requestId], references: [id, requestId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_step_run")
+  assignee EmployeeAssignment @relation(fields: [assigneeAssignmentId, assigneeUserId], references: [id, userId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_assignee")
+
+  @@unique([stepRunId, assigneeUserId], map: "ux_approval_tasks_step_user")
+  @@index([assigneeAssignmentId, status], map: "ix_approval_tasks_assignee_status")
+  @@index([requestId], map: "ix_approval_tasks_request")
+  @@map("approval_tasks")
+}
