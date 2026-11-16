@@ -28,6 +28,7 @@ function summarizeStepRun(
 type OpenStepInput = {
   requestId: string;
   workflowId: string;
+  round: number;
   requesterAssignmentId: string;
   at: Date;
 };
@@ -67,7 +68,7 @@ export class WorkflowExecutionService {
     tx: Prisma.TransactionClient,
     step: WorkflowStep,
     conditionMatched: boolean | null,
-    { requestId, workflowId, requesterAssignmentId, at }: OpenStepInput,
+    { requestId, workflowId, round, requesterAssignmentId, at }: OpenStepInput,
   ) {
     const parsed = readApproverRules(step.approverRules);
     if (parsed.kind !== 'valid') {
@@ -98,6 +99,7 @@ export class WorkflowExecutionService {
       data: {
         requestId,
         workflowId,
+        round,
         workflowStepId: step.id,
         enteredAt: at,
         conditionMatched,
@@ -147,6 +149,7 @@ export class WorkflowExecutionService {
       where: { id: stepRunId },
       select: {
         workflowId: true,
+        round: true,
         step: { select: { stepIndex: true, mode: true } },
         request: {
           select: {
@@ -173,7 +176,7 @@ export class WorkflowExecutionService {
       });
     }
 
-    const { request, workflowId } = run;
+    const { request, workflowId, round } = run;
     const steps = await tx.workflowStep.findMany({
       where: { workflowId, stepIndex: { gt: run.step.stepIndex } },
       orderBy: { stepIndex: 'asc' },
@@ -181,6 +184,7 @@ export class WorkflowExecutionService {
     const input = {
       requestId: request.id,
       workflowId,
+      round,
       requesterAssignmentId: request.requesterAssignmentId,
       at,
     };
@@ -209,6 +213,7 @@ export class WorkflowExecutionService {
         data: {
           requestId: request.id,
           workflowId,
+          round,
           workflowStepId: step.id,
           status: 'SKIPPED',
           conditionMatched: false,
@@ -236,6 +241,46 @@ export class WorkflowExecutionService {
       data: { status: 'CANCELLED' },
     });
     await this.finishRequest(tx, requestId, 'REJECTED', at);
+  }
+
+  async requestRevision(
+    tx: Prisma.TransactionClient,
+    {
+      id: approvalTaskId,
+      stepRunId,
+      requestId,
+    }: { id: string; stepRunId: string; requestId: string },
+    at: Date,
+  ) {
+    await tx.workflowStepRun.update({
+      where: { id: stepRunId },
+      data: { status: 'REVISION_REQUESTED', completedAt: at },
+    });
+    await tx.approvalTask.updateMany({
+      where: { stepRunId, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    const { requesterAssignmentId, templateRevision } = await tx.request.update(
+      {
+        where: { id: requestId, status: 'PENDING' },
+        data: { status: 'NEEDS_REVISION', draftVersion: { increment: 1 } },
+        select: {
+          requesterAssignmentId: true,
+          templateRevision: { select: { name: true } },
+        },
+      },
+    );
+    await tx.notification.create({
+      data: {
+        requestId,
+        approvalTaskId,
+        recipientAssignmentId: requesterAssignmentId,
+        type: 'REQUEST_REVISION_REQUESTED',
+        title: 'Đơn cần bổ sung',
+        message: `Đơn “${templateRevision.name}” cần bổ sung. Mở đơn để xem yêu cầu và gửi lại.`,
+        createdAt: at,
+      },
+    });
   }
 
   private async finishRequest(
@@ -277,7 +322,7 @@ export class WorkflowExecutionService {
   async findLatestStep(tx: Prisma.TransactionClient, requestId: string) {
     const run = await tx.workflowStepRun.findFirst({
       where: { requestId },
-      orderBy: { step: { stepIndex: 'desc' } },
+      orderBy: [{ round: 'desc' }, { step: { stepIndex: 'desc' } }],
       select: stepRunSummary,
     });
     return run ? summarizeStepRun(run) : null;

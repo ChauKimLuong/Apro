@@ -2289,11 +2289,19 @@ describe('Request drafts (local e2e)', () => {
         });
     }
 
-    // Recreate the state written by M05 before step runs were introduced.
+    // Recreate the migrated state of an M05 request without step runs.
     const submittedAt = new Date();
     await database.request.update({
       where: { id },
-      data: { workflowId, submittedAt, status: 'PENDING' },
+      data: {
+        workflowId,
+        submittedAt,
+        status: 'PENDING',
+        currentRound: 1,
+        submissions: {
+          create: { round: 1, submittedAt, formData: { values: readyValues } },
+        },
+      },
     });
 
     await getProgress('ha', id).expect(200, {
@@ -2303,6 +2311,8 @@ describe('Request drafts (local e2e)', () => {
       decidedAt: null,
       workflowVersion: 1,
       hasExecution: false,
+      currentRound: 1,
+      rounds: [{ round: 1, submittedAt: submittedAt.toISOString(), steps: [] }],
       currentStepIndex: null,
       steps: [],
     });
@@ -2995,6 +3005,207 @@ describe('Request drafts (local e2e)', () => {
         })
       ).status,
     ).toBe(outcome);
+  });
+
+  it('returns a submitted request for editing and starts a clean round on the same ID', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const workflowId = await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Quản lý kiểm tra',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+      },
+      {
+        name: 'Ban giám đốc duyệt',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'ASSIGNMENT', assignmentId: accounts.an },
+          { type: 'ASSIGNMENT', assignmentId: accounts.binh },
+        ],
+      },
+    ]);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const originalManagerTask = await findTask(id, 'dung');
+    await approveTask('dung', originalManagerTask.id, {
+      comment: 'Kiểm tra vòng đầu',
+    }).expect(200);
+    const originalApproval = await findTask(id, 'dung');
+    const oldAnTask = await findTask(id, 'an');
+    const oldBinhTask = await findTask(id, 'binh');
+    const revision = (account: Account, reason: string) =>
+      agent(account)
+        .post(`${approvalTasksPath}/${oldAnTask.id}/request-revision`)
+        .set(assignmentHeader, accounts[account])
+        .send({ reason });
+    await revision('an', '   ').expect(400);
+    await revision('binh', 'Sai người xử lý').expect(404);
+    await revision('an', '  Bổ sung chi phí dự kiến  ').expect(200);
+    await revision('an', 'Bổ sung chi phí dự kiến').expect(200);
+    expect(
+      await listNotifications('ha')
+        .expect(200)
+        .then((result) => result.body),
+    ).toMatchObject({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          requestId: id,
+          type: 'REQUEST_REVISION_REQUESTED',
+        }),
+      ]),
+    });
+    expect(
+      await database.notification.count({
+        where: {
+          requestId: id,
+          type: 'REQUEST_REVISION_REQUESTED',
+          recipientAssignmentId: accounts.ha,
+        },
+      }),
+    ).toBe(1);
+    expect((await findTask(id, 'binh')).status).toBe('CANCELLED');
+    await approveTask('binh', oldBinhTask.id).expect(409);
+    await getDraft('ha', id, haSecondaryAssignmentId).expect(404);
+    await getSubmitted('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: { id, status: 'NEEDS_REVISION', currentRound: 1 },
+          canRevise: true,
+          revisionReason: 'Bổ sung chi phí dự kiến',
+        });
+      });
+    const draft = await getDraft('ha', id).expect(200);
+    const expected = (draft.body as DraftResponse).request.draftVersion;
+    await saveDraft(id, draftVersion, readyValues).expect(409);
+    const newValues = { ...readyValues, amount: 2500000 };
+    const saved = await saveDraft(id, expected, newValues).expect(200);
+    const savedVersion = (saved.body as DraftResponse).request.draftVersion;
+    await agent('ha')
+      .post(`${requestsPath}/${id}/submit`)
+      .set(assignmentHeader, accounts.ha)
+      .send({ expectedDraftVersion: savedVersion, values: {} })
+      .expect(400);
+    await getApprovalTask('an', oldAnTask.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          round: 1,
+          request: { formData: { values: readyValues } },
+          canApprove: false,
+          canRequestRevision: false,
+        });
+      });
+
+    const responses = await Promise.all([
+      submitDraft('ha', id, savedVersion),
+      submitDraft('ha', id, savedVersion),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(responses.find(({ status }) => status === 200)?.body).toMatchObject({
+      request: { id, workflowId, currentRound: 2, status: 'PENDING' },
+      stepRun: { stepIndex: 1, status: 'RUNNING' },
+    });
+    expect(
+      await database.approvalTask.findUniqueOrThrow({
+        where: { id: originalManagerTask.id },
+      }),
+    ).toEqual(originalApproval);
+    await revision('an', 'Bổ sung chi phí dự kiến').expect(409);
+
+    const newManagerTask = await database.approvalTask.findFirstOrThrow({
+      where: {
+        requestId: id,
+        assigneeAssignmentId: accounts.dung,
+        stepRun: { round: 2 },
+      },
+    });
+    expect(newManagerTask.id).not.toBe(originalManagerTask.id);
+    await getApprovalTask('dung', newManagerTask.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          round: 2,
+          request: { formData: { values: newValues } },
+        });
+      });
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          currentRound: 2,
+          currentStepIndex: 1,
+          rounds: [
+            {
+              round: 2,
+              steps: [{ status: 'RUNNING' }, { status: 'NOT_STARTED' }],
+            },
+            {
+              round: 1,
+              steps: [
+                { status: 'APPROVED' },
+                {
+                  status: 'REVISION_REQUESTED',
+                  tasks: expect.arrayContaining([
+                    expect.objectContaining({
+                      status: 'REVISION_REQUESTED',
+                      revisionReason: 'Bổ sung chi phí dự kiến',
+                    }),
+                    expect.objectContaining({ status: 'CANCELLED' }),
+                  ]),
+                },
+              ],
+            },
+          ],
+        });
+      });
+    await agent('ha')
+      .get(`${requestsPath}/${id}/submissions/1`)
+      .set(assignmentHeader, accounts.ha)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          round: 1,
+          formData: { values: readyValues },
+        });
+      });
+    await agent('ha')
+      .get(`${requestsPath}/${id}/submissions/1`)
+      .set(assignmentHeader, haSecondaryAssignmentId)
+      .expect(404);
+
+    await approveTask('dung', newManagerTask.id).expect(200);
+    for (const account of ['an', 'binh'] as const) {
+      const task = await database.approvalTask.findFirstOrThrow({
+        where: {
+          requestId: id,
+          assigneeAssignmentId: accounts[account],
+          stepRun: { round: 2 },
+        },
+      });
+      await approveTask(account, task.id).expect(200);
+    }
+    await getSubmitted('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          request: { id, status: 'APPROVED', currentRound: 2 },
+        });
+      });
+    const logs = await database.auditLog.findMany({
+      where: {
+        requestId: id,
+        eventType: {
+          in: ['APPROVAL_TASK_REVISION_REQUESTED', 'REQUEST_RESUBMITTED'],
+        },
+      },
+      orderBy: { occurredAt: 'asc' },
+      select: { eventType: true },
+    });
+    expect(logs).toEqual([
+      { eventType: 'APPROVAL_TASK_REVISION_REQUESTED' },
+      { eventType: 'REQUEST_RESUBMITTED' },
+    ]);
   });
 
   it('ends an ALL step on rejection, preserves earlier approvals and returns the saved decision on retry', async () => {

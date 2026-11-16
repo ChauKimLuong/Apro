@@ -201,13 +201,14 @@ export class RequestsRepository {
           where: {
             id,
             requesterAssignmentId: actorAssignmentId,
-            status: 'DRAFT',
+            status: { in: ['DRAFT', 'NEEDS_REVISION'] },
           },
           select: {
             id: true,
             status: true,
             templateVersion: true,
             draftVersion: true,
+            currentRound: true,
             formData: true,
             createdAt: true,
           },
@@ -236,7 +237,8 @@ export class RequestsRepository {
           draft,
           canEdit: grants.length > 0,
           canSubmit,
-          canCancel,
+          canCancel: draft.status === 'DRAFT' && canCancel,
+          revisionReason: await this.findRevisionReason(tx, draft),
         } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -296,6 +298,7 @@ export class RequestsRepository {
             templateVersion: true,
             submittedAt: true,
             decidedAt: true,
+            currentRound: true,
             formData: true,
             workflow: { select: { id: true, version: true } },
           },
@@ -306,7 +309,91 @@ export class RequestsRepository {
           request.status === 'PENDING' &&
           (await this.canCancelRequest(userId, actorAssignmentId, tx));
         const stepRun = await this.execution.findLatestStep(tx, request.id);
-        return { kind: 'found', request, canCancel, stepRun } as const;
+        const needsRevision = request.status === 'NEEDS_REVISION';
+        const formData = needsRevision
+          ? (
+              await tx.requestSubmission.findUniqueOrThrow({
+                where: {
+                  requestId_round: {
+                    requestId: id,
+                    round: request.currentRound,
+                  },
+                },
+                select: { formData: true },
+              })
+            ).formData
+          : request.formData;
+        const canRevise =
+          needsRevision &&
+          ((
+            await this.authorization.findAssignmentPermissionScopes(
+              userId,
+              actorAssignmentId,
+              'REQUEST_CREATE',
+              tx,
+            )
+          ).length > 0 ||
+            (await this.canSubmitDraft(userId, actorAssignmentId, tx)));
+        return {
+          kind: 'found',
+          request: { ...request, formData },
+          canCancel,
+          stepRun,
+          canRevise,
+          revisionReason: await this.findRevisionReason(tx, request),
+        } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  private async findRevisionReason(
+    tx: Prisma.TransactionClient,
+    {
+      id,
+      status,
+      currentRound,
+    }: { id: string; status: string; currentRound: number },
+  ) {
+    if (status !== 'NEEDS_REVISION') return null;
+    const task = await tx.approvalTask.findFirst({
+      where: {
+        requestId: id,
+        status: 'REVISION_REQUESTED',
+        stepRun: { round: currentRound },
+      },
+      select: { decisionComment: true },
+    });
+    return task?.decisionComment ?? null;
+  }
+
+  findSubmission(
+    id: string,
+    round: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        if (
+          !(await this.authorization.isActiveAssignmentForUser(
+            userId,
+            actorAssignmentId,
+            tx,
+          ))
+        )
+          return { kind: 'forbidden' } as const;
+        const submission = await tx.requestSubmission.findFirst({
+          where: {
+            requestId: id,
+            round,
+            request: { requesterAssignmentId: actorAssignmentId },
+          },
+          select: { round: true, submittedAt: true, formData: true },
+        });
+        return submission
+          ? ({ kind: 'found', submission } as const)
+          : ({ kind: 'not_found' } as const);
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -333,6 +420,11 @@ export class RequestsRepository {
             status: true,
             submittedAt: true,
             decidedAt: true,
+            currentRound: true,
+            submissions: {
+              orderBy: { round: 'desc' },
+              select: { round: true, submittedAt: true },
+            },
             workflow: {
               select: {
                 version: true,
@@ -345,6 +437,7 @@ export class RequestsRepository {
             stepRuns: {
               select: {
                 workflowStepId: true,
+                round: true,
                 status: true,
                 conditionMatched: true,
                 blockedReason: true,
@@ -525,7 +618,8 @@ export class RequestsRepository {
           },
         });
         if (!draft) return { kind: 'not_found' } as const;
-        if (draft.status !== 'DRAFT') return { kind: 'not_editable' } as const;
+        if (draft.status !== 'DRAFT' && draft.status !== 'NEEDS_REVISION')
+          return { kind: 'not_editable' } as const;
         if (draft.draftVersion !== input.expectedDraftVersion) {
           return { kind: 'stale' } as const;
         }
@@ -544,7 +638,7 @@ export class RequestsRepository {
         const [saved] = await tx.request.updateManyAndReturn({
           where: {
             ...owner,
-            status: 'DRAFT',
+            status: draft.status,
             draftVersion: input.expectedDraftVersion,
           },
           data: {
@@ -584,6 +678,8 @@ export class RequestsRepository {
             status: true,
             draftVersion: true,
             formData: true,
+            workflowId: true,
+            currentRound: true,
             formTemplateId: true,
             templateVersion: true,
             templateRevision: {
@@ -602,7 +698,8 @@ export class RequestsRepository {
           },
         });
         if (!draft) return { kind: 'not_found' } as const;
-        if (draft.status !== 'DRAFT') return { kind: 'not_editable' } as const;
+        if (draft.status !== 'DRAFT' && draft.status !== 'NEEDS_REVISION')
+          return { kind: 'not_editable' } as const;
         if (draft.draftVersion !== expectedDraftVersion)
           return { kind: 'stale' } as const;
 
@@ -616,45 +713,91 @@ export class RequestsRepository {
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
-        const template = await lockFormTemplate(tx, draft.formTemplateId);
-        const templateError = await this.submissionTemplateError(
-          template,
-          draft,
-          userId,
-          actorAssignmentId,
-          tx,
-        );
-        if (templateError) return { kind: templateError };
-
-        const workflow = await this.findSubmissionWorkflow(tx, draft);
-        if (!workflow) return { kind: 'workflow_unavailable' } as const;
+        const resubmitting = draft.status === 'NEEDS_REVISION';
+        let workflowId = draft.workflowId;
+        if (!resubmitting) {
+          const template = await lockFormTemplate(tx, draft.formTemplateId);
+          const templateError = await this.submissionTemplateError(
+            template,
+            draft,
+            userId,
+            actorAssignmentId,
+            tx,
+          );
+          if (templateError) return { kind: templateError };
+          workflowId =
+            (await this.findSubmissionWorkflow(tx, draft))?.id ?? null;
+        }
+        if (!workflowId) return { kind: 'workflow_unavailable' } as const;
 
         const submittedAt = new Date();
         const [submitted] = await tx.request.updateManyAndReturn({
           where: {
             ...owner,
-            status: 'DRAFT',
+            status: draft.status,
             draftVersion: expectedDraftVersion,
           },
           data: {
             status: 'PENDING',
-            workflowId: workflow.id,
+            workflowId,
+            currentRound: { increment: 1 },
             submittedAt,
             formData: { ...formData, values },
           },
         });
 
         if (!submitted) return { kind: 'stale' } as const;
-        const stepRun = await this.execution.startFirstStep(tx, {
-          requestId: submitted.id,
-          workflowId: workflow.id,
-          requesterAssignmentId: actorAssignmentId,
-          at: submittedAt,
-        });
+        const stepRun = await this.startSubmissionRound(
+          tx,
+          submitted,
+          workflowId,
+          submittedAt,
+        );
+        if (resubmitting) {
+          await tx.auditLog.create({
+            data: {
+              requestId: submitted.id,
+              actorAssignmentId,
+              eventType: 'REQUEST_RESUBMITTED',
+              details: { round: submitted.currentRound },
+              occurredAt: submittedAt,
+            },
+          });
+        }
         return { kind: 'submitted', request: submitted, stepRun } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
+  }
+
+  private async startSubmissionRound(
+    tx: Prisma.TransactionClient,
+    request: {
+      id: string;
+      currentRound: number;
+      requesterAssignmentId: string;
+      formData: Prisma.JsonValue;
+    },
+    workflowId: string,
+    submittedAt: Date,
+  ) {
+    if (!isJsonObject(request.formData))
+      throw new Error('Invalid submitted form snapshot');
+    await tx.requestSubmission.create({
+      data: {
+        requestId: request.id,
+        round: request.currentRound,
+        submittedAt,
+        formData: request.formData,
+      },
+    });
+    return this.execution.startFirstStep(tx, {
+      requestId: request.id,
+      workflowId,
+      round: request.currentRound,
+      requesterAssignmentId: request.requesterAssignmentId,
+      at: submittedAt,
+    });
   }
 
   cancelRequest(
@@ -724,6 +867,7 @@ export class RequestsRepository {
             const { formData } = existing;
             if (
               existing.status === 'PENDING' &&
+              existing.currentRound === 1 &&
               existing.formTemplateId === input.formTemplateId.toLowerCase() &&
               existing.templateVersion === input.templateVersion &&
               isJsonObject(formData) &&
@@ -771,17 +915,18 @@ export class RequestsRepository {
             requesterAssignmentId: actorAssignmentId,
             status: 'PENDING',
             workflowId: workflow.id,
+            currentRound: 1,
             createdAt: submittedAt,
             submittedAt,
             formData: requestFormData(publication, values),
           },
         });
-        const stepRun = await this.execution.startFirstStep(tx, {
-          requestId: request.id,
-          workflowId: workflow.id,
-          requesterAssignmentId: actorAssignmentId,
-          at: submittedAt,
-        });
+        const stepRun = await this.startSubmissionRound(
+          tx,
+          request,
+          workflow.id,
+          submittedAt,
+        );
         return { kind: 'submitted', request, stepRun } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
