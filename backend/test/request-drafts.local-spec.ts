@@ -51,7 +51,8 @@ const firstName = 'Đề nghị điều chỉnh lương';
 const requestsPath = '/requests';
 const templatesPath = '/form-templates';
 const workflowsPath = '/workflows';
-const inboxPath = '/approval-tasks/inbox';
+const approvalTasksPath = '/approval-tasks';
+const inboxPath = `${approvalTasksPath}/inbox`;
 const readyValues = {
   reason: 'Điều chỉnh theo kỳ đánh giá',
   amount: 0,
@@ -200,6 +201,16 @@ describe('Request drafts (local e2e)', () => {
       .patch(`${requestsPath}/${id}/cancel`)
       .set(assignmentHeader, assignmentId)
       .send({ expectedStatus });
+  }
+
+  function getApprovalTask(
+    account: Account,
+    taskId: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${approvalTasksPath}/${taskId}`)
+      .set(assignmentHeader, assignmentId);
   }
 
   async function activateWorkflow(
@@ -1252,6 +1263,33 @@ describe('Request drafts (local e2e)', () => {
       templateName: firstName,
       templateVersion: 1,
     });
+
+    const task = await database.approvalTask.findFirstOrThrow({
+      where: { requestId: id, assigneeAssignmentId: dungAssignmentId },
+    });
+    await getApprovalTask('dung', task.id)
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          task: { id: task.id, requestId: id, status: 'PENDING' },
+          step: {
+            stepIndex: 1,
+            name: 'Quản lý trực tiếp duyệt',
+            mode: 'ALL',
+            status: 'RUNNING',
+          },
+          request: {
+            id,
+            templateVersion: 1,
+            requesterName: 'Hà',
+            formData: original.formData,
+          },
+          canApprove: true,
+        });
+        const { request } = body as { request: { formData: unknown } };
+        expect(request.formData).toEqual(original.formData);
+      });
   });
 
   it('returns field errors for missing or invalid persisted values and keeps the draft', async () => {
@@ -1751,6 +1789,8 @@ describe('Request drafts (local e2e)', () => {
     const task = await database.approvalTask.findFirstOrThrow({
       where: { requestId: id, assigneeAssignmentId: dungAssignmentId },
     });
+    await getApprovalTask('chi', task.id).expect(403);
+    await getApprovalTask('an', task.id).expect(404);
     const inbox = (assignmentId = dungAssignmentId) =>
       agent('dung').get(inboxPath).set(assignmentHeader, assignmentId);
     await inbox()
@@ -1796,6 +1836,11 @@ describe('Request drafts (local e2e)', () => {
     });
     try {
       await inbox(alternative.id).expect(200, { data: [] });
+      await getApprovalTask('dung', task.id, alternative.id)
+        .expect(404)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'APPROVAL_TASK_NOT_FOUND' });
+        });
     } finally {
       await database.roleAssignment.deleteMany({
         where: { employeeAssignmentId: alternative.id },
@@ -1812,6 +1857,66 @@ describe('Request drafts (local e2e)', () => {
         const { data } = body as { data: Array<{ requestId: string }> };
         expect(data.map(({ requestId }) => requestId)).not.toContain(id);
       });
+    await getApprovalTask('dung', task.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          task: { id: task.id, requestId: id, status: 'CANCELLED' },
+          step: { status: 'CANCELLED' },
+          request: {
+            id,
+            status: 'CANCELLED',
+            formData: { values: readyValues },
+          },
+          canApprove: false,
+        });
+      });
+  });
+
+  it('requires authentication and a valid approval task ID', async () => {
+    const taskId = randomUUID();
+    await request(app.getHttpServer())
+      .get(`${approvalTasksPath}/${taskId}`)
+      .set(assignmentHeader, dungAssignmentId)
+      .expect(401);
+    await getApprovalTask('dung', 'khong-hop-le')
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_APPROVAL_TASK_ID' });
+      });
+    await getApprovalTask('dung', taskId).expect(404);
+  });
+
+  it('checks the current unit scope before disclosing an assigned task', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await database.approvalTask.findFirstOrThrow({
+      where: { requestId: id },
+    });
+    const { organizationalUnitId } =
+      await database.employeeAssignment.findUniqueOrThrow({
+        where: { id: dungAssignmentId },
+        select: { organizationalUnitId: true },
+      });
+    await getApprovalTask('dung', task.id).expect(200);
+    await database.employeeAssignment.update({
+      where: { id: dungAssignmentId },
+      data: { organizationalUnitId: otherBranchId },
+    });
+    try {
+      await getApprovalTask('dung', task.id).expect(404);
+      await agent('dung')
+        .get(inboxPath)
+        .set(assignmentHeader, dungAssignmentId)
+        .expect(200, { data: [] });
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: dungAssignmentId },
+        data: { organizationalUnitId },
+      });
+    }
   });
 
   it('requires a session and an approval grant on the selected assignment', async () => {
