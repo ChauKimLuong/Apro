@@ -1,5 +1,5 @@
 const { hash } = require('bcrypt');
-const { seedRolePermissions } = require('./seed-permissions.cjs');
+const { seedDefaultRole } = require('./seed-roles.cjs');
 
 function exampleId(group, number) {
   return `${group}0000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
@@ -165,16 +165,7 @@ async function seedOrganizationExample(tx, users, systemRoleId, effectiveFrom) {
 }
 
 async function seedExampleRequesters(tx, effectiveFrom) {
-  const role = await tx.systemRole.upsert({
-    where: { code: 'REQUESTER' },
-    update: {},
-    create: { code: 'REQUESTER', name: 'Người lập đơn' },
-  });
-  await seedRolePermissions(tx, role.id, [
-    'REQUEST_CREATE',
-    'REQUEST_SUBMIT',
-    'REQUEST_CANCEL',
-  ]);
+  const role = await seedDefaultRole(tx, 'REQUESTER');
   const requesters = [
     { number: anNumber, grantId: exampleId(5, 201) },
     { number: haNumber, grantId: exampleId(5, haNumber) },
@@ -210,12 +201,7 @@ async function seedExampleRequesters(tx, effectiveFrom) {
 }
 
 async function seedExampleApprovers(tx, effectiveFrom) {
-  const role = await tx.systemRole.upsert({
-    where: { code: 'REQUEST_APPROVER' },
-    update: {},
-    create: { code: 'REQUEST_APPROVER', name: 'Người duyệt đơn' },
-  });
-  await seedRolePermissions(tx, role.id, ['REQUEST_APPROVE', 'REQUEST_REJECT']);
+  const role = await seedDefaultRole(tx, 'REQUEST_APPROVER');
 
   for (const person of roster.filter(
     ({ canApproveRequests }) => canApproveRequests,

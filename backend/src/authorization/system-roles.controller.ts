@@ -41,6 +41,11 @@ export class SystemRolesController {
     return this.authorization.listAssignablePermissions();
   }
 
+  @Get('permissions/catalog')
+  listPermissionCatalog() {
+    return this.authorization.listPermissionCatalog();
+  }
+
   @Post()
   createSystemRole(@Body() dto: CreateSystemRoleDto) {
     return this.authorization.createSystemRole(dto);

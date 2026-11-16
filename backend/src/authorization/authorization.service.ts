@@ -53,6 +53,28 @@ export class AuthorizationService {
     }
   }
 
+  async listOwnAssignmentAccess(userId: string) {
+    const assignments = await this.authorization.findOwnAssignmentAccess(
+      userId,
+      new Date(),
+    );
+    return {
+      data: assignments.map(({ id, organizationalUnit, roleAssignments }) => ({
+        assignmentId: id,
+        unit: organizationalUnit,
+        roles: roleAssignments.map(
+          ({ id: grantId, scopeType, validFrom, validUntil, systemRole }) => ({
+            grantId,
+            scopeType,
+            validFrom,
+            validUntil,
+            ...toRoleResponse(systemRole),
+          }),
+        ),
+      })),
+    };
+  }
+
   async listSystemRoles() {
     const roles = await this.authorization.listSystemRoles();
 
@@ -61,6 +83,16 @@ export class AuthorizationService {
 
   async listAssignablePermissions() {
     return { data: await this.authorization.listAssignablePermissions() };
+  }
+
+  async listPermissionCatalog() {
+    const permissions = await this.authorization.listPermissionCatalog();
+    return {
+      data: permissions.map((permission) => ({
+        ...permission,
+        assignable: permission.code !== 'ROLE_ASSIGN',
+      })),
+    };
   }
 
   private async assertAssignablePermissions(permissionCodes: PermissionCode[]) {

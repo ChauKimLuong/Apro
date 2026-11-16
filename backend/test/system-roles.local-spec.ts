@@ -8,7 +8,7 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { createValidationPipe } from '../src/common/pipes/app-validation.pipe';
 import { DatabaseService } from '../src/database/database.service';
-import type { PermissionCode } from '../src/generated/prisma/client';
+import { PermissionCode } from '../src/generated/prisma/client';
 
 describe('Custom system roles (local e2e)', () => {
   const header = 'X-Employee-Assignment-Id';
@@ -145,6 +145,43 @@ describe('Custom system roles (local e2e)', () => {
     );
   });
 
+  it('trả vai trò theo phân công của chính người đăng nhập mà không cần ROLE_ASSIGN', async () => {
+    const path = '/employee-assignments/me/access';
+    await request(app.getHttpServer()).get(path).set(header, anId).expect(401);
+    const own = await an.get(path).expect(200);
+    expect(own.body as unknown).toMatchObject({
+      data: [
+        {
+          assignmentId: anId,
+          roles: expect.arrayContaining([
+            expect.objectContaining({
+              code: 'SYSTEM_ADMIN',
+              scopeType: 'GLOBAL',
+              permissions: expect.arrayContaining([
+                expect.objectContaining({ code: 'ROLE_ASSIGN' }),
+              ]),
+            }),
+            expect.objectContaining({
+              code: 'REQUEST_APPROVER',
+              scopeType: 'ORGANIZATIONAL_UNIT',
+            }),
+          ]),
+        },
+      ],
+    });
+
+    const staff = await chi.get(path).set(header, anId).expect(200);
+    expect(staff.body as unknown).toEqual({
+      data: [
+        {
+          assignmentId: chiId,
+          unit: { id: expect.any(String), name: expect.any(String) },
+          roles: [],
+        },
+      ],
+    });
+  });
+
   it('tạo vai trò với đúng hai quyền, hiện trong danh mục và chặn mã trùng', async () => {
     const payload = rolePayload('CREATED');
     const result = await an
@@ -205,25 +242,31 @@ describe('Custom system roles (local e2e)', () => {
     ).resolves.toBeNull();
   });
 
-  it('từ chối mã quyền có trong enum nhưng chưa được seed', async () => {
-    const unseeded: PermissionCode = 'FORM_VIEW';
-    await expect(
-      database.permission.findUnique({ where: { code: unseeded } }),
-    ).resolves.toBeNull();
-    const payload = rolePayload('UNSEEDED', ['REQUEST_APPROVE', unseeded]);
-    const result = await an
-      .post(rolesPath)
+  it('hiển thị toàn bộ quyền đã seed và ghi rõ quyền dành cho hệ thống', async () => {
+    const fullCatalog = catalogPath + '/catalog';
+    await request(app.getHttpServer())
+      .get(fullCatalog)
       .set(header, anId)
-      .send(payload)
-      .expect(400);
-    expect(result.body as unknown).toMatchObject({
-      code: 'ROLE_PERMISSION_NOT_ASSIGNABLE',
-    });
-    await expect(
-      database.systemRole.findUnique({
-        where: { code: `CUSTOM_${payload.code}` },
-      }),
-    ).resolves.toBeNull();
+      .expect(401);
+    await chi.get(fullCatalog).set(header, chiId).expect(403);
+    const result = await an.get(fullCatalog).set(header, anId).expect(200);
+    const { data } = result.body as {
+      data: Array<{ code: string; assignable: boolean }>;
+    };
+    expect(data.map(({ code }) => code).sort()).toEqual(
+      Object.values(PermissionCode).sort(),
+    );
+    expect(
+      data.filter(({ assignable }) => !assignable).map(({ code }) => code),
+    ).toEqual(['ROLE_ASSIGN']);
+    const role = await createEditableRole('VIEWERS', [
+      'FORM_VIEW',
+      'REQUEST_VIEW',
+    ]);
+    expect(role.permissions.map(({ code }) => code)).toEqual([
+      'FORM_VIEW',
+      'REQUEST_VIEW',
+    ]);
   });
 
   it.each([
