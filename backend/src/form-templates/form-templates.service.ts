@@ -5,6 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  formDateRanges,
+  readLeaveDaysConfig,
+} from '../common/forms/leave-days';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateFormTemplateDto } from './dto/create-form-template.dto';
@@ -326,6 +330,7 @@ export class FormTemplatesService {
         name: currentRevision.name,
         fieldCount: currentRevision.fields.length,
         fields: currentRevision.fields,
+        leaveDaysConfig: currentRevision.leaveDaysConfig,
       },
     };
   }
@@ -642,12 +647,17 @@ export class FormTemplatesService {
     }
 
     const { currentRevision, ...template } = result.data;
+    const leaveDaysConfig = readLeaveDaysConfig(
+      currentRevision.leaveDaysConfig,
+    );
     return {
       data: {
         ...template,
         name: currentRevision.name,
         fieldCount: currentRevision.fields.length,
         fields: currentRevision.fields,
+        dateRanges: formDateRanges(currentRevision.fields, leaveDaysConfig),
+        leaveDaysConfig: leaveDaysConfig ?? null,
       },
     };
   }

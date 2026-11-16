@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { collectOrganizationalBranchIds } from '../authorization/organizational-branch';
+import { validateSubmittedFormDateRanges } from '../common/forms/form-date-ranges';
+import {
+  formDateRanges,
+  readLeaveDaysConfig,
+} from '../common/forms/leave-days';
 import { DatabaseService } from '../database/database.service';
 import { lockRequest } from '../database/lock-request';
 import type { Prisma } from '../generated/prisma/client';
@@ -52,6 +57,15 @@ const approvalTaskDetailSelect = {
           templateVersion: true,
           currentRound: true,
           decidedAt: true,
+          templateRevision: {
+            select: {
+              leaveDaysConfig: true,
+              fields: {
+                where: { type: 'DATE' },
+                select: { key: true, label: true, type: true },
+              },
+            },
+          },
           requester: {
             select: { ...approvalRequesterSelect, organizationalUnitId: true },
           },
@@ -79,6 +93,18 @@ export function isPendingApproval(task: ApprovalTaskDetailRecord) {
     task.stepRun.status === 'RUNNING' &&
     task.stepRun.request.status === 'PENDING' &&
     task.stepRun.round === task.stepRun.request.currentRound
+  );
+}
+
+export function submittedDateRangeErrors(task: ApprovalTaskDetailRecord) {
+  const { submission, request } = task.stepRun;
+  return validateSubmittedFormDateRanges(
+    request.templateRevision.fields,
+    submission.formData,
+    formDateRanges(
+      request.templateRevision.fields,
+      readLeaveDaysConfig(request.templateRevision.leaveDaysConfig),
+    ),
   );
 }
 
@@ -248,6 +274,11 @@ export class ApprovalInboxRepository {
           return { kind: 'decided', task, currentStep } as const;
         }
         if (!isPendingApproval(task)) return { kind: 'conflict' } as const;
+        if (decision === 'APPROVED') {
+          const errors = submittedDateRangeErrors(task);
+          if (errors.length)
+            return { kind: 'invalid_date_range', errors } as const;
+        }
 
         const at = new Date();
         const updated = await tx.approvalTask.updateMany({

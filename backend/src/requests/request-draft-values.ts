@@ -1,4 +1,11 @@
-import { isDateString } from 'class-validator';
+import {
+  isFormDate,
+  validateFormDateRanges,
+} from '../common/forms/form-date-ranges';
+import {
+  formDateRanges,
+  type LeaveDaysConfig,
+} from '../common/forms/leave-days';
 import type { FormField } from '../generated/prisma/client';
 
 type DraftField = Pick<FormField, 'key' | 'label' | 'type' | 'options'>;
@@ -14,11 +21,7 @@ function isValidValue(field: DraftField, value: unknown): value is DraftValue {
     case 'CHECKBOX':
       return typeof value === 'boolean';
     case 'DATE':
-      return (
-        typeof value === 'string' &&
-        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-        isDateString(value, { strict: true })
-      );
+      return isFormDate(value);
     case 'SELECT':
       return typeof value === 'string' && field.options.includes(value);
   }
@@ -27,6 +30,7 @@ function isValidValue(field: DraftField, value: unknown): value is DraftValue {
 export function validateDraftValues(
   fields: DraftField[],
   input: Record<string, unknown>,
+  leaveDaysConfig?: LeaveDaysConfig,
 ) {
   const fieldsByKey = new Map(fields.map((field) => [field.key, field]));
   const entries: Array<[string, DraftValue]> = [];
@@ -49,14 +53,27 @@ export function validateDraftValues(
     }
   }
 
-  return { values: Object.fromEntries(entries), errors };
+  const values = Object.fromEntries(entries);
+  errors.push(
+    ...validateFormDateRanges(
+      fields,
+      values,
+      leaveDaysConfig ? formDateRanges(fields, leaveDaysConfig) : undefined,
+    ),
+  );
+  return { values, errors };
 }
 
 export function validateSubmissionValues(
   fields: Array<DraftField & { isRequired: boolean }>,
   input: Record<string, unknown>,
+  leaveDaysConfig?: LeaveDaysConfig,
 ) {
-  const { values, errors } = validateDraftValues(fields, input);
+  const { values, errors } = validateDraftValues(
+    fields,
+    input,
+    leaveDaysConfig,
+  );
   const invalidFields = new Set(errors.map(({ field }) => field));
 
   for (const { key, label, isRequired } of fields) {

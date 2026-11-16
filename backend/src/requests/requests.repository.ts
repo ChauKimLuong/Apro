@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
+import { validateSubmittedFormDateRanges } from '../common/forms/form-date-ranges';
+import {
+  formDateRanges,
+  readLeaveDaysConfig,
+  submittedLeaveDays,
+} from '../common/forms/leave-days';
 import { DatabaseService } from '../database/database.service';
 import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
@@ -31,6 +37,7 @@ const requestTemplateSelect = {
   currentRevision: {
     select: {
       name: true,
+      leaveDaysConfig: true,
       fields: {
         orderBy: { sortOrder: 'asc' },
         select: {
@@ -53,11 +60,15 @@ function requestFormData(
   }>,
   values: Prisma.InputJsonObject,
 ) {
+  const leaveDaysConfig = readLeaveDaysConfig(
+    template.currentRevision.leaveDaysConfig,
+  );
   return {
     template: {
       id: template.id,
       version: template.version,
       name: template.currentRevision.name,
+      ...(leaveDaysConfig && { leaveDaysConfig }),
       fields: template.currentRevision.fields.map(
         ({ sortOrder, ...field }) => ({ ...field, order: sortOrder }),
       ),
@@ -197,7 +208,7 @@ export class RequestsRepository {
         );
         if (!canRead) return { kind: 'forbidden' } as const;
 
-        const draft = await tx.request.findFirst({
+        const match = await tx.request.findFirst({
           where: {
             id,
             requesterAssignmentId: actorAssignmentId,
@@ -211,9 +222,19 @@ export class RequestsRepository {
             currentRound: true,
             formData: true,
             createdAt: true,
+            templateRevision: {
+              select: {
+                leaveDaysConfig: true,
+                fields: {
+                  where: { type: 'DATE' },
+                  select: { key: true, label: true, type: true },
+                },
+              },
+            },
           },
         });
-        if (!draft) return { kind: 'not_found' } as const;
+        if (!match) return { kind: 'not_found' } as const;
+        const { templateRevision, ...draft } = match;
 
         const grants = await this.authorization.findAssignmentPermissionScopes(
           userId,
@@ -239,6 +260,10 @@ export class RequestsRepository {
           canSubmit,
           canCancel: draft.status === 'DRAFT' && canCancel,
           revisionReason: await this.findRevisionReason(tx, draft),
+          dateRanges: formDateRanges(
+            templateRevision.fields,
+            readLeaveDaysConfig(templateRevision.leaveDaysConfig),
+          ),
         } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -286,7 +311,7 @@ export class RequestsRepository {
         );
         if (!canRead) return { kind: 'forbidden' } as const;
 
-        const request = await tx.request.findFirst({
+        const match = await tx.request.findFirst({
           where: {
             id,
             requesterAssignmentId: actorAssignmentId,
@@ -301,10 +326,20 @@ export class RequestsRepository {
             currentRound: true,
             formData: true,
             workflow: { select: { id: true, version: true } },
+            templateRevision: {
+              select: {
+                leaveDaysConfig: true,
+                fields: {
+                  where: { type: 'DATE' },
+                  select: { key: true, label: true, type: true },
+                },
+              },
+            },
           },
         });
 
-        if (!request) return { kind: 'not_found' } as const;
+        if (!match) return { kind: 'not_found' } as const;
+        const { templateRevision, ...request } = match;
         const canCancel =
           request.status === 'PENDING' &&
           (await this.canCancelRequest(userId, actorAssignmentId, tx));
@@ -337,6 +372,14 @@ export class RequestsRepository {
         return {
           kind: 'found',
           request: { ...request, formData },
+          dateRangeErrors: validateSubmittedFormDateRanges(
+            templateRevision.fields,
+            formData,
+            formDateRanges(
+              templateRevision.fields,
+              readLeaveDaysConfig(templateRevision.leaveDaysConfig),
+            ),
+          ),
           canCancel,
           stepRun,
           canRevise,
@@ -610,6 +653,7 @@ export class RequestsRepository {
             formData: true,
             templateRevision: {
               select: {
+                leaveDaysConfig: true,
                 fields: {
                   select: { key: true, label: true, type: true, options: true },
                 },
@@ -627,6 +671,7 @@ export class RequestsRepository {
         const { values, errors } = validateDraftValues(
           draft.templateRevision.fields,
           input.values,
+          readLeaveDaysConfig(draft.templateRevision.leaveDaysConfig),
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
@@ -684,6 +729,7 @@ export class RequestsRepository {
             templateVersion: true,
             templateRevision: {
               select: {
+                leaveDaysConfig: true,
                 fields: {
                   select: {
                     key: true,
@@ -707,9 +753,13 @@ export class RequestsRepository {
         if (!isJsonObject(formData) || !isJsonObject(formData.values)) {
           throw new Error('Invalid stored request values');
         }
+        const leaveDaysConfig = readLeaveDaysConfig(
+          draft.templateRevision.leaveDaysConfig,
+        );
         const { values, errors } = validateSubmissionValues(
           draft.templateRevision.fields,
           input.values ?? formData.values,
+          leaveDaysConfig,
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
@@ -742,7 +792,11 @@ export class RequestsRepository {
             workflowId,
             currentRound: { increment: 1 },
             submittedAt,
-            formData: { ...formData, values },
+            formData: {
+              ...formData,
+              values,
+              ...submittedLeaveDays(leaveDaysConfig, values),
+            },
           },
         });
 
@@ -897,9 +951,13 @@ export class RequestsRepository {
           where: { id: input.formTemplateId },
           select: requestTemplateSelect,
         });
+        const leaveDaysConfig = readLeaveDaysConfig(
+          publication.currentRevision.leaveDaysConfig,
+        );
         const { values, errors } = validateSubmissionValues(
           publication.currentRevision.fields,
           input.values,
+          leaveDaysConfig,
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
@@ -918,7 +976,10 @@ export class RequestsRepository {
             currentRound: 1,
             createdAt: submittedAt,
             submittedAt,
-            formData: requestFormData(publication, values),
+            formData: {
+              ...requestFormData(publication, values),
+              ...submittedLeaveDays(leaveDaysConfig, values),
+            },
           },
         });
         const stepRun = await this.startSubmissionRound(

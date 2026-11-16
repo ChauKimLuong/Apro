@@ -58,7 +58,31 @@ export class CreateFormFieldDto {
   options?: string[];
 }
 
+export class LeaveDaysConfigDto {
+  @Type(() => Object)
+  @IsString()
+  @MaxLength(64)
+  @Matches(/^[a-z][a-z0-9_]*$/)
+  startFieldKey!: string;
+
+  @Type(() => Object)
+  @IsString()
+  @MaxLength(64)
+  @Matches(/^[a-z][a-z0-9_]*$/)
+  endFieldKey!: string;
+
+  @Type(() => Object)
+  @Matches(/^WEEKDAYS$/)
+  method!: 'WEEKDAYS';
+}
+
 export class CreateFormTemplateDto {
+  @ValidateIf((_, value: unknown) => value !== undefined && value !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => LeaveDaysConfigDto)
+  leaveDaysConfig?: LeaveDaysConfigDto | null;
+
   @Type(() => Object)
   @Transform(({ value }: { value: unknown }) => trimText(value))
   @IsString()

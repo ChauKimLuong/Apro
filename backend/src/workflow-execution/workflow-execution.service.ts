@@ -1,7 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { leaveDaysKey } from '../common/forms/leave-days';
 import type { Prisma, WorkflowStep } from '../generated/prisma/client';
 import { readApproverRules } from '../workflows/workflow-approvers';
-import { evaluateWorkflowConditions } from '../workflows/workflow-conditions';
+import {
+  evaluateWorkflowConditions,
+  workflowConditionFields,
+} from '../workflows/workflow-conditions';
 import { WorkflowApproverResolver } from './workflow-approver-resolver';
 
 const stepRunSummary = {
@@ -37,9 +41,14 @@ function readSnapshotValues(
   formData: Prisma.JsonValue,
 ): Record<string, unknown> {
   if (formData && typeof formData === 'object' && !Array.isArray(formData)) {
-    const { values } = formData;
-    if (values && typeof values === 'object' && !Array.isArray(values))
-      return values;
+    const { values, computed } = formData;
+    if (values && typeof values === 'object' && !Array.isArray(values)) {
+      const leaveDays =
+        computed && typeof computed === 'object' && !Array.isArray(computed)
+          ? computed.leaveDays
+          : undefined;
+      return { ...values, [leaveDaysKey]: leaveDays };
+    }
   }
   throw new Error('Workflow execution requires submitted form values');
 }
@@ -151,13 +160,14 @@ export class WorkflowExecutionService {
         workflowId: true,
         round: true,
         step: { select: { stepIndex: true, mode: true } },
+        submission: { select: { formData: true } },
         request: {
           select: {
             id: true,
             requesterAssignmentId: true,
-            formData: true,
             templateRevision: {
               select: {
+                leaveDaysConfig: true,
                 fields: { select: { key: true, type: true, options: true } },
               },
             },
@@ -188,12 +198,13 @@ export class WorkflowExecutionService {
       requesterAssignmentId: request.requesterAssignmentId,
       at,
     };
-    const values = readSnapshotValues(request.formData);
+    const values = readSnapshotValues(run.submission.formData);
+    const fields = workflowConditionFields(request.templateRevision);
     for (const step of steps) {
       const condition = evaluateWorkflowConditions(
         step.conditions,
         step.conditionMode,
-        request.templateRevision.fields,
+        fields,
         values,
       );
       if (condition.kind === 'invalid') {

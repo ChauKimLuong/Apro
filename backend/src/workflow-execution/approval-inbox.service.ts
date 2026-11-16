@@ -7,6 +7,7 @@ import {
 import {
   ApprovalInboxRepository,
   isPendingApproval,
+  submittedDateRangeErrors,
   type ApprovalTaskDetailRecord,
 } from './approval-inbox.repository';
 import type { ApproveTaskDto } from './dto/approve-task.dto';
@@ -35,7 +36,13 @@ function formatApprovalDetail(
 ) {
   const { stepRun, ...task } = record;
   const { step, request, round, submission } = stepRun;
-  const { requester, currentRound, ...requestData } = request;
+  const {
+    requester,
+    currentRound,
+    templateRevision: _templateRevision,
+    ...requestData
+  } = request;
+  const dateRangeErrors = submittedDateRangeErrors(record);
   return {
     task,
     step: { ...step, status: stepRun.status },
@@ -47,7 +54,8 @@ function formatApprovalDetail(
       requesterName: requester.user.fullName,
       requesterUnitName: requester.organizationalUnit.name,
     },
-    canApprove: isPendingApproval(record),
+    canApprove: isPendingApproval(record) && dateRangeErrors.length === 0,
+    ...(dateRangeErrors.length > 0 && { dateRangeErrors }),
     canReject,
     canRequestRevision: canReject,
   };
@@ -156,6 +164,15 @@ export class ApprovalInboxService {
         statusCode: 403,
         code: 'APPROVAL_TASK_REJECT_FORBIDDEN',
         message: 'Phân công đang chọn không có quyền từ chối nhiệm vụ này.',
+      });
+    }
+    if (result.kind === 'invalid_date_range') {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'REQUEST_DATE_RANGE_INVALID',
+        message:
+          'Đơn có khoảng ngày không hợp lệ. Vui lòng yêu cầu người nộp bổ sung.',
+        errors: result.errors,
       });
     }
     if (result.kind === 'conflict') {

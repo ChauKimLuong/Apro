@@ -49,6 +49,7 @@ model FormTemplateRevision {
   formTemplateId String   @map("form_template_id") @db.Uuid
   version        Int
   name           String
+  leaveDaysConfig Json?   @map("leave_days_config")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   template   FormTemplate  @relation("FormRevisions", fields: [formTemplateId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_revisions_template")

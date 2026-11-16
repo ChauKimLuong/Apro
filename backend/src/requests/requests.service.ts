@@ -102,6 +102,7 @@ export class RequestsService {
       canSubmit: result.canSubmit,
       canCancel: result.canCancel,
       revisionReason: result.revisionReason,
+      dateRanges: result.dateRanges,
     };
   }
 
@@ -133,6 +134,9 @@ export class RequestsService {
       stepRun: result.stepRun,
       canRevise: result.canRevise,
       revisionReason: result.revisionReason,
+      ...(result.dateRangeErrors.length > 0 && {
+        dateRangeErrors: result.dateRangeErrors,
+      }),
     };
   }
 
