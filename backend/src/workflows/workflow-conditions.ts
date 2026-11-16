@@ -96,3 +96,61 @@ export function readWorkflowConditions(
   }
   return { kind: 'valid', conditions } as const;
 }
+
+function matchesCondition(
+  actual: Scalar,
+  { operator, value }: WorkflowCondition,
+) {
+  switch (operator) {
+    case 'EQ':
+      return actual === value;
+    case 'NE':
+      return actual !== value;
+    case 'IN':
+      return Array.isArray(value) && value.includes(actual);
+  }
+
+  let order: number;
+  if (typeof actual === 'number' && typeof value === 'number') {
+    order = actual - value;
+  } else if (typeof actual === 'string' && typeof value === 'string') {
+    order = actual === value ? 0 : actual < value ? -1 : 1;
+  } else {
+    return false;
+  }
+
+  switch (operator) {
+    case 'GT':
+      return order > 0;
+    case 'GTE':
+      return order >= 0;
+    case 'LT':
+      return order < 0;
+    case 'LTE':
+      return order <= 0;
+  }
+}
+
+export function evaluateWorkflowConditions(
+  inputs: unknown,
+  mode: 'ALL' | 'ANY',
+  fields: ConditionField[],
+  values: Record<string, unknown>,
+) {
+  if (inputs === null) return { kind: 'evaluated', matched: null } as const;
+
+  const parsed = readWorkflowConditions(inputs, fields);
+  if (parsed.kind === 'invalid') return parsed;
+
+  const matches = (condition: WorkflowCondition) => {
+    const field = fields.find(({ key }) => key === condition.fieldKey);
+    if (!field || !Object.hasOwn(values, field.key)) return false;
+    const actual = values[field.key];
+    return validScalar(actual, field) && matchesCondition(actual, condition);
+  };
+  const matched =
+    mode === 'ALL'
+      ? parsed.conditions.every(matches)
+      : parsed.conditions.some(matches);
+  return { kind: 'evaluated', matched } as const;
+}

@@ -1,9 +1,15 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ApprovalInboxRepository } from './approval-inbox.repository';
+import {
+  ApprovalInboxRepository,
+  isPendingApproval,
+  type ApprovalTaskDetailRecord,
+} from './approval-inbox.repository';
+import type { ApproveTaskDto } from './dto/approve-task.dto';
 
 function approvalInboxForbidden() {
   return new ForbiddenException({
@@ -11,6 +17,30 @@ function approvalInboxForbidden() {
     code: 'APPROVAL_INBOX_FORBIDDEN',
     message: 'Phân công đang chọn không có quyền duyệt đơn.',
   });
+}
+
+function approvalTaskNotFound() {
+  return new NotFoundException({
+    statusCode: 404,
+    code: 'APPROVAL_TASK_NOT_FOUND',
+    message: 'Không tìm thấy nhiệm vụ duyệt. Vui lòng kiểm tra lại phân công.',
+  });
+}
+
+function formatApprovalDetail(record: ApprovalTaskDetailRecord) {
+  const { stepRun, ...task } = record;
+  const { step, request } = stepRun;
+  const { requester, ...requestData } = request;
+  return {
+    task,
+    step: { ...step, status: stepRun.status },
+    request: {
+      ...requestData,
+      requesterName: requester.user.fullName,
+      requesterUnitName: requester.organizationalUnit.name,
+    },
+    canApprove: isPendingApproval(record),
+  };
 }
 
 @Injectable()
@@ -45,30 +75,35 @@ export class ApprovalInboxService {
       actorAssignmentId,
     );
     if (result.kind === 'forbidden') throw approvalInboxForbidden();
-    if (result.kind === 'not_found') {
-      throw new NotFoundException({
-        statusCode: 404,
-        code: 'APPROVAL_TASK_NOT_FOUND',
-        message:
-          'Không tìm thấy nhiệm vụ duyệt. Vui lòng kiểm tra lại phân công.',
+    if (result.kind === 'not_found') throw approvalTaskNotFound();
+    return formatApprovalDetail(result.task);
+  }
+
+  async approve(
+    taskId: string,
+    input: ApproveTaskDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.inbox.approve(
+      taskId,
+      input.comment?.trim() || null,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw approvalInboxForbidden();
+    if (result.kind === 'not_found') throw approvalTaskNotFound();
+    if (result.kind === 'conflict') {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'APPROVAL_TASK_ALREADY_HANDLED',
+        message: 'Nhiệm vụ đã được xử lý. Vui lòng tải lại chi tiết.',
       });
     }
-
-    const { stepRun, ...task } = result.task;
-    const { step, request } = stepRun;
-    const { requester, ...requestData } = request;
     return {
-      task,
-      step: { ...step, status: stepRun.status },
-      request: {
-        ...requestData,
-        requesterName: requester.user.fullName,
-        requesterUnitName: requester.organizationalUnit.name,
-      },
-      canApprove:
-        task.status === 'PENDING' &&
-        stepRun.status === 'RUNNING' &&
-        request.status === 'PENDING',
+      message: 'Đã duyệt nhiệm vụ.',
+      ...formatApprovalDetail(result.task),
+      currentStep: result.currentStep,
     };
   }
 }

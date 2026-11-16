@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { collectOrganizationalBranchIds } from '../authorization/organizational-branch';
 import { DatabaseService } from '../database/database.service';
+import { lockRequest } from '../database/lock-request';
 import type { Prisma } from '../generated/prisma/client';
+import { WorkflowExecutionService } from './workflow-execution.service';
 
 const approvalRequesterSelect = {
   user: { select: { fullName: true } },
@@ -30,9 +32,13 @@ const approvalInboxSelect = {
 const approvalTaskDetailSelect = {
   id: true,
   requestId: true,
+  stepRunId: true,
   status: true,
   createdAt: true,
   dueAt: true,
+  actorAssignmentId: true,
+  decisionComment: true,
+  decidedAt: true,
   stepRun: {
     select: {
       status: true,
@@ -43,6 +49,7 @@ const approvalTaskDetailSelect = {
           status: true,
           templateVersion: true,
           submittedAt: true,
+          decidedAt: true,
           formData: true,
           requester: { select: approvalRequesterSelect },
         },
@@ -51,11 +58,24 @@ const approvalTaskDetailSelect = {
   },
 } satisfies Prisma.ApprovalTaskSelect;
 
+export type ApprovalTaskDetailRecord = Prisma.ApprovalTaskGetPayload<{
+  select: typeof approvalTaskDetailSelect;
+}>;
+
+export function isPendingApproval(task: ApprovalTaskDetailRecord) {
+  return (
+    task.status === 'PENDING' &&
+    task.stepRun.status === 'RUNNING' &&
+    task.stepRun.request.status === 'PENDING'
+  );
+}
+
 @Injectable()
 export class ApprovalInboxRepository {
   constructor(
     private readonly database: DatabaseService,
     private readonly authorization: AuthorizationRepository,
+    private readonly execution: WorkflowExecutionService,
   ) {}
 
   private async assignedTaskScope(
@@ -143,6 +163,86 @@ export class ApprovalInboxRepository {
           : ({ kind: 'not_found' } as const);
       },
       { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  approve(
+    taskId: string,
+    comment: string | null,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const initialScope = await this.assignedTaskScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!initialScope) return { kind: 'forbidden' } as const;
+        const target = await tx.approvalTask.findFirst({
+          where: { ...initialScope, id: taskId },
+          select: { requestId: true },
+        });
+        if (!target || !(await lockRequest(tx, target.requestId)))
+          return { kind: 'not_found' } as const;
+
+        const scope = await this.assignedTaskScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!scope) return { kind: 'forbidden' } as const;
+        const task = await tx.approvalTask.findFirst({
+          where: { ...scope, id: taskId, requestId: target.requestId },
+          select: approvalTaskDetailSelect,
+        });
+        if (!task) return { kind: 'not_found' } as const;
+
+        if (
+          task.status === 'APPROVED' &&
+          task.actorAssignmentId === actorAssignmentId &&
+          task.decisionComment === comment
+        ) {
+          const currentStep = await this.execution.findLatestStep(
+            tx,
+            task.requestId,
+          );
+          return { kind: 'approved', task, currentStep } as const;
+        }
+        if (!isPendingApproval(task)) return { kind: 'conflict' } as const;
+
+        const at = new Date();
+        const updated = await tx.approvalTask.updateMany({
+          where: { id: taskId, status: 'PENDING' },
+          data: {
+            status: 'APPROVED',
+            actorAssignmentId,
+            decisionComment: comment,
+            decidedAt: at,
+          },
+        });
+        if (updated.count !== 1) return { kind: 'conflict' } as const;
+
+        const stepFinished =
+          task.stepRun.step.mode === 'ANY' ||
+          (await tx.approvalTask.count({
+            where: { stepRunId: task.stepRunId, status: { not: 'APPROVED' } },
+          })) === 0;
+        if (stepFinished)
+          await this.execution.completeApprovedStep(tx, task.stepRunId, at);
+
+        const approved = await tx.approvalTask.findUniqueOrThrow({
+          where: { id: taskId },
+          select: approvalTaskDetailSelect,
+        });
+        const currentStep = await this.execution.findLatestStep(
+          tx,
+          task.requestId,
+        );
+        return { kind: 'approved', task: approved, currentStep } as const;
+      },
+      { isolationLevel: 'ReadCommitted' },
     );
   }
 }

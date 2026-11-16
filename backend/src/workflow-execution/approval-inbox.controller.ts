@@ -1,10 +1,13 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   ParseUUIDPipe,
+  Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -12,6 +15,7 @@ import type { AuthenticatedRequest } from '../auth/auth-session';
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
 import { ApprovalInboxService } from './approval-inbox.service';
+import { ApproveTaskDto } from './dto/approve-task.dto';
 
 const taskIdPipe = new ParseUUIDPipe({
   version: '4',
@@ -42,6 +46,21 @@ export class ApprovalInboxController {
   ) {
     return this.inbox.getDetail(
       taskId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post(':taskId/approve')
+  @HttpCode(200)
+  approve(
+    @Param('taskId', taskIdPipe) taskId: string,
+    @Body() input: ApproveTaskDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inbox.approve(
+      taskId,
+      input,
       request.authUser.id,
       readActorAssignmentId(request),
     );

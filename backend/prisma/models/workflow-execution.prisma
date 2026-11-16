@@ -48,9 +48,13 @@ model ApprovalTask {
   createdAt            DateTime           @map("created_at") @db.Timestamptz(6)
   dueAt                DateTime?          @map("due_at") @db.Timestamptz(6)
   remindAt             DateTime?          @map("remind_at") @db.Timestamptz(6)
+  actorAssignmentId    String?            @map("actor_assignment_id") @db.Uuid
+  decisionComment      String?            @map("decision_comment") @db.Text
+  decidedAt            DateTime?          @map("decided_at") @db.Timestamptz(6)
 
   stepRun  WorkflowStepRun    @relation(fields: [stepRunId, requestId], references: [id, requestId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_step_run")
-  assignee EmployeeAssignment @relation(fields: [assigneeAssignmentId, assigneeUserId], references: [id, userId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_assignee")
+  assignee EmployeeAssignment  @relation("ApprovalTaskAssignee", fields: [assigneeAssignmentId, assigneeUserId], references: [id, userId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_assignee")
+  actor    EmployeeAssignment? @relation("ApprovalTaskActor", fields: [actorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_actor")
 
   @@unique([stepRunId, assigneeUserId], map: "ux_approval_tasks_step_user")
   @@index([assigneeAssignmentId, status], map: "ix_approval_tasks_assignee_status")

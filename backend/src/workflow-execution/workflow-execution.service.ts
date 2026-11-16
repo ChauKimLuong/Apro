@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client';
+import type { Prisma, WorkflowStep } from '../generated/prisma/client';
 import { readApproverRules } from '../workflows/workflow-approvers';
+import { evaluateWorkflowConditions } from '../workflows/workflow-conditions';
 import { WorkflowApproverResolver } from './workflow-approver-resolver';
 
 const stepRunSummary = {
@@ -24,26 +25,33 @@ function summarizeStepRun(
   };
 }
 
+type OpenStepInput = {
+  requestId: string;
+  workflowId: string;
+  requesterAssignmentId: string;
+  at: Date;
+};
+
+function readSnapshotValues(
+  formData: Prisma.JsonValue,
+): Record<string, unknown> {
+  if (formData && typeof formData === 'object' && !Array.isArray(formData)) {
+    const { values } = formData;
+    if (values && typeof values === 'object' && !Array.isArray(values))
+      return values;
+  }
+  throw new Error('Workflow execution requires submitted form values');
+}
+
 @Injectable()
 export class WorkflowExecutionService {
   constructor(private readonly approvers: WorkflowApproverResolver) {}
 
-  async startFirstStep(
-    tx: Prisma.TransactionClient,
-    {
-      requestId,
-      workflowId,
-      requesterAssignmentId,
-      at,
-    }: {
-      requestId: string;
-      workflowId: string;
-      requesterAssignmentId: string;
-      at: Date;
-    },
-  ) {
+  async startFirstStep(tx: Prisma.TransactionClient, input: OpenStepInput) {
     const step = await tx.workflowStep.findUnique({
-      where: { workflowId_stepIndex: { workflowId, stepIndex: 1 } },
+      where: {
+        workflowId_stepIndex: { workflowId: input.workflowId, stepIndex: 1 },
+      },
     });
     if (!step || step.conditions !== null) {
       throw new ConflictException({
@@ -52,6 +60,15 @@ export class WorkflowExecutionService {
         message: 'Bước duyệt đầu tiên chưa được cấu hình hợp lệ.',
       });
     }
+    return this.openStep(tx, step, null, input);
+  }
+
+  private async openStep(
+    tx: Prisma.TransactionClient,
+    step: WorkflowStep,
+    conditionMatched: boolean | null,
+    { requestId, workflowId, requesterAssignmentId, at }: OpenStepInput,
+  ) {
     const parsed = readApproverRules(step.approverRules);
     if (parsed.kind !== 'valid') {
       throw new ConflictException({
@@ -83,6 +100,7 @@ export class WorkflowExecutionService {
         workflowId,
         workflowStepId: step.id,
         enteredAt: at,
+        conditionMatched,
         status: result.blocked ? 'BLOCKED' : 'RUNNING',
         blockedReason: result.blocked ? 'NO_ELIGIBLE_APPROVER' : null,
         tasks: result.blocked
@@ -101,6 +119,92 @@ export class WorkflowExecutionService {
       select: stepRunSummary,
     });
     return summarizeStepRun(run);
+  }
+
+  async completeApprovedStep(
+    tx: Prisma.TransactionClient,
+    stepRunId: string,
+    at: Date,
+  ) {
+    const run = await tx.workflowStepRun.findUniqueOrThrow({
+      where: { id: stepRunId },
+      select: {
+        workflowId: true,
+        step: { select: { stepIndex: true, mode: true } },
+        request: {
+          select: {
+            id: true,
+            requesterAssignmentId: true,
+            formData: true,
+            templateRevision: {
+              select: {
+                fields: { select: { key: true, type: true, options: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    await tx.workflowStepRun.update({
+      where: { id: stepRunId },
+      data: { status: 'APPROVED', completedAt: at },
+    });
+    if (run.step.mode === 'ANY') {
+      await tx.approvalTask.updateMany({
+        where: { stepRunId, status: 'PENDING' },
+        data: { status: 'CANCELLED' },
+      });
+    }
+
+    const { request, workflowId } = run;
+    const steps = await tx.workflowStep.findMany({
+      where: { workflowId, stepIndex: { gt: run.step.stepIndex } },
+      orderBy: { stepIndex: 'asc' },
+    });
+    const input = {
+      requestId: request.id,
+      workflowId,
+      requesterAssignmentId: request.requesterAssignmentId,
+      at,
+    };
+    const values = readSnapshotValues(request.formData);
+    for (const step of steps) {
+      const condition = evaluateWorkflowConditions(
+        step.conditions,
+        step.conditionMode,
+        request.templateRevision.fields,
+        values,
+      );
+      if (condition.kind === 'invalid') {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_STEP_CONDITIONS_INVALID',
+          message:
+            'Điều kiện của bước duyệt tiếp theo chưa được cấu hình hợp lệ.',
+        });
+      }
+      if (condition.matched !== false) {
+        await this.openStep(tx, step, condition.matched, input);
+        return;
+      }
+
+      await tx.workflowStepRun.create({
+        data: {
+          requestId: request.id,
+          workflowId,
+          workflowStepId: step.id,
+          status: 'SKIPPED',
+          conditionMatched: false,
+          enteredAt: at,
+          completedAt: at,
+        },
+      });
+    }
+
+    await tx.request.update({
+      where: { id: request.id },
+      data: { status: 'APPROVED', decidedAt: at },
+    });
   }
 
   async findLatestStep(tx: Prisma.TransactionClient, requestId: string) {
