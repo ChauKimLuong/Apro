@@ -51,7 +51,9 @@ const approvalTaskDetailSelect = {
           submittedAt: true,
           decidedAt: true,
           formData: true,
-          requester: { select: approvalRequesterSelect },
+          requester: {
+            select: { ...approvalRequesterSelect, organizationalUnitId: true },
+          },
         },
       },
     },
@@ -61,6 +63,8 @@ const approvalTaskDetailSelect = {
 export type ApprovalTaskDetailRecord = Prisma.ApprovalTaskGetPayload<{
   select: typeof approvalTaskDetailSelect;
 }>;
+
+type TaskDecision = 'APPROVED' | 'REJECTED';
 
 export function isPendingApproval(task: ApprovalTaskDetailRecord) {
   return (
@@ -112,6 +116,21 @@ export class ApprovalInboxRepository {
     };
   }
 
+  private hasRejectPermission(
+    tx: Prisma.TransactionClient,
+    task: ApprovalTaskDetailRecord,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.authorization.hasPermissionForUnit(
+      userId,
+      actorAssignmentId,
+      'REQUEST_REJECT',
+      task.stepRun.request.requester.organizationalUnitId,
+      tx,
+    );
+  }
+
   list(userId: string, actorAssignmentId: string) {
     return this.database.$transaction(
       async (tx) => {
@@ -158,16 +177,19 @@ export class ApprovalInboxRepository {
           where: { ...scope, id: taskId },
           select: approvalTaskDetailSelect,
         });
-        return task
-          ? ({ kind: 'found', task } as const)
-          : ({ kind: 'not_found' } as const);
+        if (!task) return { kind: 'not_found' } as const;
+        const canReject =
+          isPendingApproval(task) &&
+          (await this.hasRejectPermission(tx, task, userId, actorAssignmentId));
+        return { kind: 'found', task, canReject } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );
   }
 
-  approve(
+  decideTask(
     taskId: string,
+    decision: TaskDecision,
     comment: string | null,
     userId: string,
     actorAssignmentId: string,
@@ -198,9 +220,15 @@ export class ApprovalInboxRepository {
           select: approvalTaskDetailSelect,
         });
         if (!task) return { kind: 'not_found' } as const;
+        if (
+          decision === 'REJECTED' &&
+          !(await this.hasRejectPermission(tx, task, userId, actorAssignmentId))
+        ) {
+          return { kind: 'reject_forbidden' } as const;
+        }
 
         if (
-          task.status === 'APPROVED' &&
+          task.status === decision &&
           task.actorAssignmentId === actorAssignmentId &&
           task.decisionComment === comment
         ) {
@@ -208,7 +236,7 @@ export class ApprovalInboxRepository {
             tx,
             task.requestId,
           );
-          return { kind: 'approved', task, currentStep } as const;
+          return { kind: 'decided', task, currentStep } as const;
         }
         if (!isPendingApproval(task)) return { kind: 'conflict' } as const;
 
@@ -216,7 +244,7 @@ export class ApprovalInboxRepository {
         const updated = await tx.approvalTask.updateMany({
           where: { id: taskId, status: 'PENDING' },
           data: {
-            status: 'APPROVED',
+            status: decision,
             actorAssignmentId,
             decisionComment: comment,
             decidedAt: at,
@@ -224,15 +252,28 @@ export class ApprovalInboxRepository {
         });
         if (updated.count !== 1) return { kind: 'conflict' } as const;
 
+        const mode = task.stepRun.step.mode;
+        const completesWithOneDecision =
+          decision === 'APPROVED' ? mode === 'ANY' : mode === 'ALL';
         const stepFinished =
-          task.stepRun.step.mode === 'ANY' ||
+          completesWithOneDecision ||
           (await tx.approvalTask.count({
-            where: { stepRunId: task.stepRunId, status: { not: 'APPROVED' } },
+            where: { stepRunId: task.stepRunId, status: { not: decision } },
           })) === 0;
-        if (stepFinished)
-          await this.execution.completeApprovedStep(tx, task.stepRunId, at);
+        if (stepFinished) {
+          if (decision === 'APPROVED') {
+            await this.execution.completeApprovedStep(tx, task.stepRunId, at);
+          } else {
+            await this.execution.completeRejectedStep(
+              tx,
+              task.stepRunId,
+              task.requestId,
+              at,
+            );
+          }
+        }
 
-        const approved = await tx.approvalTask.findUniqueOrThrow({
+        const decided = await tx.approvalTask.findUniqueOrThrow({
           where: { id: taskId },
           select: approvalTaskDetailSelect,
         });
@@ -240,7 +281,7 @@ export class ApprovalInboxRepository {
           tx,
           task.requestId,
         );
-        return { kind: 'approved', task: approved, currentStep } as const;
+        return { kind: 'decided', task: decided, currentStep } as const;
       },
       { isolationLevel: 'ReadCommitted' },
     );

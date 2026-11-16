@@ -16,6 +16,7 @@ import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
 import { ApprovalInboxService } from './approval-inbox.service';
 import { ApproveTaskDto } from './dto/approve-task.dto';
+import { RejectTaskDto } from './dto/reject-task.dto';
 
 const taskIdPipe = new ParseUUIDPipe({
   version: '4',
@@ -59,6 +60,21 @@ export class ApprovalInboxController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.inbox.approve(
+      taskId,
+      input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post(':taskId/reject')
+  @HttpCode(200)
+  reject(
+    @Param('taskId', taskIdPipe) taskId: string,
+    @Body() input: RejectTaskDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inbox.reject(
       taskId,
       input,
       request.authUser.id,

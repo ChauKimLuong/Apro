@@ -231,6 +231,17 @@ describe('Request drafts (local e2e)', () => {
     });
   }
 
+  function rejectTask(
+    account: Account,
+    taskId: string,
+    body: Record<string, unknown>,
+  ) {
+    return agent(account)
+      .post(`${approvalTasksPath}/${taskId}/reject`)
+      .set(assignmentHeader, accounts[account])
+      .send(body);
+  }
+
   async function activateWorkflow(
     formTemplateId: string,
     templateVersion: number,
@@ -2155,6 +2166,196 @@ describe('Request drafts (local e2e)', () => {
     expect([approved.status, cancelled.status].sort()).toEqual([200, 409]);
     const outcome = approved.status === 200 ? 'APPROVED' : 'CANCELLED';
     expect((await findTask(id, 'dung')).status).toBe(outcome);
+    expect(
+      (await database.request.findUniqueOrThrow({ where: { id } })).status,
+    ).toBe(outcome);
+    expect(
+      (
+        await database.workflowStepRun.findUniqueOrThrow({
+          where: { id: task.stepRunId },
+        })
+      ).status,
+    ).toBe(outcome);
+  });
+
+  it('ends an ALL step on rejection, preserves earlier approvals and returns the saved decision on retry', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Ba người duyệt',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: accounts.an },
+          { type: 'ASSIGNMENT', assignmentId: accounts.binh },
+        ],
+      },
+      {
+        name: 'Bước kế tiếp',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+      },
+    ]);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const dungTask = await findTask(id, 'dung');
+    const anTask = await findTask(id, 'an');
+    await approveTask('an', anTask.id).expect(200);
+    const previousApproval = await findTask(id, 'an');
+
+    const response = await rejectTask('dung', dungTask.id, {
+      reason: '  Thiếu chứng từ  ',
+    }).expect(200);
+    expect(response.body).toMatchObject({
+      task: {
+        id: dungTask.id,
+        status: 'REJECTED',
+        decisionComment: 'Thiếu chứng từ',
+        actorAssignmentId: accounts.dung,
+      },
+      step: { status: 'REJECTED' },
+      request: { id, status: 'REJECTED' },
+      canApprove: false,
+      canReject: false,
+    });
+    const decision = await findTask(id, 'dung');
+    expect(decision.decidedAt).toBeInstanceOf(Date);
+    expect(await findTask(id, 'an')).toEqual(previousApproval);
+    expect(await findTask(id, 'binh')).toMatchObject({
+      status: 'CANCELLED',
+      decidedAt: null,
+    });
+    const runs = await database.workflowStepRun.findMany({
+      where: { requestId: id },
+    });
+    expect(runs.map(({ status }) => status)).toEqual(['REJECTED']);
+    expect(runs[0].completedAt).toEqual(decision.decidedAt);
+
+    const retry = await rejectTask('dung', dungTask.id, {
+      reason: 'Thiếu chứng từ',
+    }).expect(200);
+    expect(retry.body).toEqual(response.body);
+    expect(await findTask(id, 'dung')).toEqual(decision);
+    await rejectTask('dung', dungTask.id, { reason: 'Lý do khác' }).expect(409);
+  });
+
+  it.each(['APPROVED', 'REJECTED'] as const)(
+    'keeps an ANY step open after one rejection and accepts a final %s decision',
+    async (outcome) => {
+      const formTemplateId = await publishCompanyTemplate(1, editableFields);
+      await activateWorkflow(formTemplateId, 1, [
+        {
+          name: 'Một người duyệt',
+          mode: 'ANY',
+          approverRules: [
+            { type: 'DIRECT_MANAGER' },
+            { type: 'ASSIGNMENT', assignmentId: accounts.an },
+          ],
+        },
+      ]);
+      const { id, draftVersion } = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', id, draftVersion).expect(200);
+      const dungTask = await findTask(id, 'dung');
+      const anTask = await findTask(id, 'an');
+
+      await rejectTask('dung', dungTask.id, { reason: 'Cần đối chiếu lại' })
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            task: { status: 'REJECTED' },
+            step: { status: 'RUNNING' },
+            request: { status: 'PENDING', decidedAt: null },
+          });
+        });
+      const firstDecision = await findTask(id, 'dung');
+      expect((await findTask(id, 'an')).status).toBe('PENDING');
+
+      const finalDecision =
+        outcome === 'APPROVED'
+          ? approveTask('an', anTask.id)
+          : rejectTask('an', anTask.id, { reason: 'Cần bổ sung thông tin' });
+      await finalDecision.expect(200).expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          task: { status: outcome },
+          step: { status: outcome },
+          request: { status: outcome },
+        });
+      });
+      expect(await findTask(id, 'dung')).toEqual(firstDecision);
+    },
+  );
+
+  it('requires a nonblank rejection reason and the separate REQUEST_REJECT permission', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await findTask(id, 'dung');
+    for (const body of [
+      {},
+      { reason: '   ' },
+      { reason: 123 },
+      { reason: 'x'.repeat(1001) },
+    ]) {
+      await rejectTask('dung', task.id, body).expect(400);
+    }
+    await rejectTask('an', task.id, { reason: 'Sai người xử lý' }).expect(404);
+    await getApprovalTask('dung', task.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ canApprove: true, canReject: true });
+      });
+
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUEST_APPROVER' },
+      select: { id: true },
+    });
+    const permission = await database.permission.findUniqueOrThrow({
+      where: { code: 'REQUEST_REJECT' },
+      select: { id: true },
+    });
+    const link = { systemRoleId: role.id, permissionId: permission.id };
+    await database.rolePermission.delete({
+      where: { systemRoleId_permissionId: link },
+    });
+    try {
+      await getApprovalTask('dung', task.id)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ canApprove: true, canReject: false });
+        });
+      await rejectTask('dung', task.id, { reason: 'Thiếu giấy tờ' })
+        .expect(403)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'APPROVAL_TASK_REJECT_FORBIDDEN',
+          });
+        });
+      expect(await findTask(id, 'dung')).toEqual(task);
+    } finally {
+      await database.rolePermission.create({ data: link });
+    }
+  });
+
+  it('records exactly one decision when approval and rejection race on the same task', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await findTask(id, 'dung');
+    const [approved, rejected] = await Promise.all([
+      approveTask('dung', task.id, { comment: 'Đã kiểm tra' }),
+      rejectTask('dung', task.id, { reason: 'Thiếu chứng từ' }),
+    ]);
+    expect([approved.status, rejected.status].sort()).toEqual([200, 409]);
+    const outcome = approved.status === 200 ? 'APPROVED' : 'REJECTED';
+    const recorded = await findTask(id, 'dung');
+    expect(recorded).toMatchObject({
+      status: outcome,
+      actorAssignmentId: accounts.dung,
+      decisionComment:
+        outcome === 'APPROVED' ? 'Đã kiểm tra' : 'Thiếu chứng từ',
+    });
     expect(
       (await database.request.findUniqueOrThrow({ where: { id } })).status,
     ).toBe(outcome);

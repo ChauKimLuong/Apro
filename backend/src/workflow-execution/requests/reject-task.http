@@ -1,0 +1,55 @@
+@baseUrl = http://127.0.0.1:3004
+@dungAssignmentId = 20000000-0000-4000-8000-000000000104
+
+# Bật cookie jar. Nếu cần seed lại, chạy từ backend:
+# node --env-file=.env prisma/seed-provisioning.cjs --approvers-only
+# Dùng start-workflow-on-submit.http để Hà gửi đơn mới.
+
+### Đăng nhập Dũng
+# @prompt dungPassword Mật khẩu hiện tại của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Tìm task của đơn Hà
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Lý do trống - 400
+# @prompt taskId ID nhiệm vụ của đơn Hà
+POST {{baseUrl}}/approval-tasks/{{taskId}}/reject
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{ "reason": "  " }
+
+### Từ chối - 200, task REJECTED
+# @name rejectedByDung
+# @prompt taskId ID nhiệm vụ của đơn Hà
+POST {{baseUrl}}/approval-tasks/{{taskId}}/reject
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{ "reason": "Vui lòng bổ sung chứng từ chi phí." }
+
+### Gửi lại cùng lý do - 200, giữ nguyên task.decidedAt
+POST {{baseUrl}}/approval-tasks/{{rejectedByDung.response.body.$.task.id}}/reject
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{ "reason": "Vui lòng bổ sung chứng từ chi phí." }
+
+### Gửi lại với lý do khác - 409 APPROVAL_TASK_ALREADY_HANDLED
+POST {{baseUrl}}/approval-tasks/{{rejectedByDung.response.body.$.task.id}}/reject
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{ "reason": "Lý do khác." }
+
+### Mở lại quyết định - 200, hiện lý do, canApprove và canReject false
+GET {{baseUrl}}/approval-tasks/{{rejectedByDung.response.body.$.task.id}}
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+# Với ALL, bước và đơn REJECTED ngay khi một người từ chối.
+# Với ANY, khi còn task PENDING, bước vẫn RUNNING và đơn vẫn PENDING.

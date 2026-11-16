@@ -207,6 +207,26 @@ export class WorkflowExecutionService {
     });
   }
 
+  async completeRejectedStep(
+    tx: Prisma.TransactionClient,
+    stepRunId: string,
+    requestId: string,
+    at: Date,
+  ) {
+    await tx.workflowStepRun.update({
+      where: { id: stepRunId },
+      data: { status: 'REJECTED', completedAt: at },
+    });
+    await tx.approvalTask.updateMany({
+      where: { stepRunId, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    await tx.request.update({
+      where: { id: requestId },
+      data: { status: 'REJECTED', decidedAt: at },
+    });
+  }
+
   async findLatestStep(tx: Prisma.TransactionClient, requestId: string) {
     const run = await tx.workflowStepRun.findFirst({
       where: { requestId },

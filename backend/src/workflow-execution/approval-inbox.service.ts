@@ -10,6 +10,7 @@ import {
   type ApprovalTaskDetailRecord,
 } from './approval-inbox.repository';
 import type { ApproveTaskDto } from './dto/approve-task.dto';
+import type { RejectTaskDto } from './dto/reject-task.dto';
 
 function approvalInboxForbidden() {
   return new ForbiddenException({
@@ -27,7 +28,10 @@ function approvalTaskNotFound() {
   });
 }
 
-function formatApprovalDetail(record: ApprovalTaskDetailRecord) {
+function formatApprovalDetail(
+  record: ApprovalTaskDetailRecord,
+  canReject: boolean,
+) {
   const { stepRun, ...task } = record;
   const { step, request } = stepRun;
   const { requester, ...requestData } = request;
@@ -40,6 +44,7 @@ function formatApprovalDetail(record: ApprovalTaskDetailRecord) {
       requesterUnitName: requester.organizationalUnit.name,
     },
     canApprove: isPendingApproval(record),
+    canReject,
   };
 }
 
@@ -76,7 +81,7 @@ export class ApprovalInboxService {
     );
     if (result.kind === 'forbidden') throw approvalInboxForbidden();
     if (result.kind === 'not_found') throw approvalTaskNotFound();
-    return formatApprovalDetail(result.task);
+    return formatApprovalDetail(result.task, result.canReject);
   }
 
   async approve(
@@ -85,14 +90,45 @@ export class ApprovalInboxService {
     userId: string,
     actorAssignmentId: string,
   ) {
-    const result = await this.inbox.approve(
+    const result = await this.inbox.decideTask(
       taskId,
+      'APPROVED',
       input.comment?.trim() || null,
       userId,
       actorAssignmentId,
     );
+    return this.formatDecision(result, 'Đã duyệt nhiệm vụ.');
+  }
+
+  async reject(
+    taskId: string,
+    input: RejectTaskDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.inbox.decideTask(
+      taskId,
+      'REJECTED',
+      input.reason,
+      userId,
+      actorAssignmentId,
+    );
+    return this.formatDecision(result, 'Đã ghi nhận từ chối nhiệm vụ.');
+  }
+
+  private formatDecision(
+    result: Awaited<ReturnType<ApprovalInboxRepository['decideTask']>>,
+    message: string,
+  ) {
     if (result.kind === 'forbidden') throw approvalInboxForbidden();
     if (result.kind === 'not_found') throw approvalTaskNotFound();
+    if (result.kind === 'reject_forbidden') {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'APPROVAL_TASK_REJECT_FORBIDDEN',
+        message: 'Phân công đang chọn không có quyền từ chối nhiệm vụ này.',
+      });
+    }
     if (result.kind === 'conflict') {
       throw new ConflictException({
         statusCode: 409,
@@ -101,8 +137,8 @@ export class ApprovalInboxService {
       });
     }
     return {
-      message: 'Đã duyệt nhiệm vụ.',
-      ...formatApprovalDetail(result.task),
+      message,
+      ...formatApprovalDetail(result.task, false),
       currentStep: result.currentStep,
     };
   }

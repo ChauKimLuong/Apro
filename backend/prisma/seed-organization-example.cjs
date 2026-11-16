@@ -229,17 +229,25 @@ async function seedExampleApprovers(tx, effectiveFrom) {
     update: {},
     create: { code: 'REQUEST_APPROVER', name: 'Người duyệt đơn' },
   });
-  const permission = await tx.permission.upsert({
-    where: { code: 'REQUEST_APPROVE' },
-    update: {},
-    create: { code: 'REQUEST_APPROVE', name: 'Duyệt đơn' },
-  });
-  const rolePermission = { systemRoleId: role.id, permissionId: permission.id };
-  await tx.rolePermission.upsert({
-    where: { systemRoleId_permissionId: rolePermission },
-    update: {},
-    create: rolePermission,
-  });
+  for (const data of [
+    { code: 'REQUEST_APPROVE', name: 'Duyệt đơn' },
+    { code: 'REQUEST_REJECT', name: 'Từ chối đơn' },
+  ]) {
+    const permission = await tx.permission.upsert({
+      where: { code: data.code },
+      update: {},
+      create: data,
+    });
+    const rolePermission = {
+      systemRoleId: role.id,
+      permissionId: permission.id,
+    };
+    await tx.rolePermission.upsert({
+      where: { systemRoleId_permissionId: rolePermission },
+      update: {},
+      create: rolePermission,
+    });
+  }
 
   for (const person of roster.filter(
     ({ canApproveRequests }) => canApproveRequests,
