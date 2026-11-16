@@ -1,9 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ErrorBox, Loading } from '@/components/shared';
 import { useResource } from '@/lib/api/use-resource';
+import { loadOwnRequest, loadTask } from '@/features/requests/api';
+import { useSession } from '@/features/auth/hooks/use-session';
 import type { RequestItem } from '@/features/requests/types';
 import { requestHref } from '@/features/requests/request-navigation';
 import { DocumentPaper } from './document-paper';
@@ -12,7 +14,10 @@ import { printDocument } from '../print-document';
 import { DocumentAppearance, DocumentInkSelect, type DocumentInkMode } from './document-appearance';
 
 export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; backHref?: string }) {
-  const resource = useResource<RequestItem>('requests/' + id);
+  const { actor } = useSession();
+  const load = useCallback((key: string, signal: AbortSignal) =>
+    (backHref.startsWith('/inbox/') ? loadTask : loadOwnRequest)(key, actor, signal), [actor, backHref]);
+  const resource = useResource<RequestItem>(id, load);
   const source = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState(false);
   const [zoom, setZoom] = useState<number | 'fit'>('fit');

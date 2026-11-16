@@ -32,7 +32,7 @@ export function WorkflowProgress({ request: r }: { request: RequestItem }) {
       </label>
       {r.instance.definition.steps.map((s, index) => {
         const run = r.steps.find((x) => x.round === current && x.step_id === s.id),
-          tasks = r.tasks.filter((t) => t.round === current && t.step_index === index);
+          tasks = r.tasks.filter((t) => t.round === current && t.step_index === index + 1);
         return (
           <div className="workflow-progress-step" key={s.id}>
             <div className="workflow-section-heading">

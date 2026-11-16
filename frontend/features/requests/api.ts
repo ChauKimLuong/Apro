@@ -102,6 +102,16 @@ function snapshot(request: RequestRecord, actor: Actor, owned: boolean): Request
   };
 }
 
+function progressTasks(round: number, step: ProgressStep): ApprovalTask[] {
+  return step.tasks.map((task, index) => ({
+    id: [round, step.stepIndex, index].join('-'),
+    status: task.status === 'REVISION_REQUESTED' ? 'RETURNED' : task.status,
+    step_index: step.stepIndex, round, step_name: step.name, assignee_assignment_id: '',
+    assignee_snapshot: { name: task.assigneeName },
+    decided_at: task.decidedAt, comment: task.rejectionReason,
+  }));
+}
+
 export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSignal): Promise<RequestDetail> {
   const path = 'requests/' + encodeURIComponent(id);
   const get = <T>(suffix: string) => api<T>(path + suffix, 'GET', undefined, { signal });
@@ -111,9 +121,51 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 404) throw error;
   }
+  const [detail, progress] = await Promise.all([get<RequestResponse>('/submitted'), get<Progress>('/progress')]);
+  const request = snapshot(detail.request, actor, true);
+  const rounds = await Promise.all(progress.rounds.map(({ round }) => get<Round>('/submissions/' + round)));
+  const submissions: Submission[] = rounds.map((item) => ({
+    id: String(item.round), round: item.round, submitted_at: item.submittedAt,
+    form_data_snapshot: item.formData.values,
+    requester_snapshot: { name: actor.fullName, position: actor.positionName, unit: actor.unitName },
+  }));
+  const steps = progress.steps.map((item) => ({
+    id: String(item.stepIndex), name: item.name, mode: item.mode, assignees: [],
+  }));
+  const runs = progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step): StepRun[] => {
+    const status = ({ RUNNING: 'ACTIVE', BLOCKED: 'ACTIVE', REVISION_REQUESTED: 'RETURNED' } as Record<string, StepRun['status']>)[step.status] ?? step.status;
+    return ['ACTIVE', 'SKIPPED', 'APPROVED', 'REJECTED', 'RETURNED', 'CANCELLED'].includes(status)
+      ? [{ id: round + '-' + step.stepIndex, step_id: String(step.stepIndex), round, status: status as StepRun['status'] }]
+      : [];
+  }));
+  return {
+    ...request, canCancel: detail.canCancel, submissions, steps: runs,
+    tasks: progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step) => progressTasks(round, step))),
+    instance: progress.workflowVersion ? {
+      id: detail.request.workflow?.id ?? id, current_round: progress.currentRound,
+      workflow_version: progress.workflowVersion,
+      status: request.status === 'PENDING' ? 'RUNNING' : request.status === 'DRAFT' ? 'BLOCKED' : request.status,
+      definition: { schemaVersion: 1, steps },
+    } : null,
+  };
+}
 
-  const detail = await get<RequestResponse>('/submitted');
-  return { ...snapshot(detail.request, actor, true), canCancel: detail.canCancel };
+export async function loadTask(id: string, actor: Actor, signal?: AbortSignal) {
+  const data = await api<TaskResponse>('approval-tasks/' + encodeURIComponent(id), 'GET', undefined, { signal });
+  const { task, step } = data;
+  const request = snapshot(data.request, actor, false);
+  return {
+    ...request, id, taskId: id, requestId: data.request.id, submissionRound: data.round,
+    canApprove: data.canApprove, canReject: data.canReject,
+    approver_name: actor.fullName, approver_position: actor.positionName, decided_at: task.decidedAt,
+    decision_comment: task.decisionComment,
+    tasks: [{
+      id: task.id, status: task.status === 'REVISION_REQUESTED' ? 'RETURNED' as const : task.status,
+      step_index: step.stepIndex, round: data.round, step_name: step.name, assignee_assignment_id: actor.assignmentId,
+      assignee_snapshot: { name: actor.fullName, position: actor.positionName, unit: actor.unitName },
+      due_at: task.dueAt, decided_at: task.decidedAt, comment: task.decisionComment,
+    }],
+  } satisfies RequestDetail;
 }
 
 export function saveNewRequest(payload: { formTemplateId: string; templateVersion: number; values: FormData }, submit: boolean, files: File[], requestId?: string) {

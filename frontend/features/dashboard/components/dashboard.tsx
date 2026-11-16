@@ -19,7 +19,8 @@ import { fmtDate } from '@/lib/format';
 import styles from './dashboard.module.css';
 import { WorkloadChart } from './workload-chart';
 import { useCallback } from 'react';
-import { loadDashboard, type DashboardData } from '../api';
+import type { DashboardData } from '../api';
+import { loadAproDashboard } from '../apro-dashboard';
 
 const number = (value: number) => new Intl.NumberFormat('vi-VN').format(value);
 
@@ -27,8 +28,8 @@ export function Dashboard() {
   const { actor } = useSession();
   const approver = can(actor, 'REQUEST_APPROVE');
   const loader = useCallback(
-    (path: string, signal: AbortSignal) => loadDashboard(path, signal, !approver),
-    [approver],
+    (_path: string, signal: AbortSignal) => loadAproDashboard(actor, signal),
+    [actor],
   );
   const { data: d, error, loading, reload } = useResource<DashboardData>('dashboard', loader);
   if (loading) return <Loading />;

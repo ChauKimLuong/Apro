@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { Empty, ErrorBox, Loading, Pagination, Search } from '@/components/shared';
 import { FilterSelect } from '@/components/shared/filter-controls';
@@ -11,7 +11,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
 import { RequestTable } from '@/features/requests/components/request-table';
 import { RequestSummary } from '@/features/requests/types';
-import { api } from '@/lib/api/client';
+import { loadRequestList } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import { fmtDate } from '@/lib/format';
 import { downloadCsv } from '@/lib/format/csv';
@@ -37,7 +37,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       : '';
   const rawPage = searchParams.get('page') || '1';
   const page = /^\d+$/.test(rawPage) ? Math.max(1, Math.min(100000, Number(rawPage))) : 1;
-  const view = inbox ? 'inbox' : searchParams.get('view') === 'all' ? 'all' : 'mine';
+  const view: string = inbox ? 'inbox' : 'mine';
   const [search, setSearch] = useState(query);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -70,8 +70,9 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       250,
     );
   }
+  const load = useCallback((path: string, signal: AbortSignal) => loadRequestList(path, actor, signal), [actor]);
   const params = new URLSearchParams({ view, status, search: query, page: String(page) }),
-    resource = useResource<RequestListResponse>('requests?' + params);
+    resource = useResource<RequestListResponse>('requests?' + params, load);
   const hasFilters = Boolean(search.trim()) || (!inbox && Boolean(status));
   const loading = resource.loading || search.trim() !== query;
   const correctPage = useEffectEvent((lastPage: number) => {
@@ -92,8 +93,8 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       let rows: RequestSummary[] = [];
       let p = 1;
       while (true) {
-        const x = await api<RequestListResponse>(
-          'requests?' + new URLSearchParams({ view, status, search: query, page: String(p++) }),
+        const x = await loadRequestList(
+          'requests?' + new URLSearchParams({ view, status, search: query, page: String(p++) }), actor,
         );
         rows.push(...x.items);
         if (rows.length >= x.total || !x.items.length) break;
@@ -143,7 +144,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       aria-label={inbox ? 'Hộp phê duyệt' : 'Yêu cầu của tôi'}
     >
       <h1 className="sr-only">{inbox ? 'Hộp phê duyệt' : 'Yêu cầu của tôi'}</h1>
-      {!inbox && can(actor, 'REQUEST_VIEW') && (
+      {!inbox && false && (
         <div className="directory-tabs requests-scope" role="group" aria-label="Phạm vi yêu cầu">
           <button
             type="button"

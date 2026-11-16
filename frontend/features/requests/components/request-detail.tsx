@@ -35,13 +35,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { loadActiveTemplate } from '@/features/forms/catalog';
-import { loadOwnRequest } from '../api';
+import { loadOwnRequest, loadTask } from '../api';
 import { requestHref, requestListHref, type RequestSource } from '../request-navigation';
 
 export function RequestDetail({ id, source = 'requests' }: { id: string; source?: RequestSource }) {
   const { actor, confirm } = useSession();
   const load = useCallback((key: string, signal: AbortSignal) =>
-    loadOwnRequest(key, actor, signal), [actor]);
+    (source === 'inbox' ? loadTask : loadOwnRequest)(key, actor, signal), [actor, source]);
   const resource = useResource<RequestItem>(id, load),
     action = useAction(),
     router = useRouter(),
@@ -410,7 +410,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                       ? (comment.trim() ? { comment: comment.trim() } : {})
                       : { reason: comment.trim() };
                     await api('approval-tasks/' + encodeURIComponent(task.id) + '/' + operation, 'POST', body);
-                    resource.reload();
+                    resource.setData(await loadTask(id, actor));
                     window.dispatchEvent(new Event('flowpilot:notifications-changed'));
                   },
                   decision === 'APPROVED'
