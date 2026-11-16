@@ -719,7 +719,15 @@ describe('Request drafts (local e2e)', () => {
     const haRequest = await openReadyDraft(formTemplateId);
     await getRequestAuditLogs('an', haRequest.id).expect(404);
     await submitDraft('ha', haRequest.id, haRequest.draftVersion).expect(200);
-    await getRequestAuditLogs('an', haRequest.id).expect(200, { data: [] });
+    const versionInfo = {
+      templateName: firstName,
+      templateVersion: 1,
+      workflowVersion: 1,
+    };
+    await getRequestAuditLogs('an', haRequest.id).expect(200, {
+      request: versionInfo,
+      data: [],
+    });
 
     const dungTask = await findTask(haRequest.id, 'dung');
     const binhTask = await findTask(haRequest.id, 'binh');
@@ -762,7 +770,10 @@ describe('Request drafts (local e2e)', () => {
         values: readyValues,
       })
       .expect(201);
-    await getRequestAuditLogs('an', companyRequestId).expect(200, { data: [] });
+    await getRequestAuditLogs('an', companyRequestId).expect(200, {
+      request: versionInfo,
+      data: [],
+    });
 
     const permission = await database.permission.findUniqueOrThrow({
       where: { code: 'AUDIT_LOG_VIEW' },

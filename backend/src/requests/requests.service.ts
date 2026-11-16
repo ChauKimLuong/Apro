@@ -257,6 +257,7 @@ export class RequestsService {
     if (result.kind === 'not_found') throw submittedRequestNotFound();
 
     return {
+      request: result.request,
       data: result.logs.map(({ actor, ...log }) => ({
         ...log,
         actorName: actor.user.fullName,

@@ -522,7 +522,13 @@ export class RequestsRepository {
 
         const request = await tx.request.findFirst({
           where: { id, submittedAt: { not: null } },
-          select: { id: true, requesterAssignmentId: true },
+          select: {
+            id: true,
+            requesterAssignmentId: true,
+            templateVersion: true,
+            templateRevision: { select: { name: true } },
+            workflow: { select: { version: true } },
+          },
         });
         if (!request) return { kind: 'not_found' } as const;
 
@@ -554,7 +560,15 @@ export class RequestsRepository {
           },
         });
 
-        return { kind: 'found', logs } as const;
+        return {
+          kind: 'found',
+          logs,
+          request: {
+            templateName: request.templateRevision.name,
+            templateVersion: request.templateVersion,
+            workflowVersion: request.workflow?.version ?? null,
+          },
+        } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
