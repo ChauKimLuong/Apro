@@ -180,6 +180,16 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, assignmentId);
   }
 
+  function getProgress(
+    account: Account,
+    id: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${requestsPath}/${id}/progress`)
+      .set(assignmentHeader, assignmentId);
+  }
+
   function submitDraft(
     account: Account,
     id: string,
@@ -1054,6 +1064,20 @@ describe('Request drafts (local e2e)', () => {
         tasks.map(({ assigneeAssignmentId }) => assigneeAssignmentId),
       ).toEqual(taskCount ? [dungAssignmentId] : []);
       if (expected === 'BLOCKED') {
+        await getProgress('ha', id)
+          .expect(200)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({
+              currentStepIndex: 1,
+              steps: [
+                {
+                  status: 'BLOCKED',
+                  blockedReason: 'NO_ELIGIBLE_APPROVER',
+                  tasks: [],
+                },
+              ],
+            });
+          });
         await cancelRequest('ha', id, 'PENDING').expect(200);
         await getSubmitted('ha', id)
           .expect(200)
@@ -1543,6 +1567,15 @@ describe('Request drafts (local e2e)', () => {
           request: { id: latest.id, status: 'CANCELLED' },
         });
       });
+    await getProgress('ha', latest.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          status: 'CANCELLED',
+          currentStepIndex: null,
+          steps: [{ status: 'CANCELLED', tasks: [{ status: 'CANCELLED' }] }],
+        });
+      });
     for (const id of [cancelledDraft.id, draft.id, randomUUID()]) {
       await getSubmitted('ha', id)
         .expect(404)
@@ -1561,16 +1594,21 @@ describe('Request drafts (local e2e)', () => {
     for (const route of [
       `${requestsPath}/submitted`,
       `${requestsPath}/${id}/submitted`,
+      `${requestsPath}/${id}/progress`,
     ]) {
       await request(app.getHttpServer()).get(route).expect(401);
       await agent('ha').get(route).expect(400);
     }
     await getSubmitted('ha', 'khong-hop-le').expect(400);
+    await getProgress('ha', 'khong-hop-le').expect(400);
     await listSubmitted('ha', haSecondaryAssignmentId).expect(200, {
       data: [],
     });
     await getSubmitted('ha', id, haSecondaryAssignmentId).expect(404);
     await getSubmitted('chi', id).expect(404);
+    await getProgress('ha', id, haSecondaryAssignmentId).expect(404);
+    await getProgress('chi', id).expect(404);
+    await getProgress('chi', id, accounts.ha).expect(403);
     await listSubmitted('chi', accounts.ha).expect(403);
     await getSubmitted('chi', id, accounts.ha)
       .expect(403)
@@ -1595,6 +1633,9 @@ describe('Request drafts (local e2e)', () => {
       const { data: items } = list.body as { data: Array<{ id: string }> };
       expect(items.map((item) => item.id)).toContain(id);
       await getSubmitted('ha', id).expect(200);
+      await getProgress('ha', id)
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
     } finally {
       await database.roleAssignment.update({
         where: { id: grant.id },
@@ -1609,12 +1650,45 @@ describe('Request drafts (local e2e)', () => {
     try {
       await listSubmitted('ha').expect(403);
       await getSubmitted('ha', id).expect(403);
+      await getProgress('ha', id).expect(403);
     } finally {
       await database.employeeAssignment.update({
         where: { id: accounts.ha },
         data: { endedAt: null },
       });
     }
+  });
+
+  it('returns no execution history for an older submitted request, and hides draft or missing requests', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const workflowId = await activateWorkflow(formTemplateId, 1);
+    const { id } = await openReadyDraft(formTemplateId);
+
+    for (const requestId of [id, randomUUID()]) {
+      await getProgress('ha', requestId)
+        .expect(404)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'SUBMITTED_REQUEST_NOT_FOUND' });
+        });
+    }
+
+    // Recreate the state written by M05 before step runs were introduced.
+    const submittedAt = new Date();
+    await database.request.update({
+      where: { id },
+      data: { workflowId, submittedAt, status: 'PENDING' },
+    });
+
+    await getProgress('ha', id).expect(200, {
+      requestId: id,
+      status: 'PENDING',
+      submittedAt: submittedAt.toISOString(),
+      decidedAt: null,
+      workflowVersion: 1,
+      hasExecution: false,
+      currentStepIndex: null,
+      steps: [],
+    });
   });
 
   it('gives An permission to create drafts and keeps template deactivation independent', async () => {
@@ -2120,7 +2194,26 @@ describe('Request drafts (local e2e)', () => {
     await submitDraft('ha', id, draftVersion).expect(200);
     await activateWorkflow(formTemplateId, 1);
 
-    await approveTask('dung', (await findTask(id, 'dung')).id)
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          requestId: id,
+          status: 'PENDING',
+          workflowVersion: 1,
+          hasExecution: true,
+          currentStepIndex: 1,
+          steps: [
+            { stepIndex: 1, status: 'RUNNING' },
+            { stepIndex: 2, status: 'NOT_STARTED', enteredAt: null, tasks: [] },
+            { stepIndex: 3, status: 'NOT_STARTED', enteredAt: null, tasks: [] },
+          ],
+        });
+      });
+
+    await approveTask('dung', (await findTask(id, 'dung')).id, {
+      comment: 'Ghi chú duyệt nội bộ',
+    })
       .expect(200)
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({
@@ -2145,10 +2238,57 @@ describe('Request drafts (local e2e)', () => {
       },
     ]);
     expect(runs[1].enteredAt).toEqual(runs[1].completedAt);
+    const progress = await getProgress('ha', id).expect(200);
+    expect(progress.body).toMatchObject({
+      status: 'PENDING',
+      workflowVersion: 1,
+      currentStepIndex: 3,
+      steps: [
+        {
+          name: 'Quản lý duyệt',
+          status: 'APPROVED',
+          tasks: [
+            {
+              assigneeName: expect.any(String) as string,
+              status: 'APPROVED',
+              rejectionReason: null,
+            },
+          ],
+        },
+        {
+          name: 'CFO duyệt chi phí cao',
+          status: 'SKIPPED',
+          conditionMatched: false,
+          tasks: [],
+        },
+        {
+          name: 'CFO xác nhận hồ sơ',
+          status: 'RUNNING',
+          conditionMatched: true,
+          tasks: [{ status: 'PENDING' }],
+        },
+      ],
+    });
+    expect(progress.text).not.toContain('Ghi chú duyệt nội bộ');
+    expect(progress.text).not.toMatch(/"formData"|"email"|"decisionComment"/);
+
     await approveTask('binh', (await findTask(id, 'binh')).id)
       .expect(200)
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({ request: { status: 'APPROVED' } });
+      });
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          status: 'APPROVED',
+          currentStepIndex: null,
+          steps: [
+            { status: 'APPROVED' },
+            { status: 'SKIPPED' },
+            { status: 'APPROVED' },
+          ],
+        });
       });
   });
 
@@ -2231,6 +2371,34 @@ describe('Request drafts (local e2e)', () => {
     expect(runs.map(({ status }) => status)).toEqual(['REJECTED']);
     expect(runs[0].completedAt).toEqual(decision.decidedAt);
 
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          status: 'REJECTED',
+          currentStepIndex: null,
+          steps: [
+            {
+              status: 'REJECTED',
+              tasks: expect.arrayContaining([
+                {
+                  assigneeName: expect.any(String) as string,
+                  status: 'REJECTED',
+                  decidedAt: decision.decidedAt?.toISOString(),
+                  rejectionReason: 'Thiếu chứng từ',
+                },
+              ]) as unknown,
+            },
+            {
+              status: 'NOT_REACHED',
+              enteredAt: null,
+              completedAt: null,
+              tasks: [],
+            },
+          ],
+        });
+      });
+
     const retry = await rejectTask('dung', dungTask.id, {
       reason: 'Thiếu chứng từ',
     }).expect(200);
@@ -2269,6 +2437,30 @@ describe('Request drafts (local e2e)', () => {
         });
       const firstDecision = await findTask(id, 'dung');
       expect((await findTask(id, 'an')).status).toBe('PENDING');
+      await getProgress('ha', id)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            status: 'PENDING',
+            currentStepIndex: 1,
+            steps: [
+              {
+                status: 'RUNNING',
+                mode: 'ANY',
+                tasks: expect.arrayContaining([
+                  expect.objectContaining({
+                    status: 'REJECTED',
+                    rejectionReason: 'Cần đối chiếu lại',
+                  }),
+                  expect.objectContaining({
+                    status: 'PENDING',
+                    rejectionReason: null,
+                  }),
+                ]) as unknown,
+              },
+            ],
+          });
+        });
 
       const finalDecision =
         outcome === 'APPROVED'

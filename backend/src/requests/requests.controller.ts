@@ -81,6 +81,19 @@ export class RequestsController {
     );
   }
 
+  @Get(':requestId/progress')
+  @Header('Cache-Control', 'no-store')
+  getProgress(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getProgress(
+      requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Post()
   createDraft(
     @Body() input: CreateRequestDraftDto,

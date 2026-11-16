@@ -312,6 +312,67 @@ export class RequestsRepository {
     );
   }
 
+  findProgress(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const request = await tx.request.findFirst({
+          where: {
+            id,
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: { not: null },
+          },
+          select: {
+            id: true,
+            status: true,
+            submittedAt: true,
+            decidedAt: true,
+            workflow: {
+              select: {
+                version: true,
+                steps: {
+                  orderBy: { stepIndex: 'asc' },
+                  select: { id: true, stepIndex: true, name: true, mode: true },
+                },
+              },
+            },
+            stepRuns: {
+              select: {
+                workflowStepId: true,
+                status: true,
+                conditionMatched: true,
+                blockedReason: true,
+                enteredAt: true,
+                completedAt: true,
+                tasks: {
+                  orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+                  select: {
+                    status: true,
+                    decidedAt: true,
+                    decisionComment: true,
+                    assignee: {
+                      select: { user: { select: { fullName: true } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+
+        if (!request) return { kind: 'not_found' } as const;
+        return { kind: 'found', request } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   createDraft(
     input: CreateRequestDraftDto,
     userId: string,
