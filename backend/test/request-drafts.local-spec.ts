@@ -17,9 +17,10 @@ const accounts = {
   an: '20000000-0000-4000-8000-000000000101',
   ha: '20000000-0000-4000-8000-000000000105',
   chi: '20000000-0000-4000-8000-000000000106',
+  dung: '20000000-0000-4000-8000-000000000104',
 };
 const companyId = '30000000-0000-4000-8000-000000000101';
-const dungAssignmentId = '20000000-0000-4000-8000-000000000104';
+const dungAssignmentId = accounts.dung;
 const quangAssignmentId = '20000000-0000-4000-8000-000000000103';
 const binhAssignmentId = '20000000-0000-4000-8000-000000000102';
 const cfoPositionId = '40000000-0000-4000-8000-000000000102';
@@ -50,6 +51,7 @@ const firstName = 'Đề nghị điều chỉnh lương';
 const requestsPath = '/requests';
 const templatesPath = '/form-templates';
 const workflowsPath = '/workflows';
+const inboxPath = '/approval-tasks/inbox';
 const readyValues = {
   reason: 'Điều chỉnh theo kỳ đánh giá',
   amount: 0,
@@ -1737,6 +1739,95 @@ describe('Request drafts (local e2e)', () => {
       await getDraft('ha', id).expect(200);
     } finally {
       await database.roleAssignment.delete({ where: { id: grant.id } });
+    }
+  });
+
+  it('lists only tasks assigned to the selected assignment and removes a cancelled request', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+
+    const task = await database.approvalTask.findFirstOrThrow({
+      where: { requestId: id, assigneeAssignmentId: dungAssignmentId },
+    });
+    const inbox = (assignmentId = dungAssignmentId) =>
+      agent('dung').get(inboxPath).set(assignmentHeader, assignmentId);
+    await inbox()
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+      .expect(({ body }: { body: unknown }) => {
+        const { data } = body as { data: Array<{ requestId: string }> };
+        expect(data.find(({ requestId }) => requestId === id)).toMatchObject({
+          taskId: task.id,
+          requestId: id,
+          templateName: firstName,
+          requesterName: 'Hà',
+          requesterUnitName: 'Phòng Công nghệ thông tin',
+          stepIndex: 1,
+          stepName: 'Quản lý trực tiếp duyệt',
+          dueAt: null,
+        });
+      });
+
+    const dung = await database.employeeAssignment.findUniqueOrThrow({
+      where: { id: dungAssignmentId },
+      select: { positionId: true, userId: true },
+    });
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUEST_APPROVER' },
+      select: { id: true },
+    });
+    const alternative = await database.employeeAssignment.create({
+      data: {
+        ...dung,
+        organizationalUnitId: otherBranchId,
+        type: 'CONCURRENT',
+        isPrimary: false,
+        startedAt: new Date(),
+        roleAssignments: {
+          create: {
+            systemRoleId: role.id,
+            scopeType: 'GLOBAL',
+            validFrom: new Date(),
+          },
+        },
+      },
+    });
+    try {
+      await inbox(alternative.id).expect(200, { data: [] });
+    } finally {
+      await database.roleAssignment.deleteMany({
+        where: { employeeAssignmentId: alternative.id },
+      });
+      await database.employeeAssignment.delete({
+        where: { id: alternative.id },
+      });
+    }
+
+    await cancelRequest('ha', id, 'PENDING').expect(200);
+    await inbox()
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        const { data } = body as { data: Array<{ requestId: string }> };
+        expect(data.map(({ requestId }) => requestId)).not.toContain(id);
+      });
+  });
+
+  it('requires a session and an approval grant on the selected assignment', async () => {
+    await request(app.getHttpServer())
+      .get(inboxPath)
+      .set(assignmentHeader, dungAssignmentId)
+      .expect(401);
+    await agent('dung').get(inboxPath).expect(400);
+    for (const assignmentId of [accounts.chi, dungAssignmentId]) {
+      await agent('chi')
+        .get(inboxPath)
+        .set(assignmentHeader, assignmentId)
+        .expect(403)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'APPROVAL_INBOX_FORBIDDEN' });
+        });
     }
   });
 
