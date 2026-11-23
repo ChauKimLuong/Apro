@@ -1,0 +1,55 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@unknownNotificationId = 775c0db3-9194-4f5f-a9af-9781025d0635
+
+# Bật cookie jar. Chạy ca 401 trước khi đăng nhập.
+
+### Chưa đăng nhập - 401
+PATCH {{baseUrl}}/notifications/{{unknownNotificationId}}/read
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Lấy mã một thông báo chưa đọc và xem unreadCount trước khi đánh dấu
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Mã thông báo sai định dạng - 400 INVALID_NOTIFICATION_ID
+PATCH {{baseUrl}}/notifications/khong-hop-le/read
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Thiếu header phân công - 400 ASSIGNMENT_CONTEXT_REQUIRED
+PATCH {{baseUrl}}/notifications/{{unknownNotificationId}}/read
+
+### Phân công thuộc Chi - 403 NOTIFICATION_ASSIGNMENT_UNAVAILABLE
+PATCH {{baseUrl}}/notifications/{{unknownNotificationId}}/read
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Thông báo không tồn tại - 404 NOTIFICATION_NOT_FOUND
+PATCH {{baseUrl}}/notifications/{{unknownNotificationId}}/read
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đánh dấu thông báo của Hà - 200
+# @name markNotificationRead
+# @prompt notificationId ID thông báo của phân công Phòng CNTT
+PATCH {{baseUrl}}/notifications/{{notificationId}}/read
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Gửi lại cùng thông báo - 200 và readAt giữ nguyên
+PATCH {{baseUrl}}/notifications/{{markNotificationRead.response.body.$.data.id}}/read
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đọc từ một phân công khác của Hà - 404
+# @prompt secondAssignmentId ID phân công khác đang hiệu lực của Hà, nếu có
+PATCH {{baseUrl}}/notifications/{{markNotificationRead.response.body.$.data.id}}/read
+X-Employee-Assignment-Id: {{secondAssignmentId}}
+
+### Tải danh sách để kiểm tra readAt và số chưa đọc
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{haAssignmentId}}

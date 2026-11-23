@@ -267,6 +267,16 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, assignmentId);
   }
 
+  function markNotificationRead(
+    account: Account,
+    notificationId: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .patch(`/notifications/${notificationId}/read`)
+      .set(assignmentHeader, assignmentId);
+  }
+
   async function activateWorkflow(
     formTemplateId: string,
     templateVersion: number,
@@ -553,6 +563,93 @@ describe('Request drafts (local e2e)', () => {
       select: { readAt: true },
     });
     expect(saved.readAt).toBeNull();
+  });
+
+  it('requires a session, valid identifiers and an active assignment to mark a notification read', async () => {
+    const id = randomUUID();
+    const path = `/notifications/${id}/read`;
+    await request(app.getHttpServer())
+      .patch(path)
+      .set(assignmentHeader, accounts.ha)
+      .expect(401);
+    await agent('ha')
+      .patch(path)
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'ASSIGNMENT_CONTEXT_REQUIRED' });
+      });
+    await markNotificationRead('ha', 'khong-hop-le')
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_NOTIFICATION_ID' });
+      });
+    await markNotificationRead('chi', id, accounts.ha)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'NOTIFICATION_ASSIGNMENT_UNAVAILABLE',
+        });
+      });
+
+    await database.employeeAssignment.update({
+      where: { id: haSecondaryAssignmentId },
+      data: { endedAt: new Date() },
+    });
+    try {
+      await markNotificationRead('ha', id, haSecondaryAssignmentId).expect(403);
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: haSecondaryAssignmentId },
+        data: { endedAt: null },
+      });
+    }
+  });
+
+  it('uses the receiving assignment and preserves the first readAt across concurrent requests', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    await approveTask('dung', (await findTask(id, 'dung')).id).expect(200);
+    const [notice] = await listResultNotifications(id);
+    expect(notice.readAt).toBeNull();
+
+    for (const call of [
+      markNotificationRead('ha', notice.id, haSecondaryAssignmentId),
+      markNotificationRead('chi', notice.id),
+      markNotificationRead('ha', randomUUID()),
+    ]) {
+      await call.expect(404).expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'NOTIFICATION_NOT_FOUND' });
+      });
+    }
+    const before = await listNotifications('ha').expect(200);
+    const { unreadCount } = before.body as { unreadCount: number };
+    const [first, concurrent] = await Promise.all([
+      markNotificationRead('ha', notice.id)
+        .expect(200)
+        .expect('Cache-Control', 'no-store'),
+      markNotificationRead('ha', notice.id).expect(200),
+    ]);
+    expect(concurrent.body).toEqual(first.body);
+    const marked = await database.notification.findUniqueOrThrow({
+      where: { id: notice.id },
+    });
+    expect(marked.readAt).toBeInstanceOf(Date);
+    expect(first.body).toMatchObject({
+      data: { id: notice.id, readAt: marked.readAt?.toISOString() },
+    });
+    const retry = await markNotificationRead('ha', notice.id).expect(200);
+    expect(retry.body).toEqual(first.body);
+    const refreshed = await listNotifications('ha').expect(200);
+    const inbox = refreshed.body as {
+      unreadCount: number;
+      data: { id: string; readAt: string | null }[];
+    };
+    expect(inbox.unreadCount).toBe(unreadCount - 1);
+    expect(inbox.data.find(({ id }) => id === notice.id)?.readAt).toBe(
+      marked.readAt?.toISOString(),
+    );
   });
 
   it('returns 401 without a session', async () => {
