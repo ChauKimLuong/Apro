@@ -30,9 +30,11 @@ const workflowWithConditionFields = {
 type StepWorkflow = Prisma.WorkflowGetPayload<{
   select: typeof stepWorkflowSelect;
 }>;
-type StepInput = Pick<CreateWorkflowStepDto, 'name' | 'mode'> & {
-  approverRules: ApproverRule[];
-};
+type StepInput = Pick<CreateWorkflowStepDto, 'name' | 'mode'> &
+  Pick<
+    Prisma.WorkflowStepUncheckedCreateInput,
+    'slaMinutes' | 'remindBeforeMinutes' | 'escalationAssignmentId'
+  > & { approverRules: ApproverRule[] };
 
 export type StepOrderChange =
   { reorder: ReorderWorkflowStepsDto } | { deleteId: string };
@@ -65,6 +67,24 @@ async function rewriteStepOrder(
   }
 }
 
+async function areAssignmentsActive(
+  tx: Prisma.TransactionClient,
+  assignmentIds: string[],
+) {
+  const now = new Date();
+  const count = await tx.employeeAssignment.count({
+    where: {
+      id: { in: assignmentIds },
+      startedAt: { lte: now },
+      OR: [{ endedAt: null }, { endedAt: { gt: now } }],
+      user: { status: 'ACTIVE' },
+      organizationalUnit: { status: 'ACTIVE' },
+      position: { status: 'ACTIVE' },
+    },
+  });
+  return count === assignmentIds.length;
+}
+
 async function checkApproverReferences(
   tx: Prisma.TransactionClient,
   rules: ApproverRule[],
@@ -72,20 +92,8 @@ async function checkApproverReferences(
   const assignmentIds = rules.flatMap((rule) =>
     rule.type === 'ASSIGNMENT' ? [rule.assignmentId] : [],
   );
-  if (assignmentIds.length) {
-    const now = new Date();
-    const count = await tx.employeeAssignment.count({
-      where: {
-        id: { in: assignmentIds },
-        startedAt: { lte: now },
-        OR: [{ endedAt: null }, { endedAt: { gt: now } }],
-        user: { status: 'ACTIVE' },
-        organizationalUnit: { status: 'ACTIVE' },
-        position: { status: 'ACTIVE' },
-      },
-    });
-    if (count !== assignmentIds.length) return 'invalid-approver';
-  }
+  if (assignmentIds.length && !(await areAssignmentsActive(tx, assignmentIds)))
+    return 'invalid-approver';
   const positionIds = rules.flatMap((rule) =>
     rule.type === 'POSITION' ? [rule.positionId] : [],
   );
@@ -270,6 +278,12 @@ export class WorkflowsRepository {
           input.approverRules,
         );
         if (approvers !== 'valid') return { kind: approvers } as const;
+        if (
+          input.escalationAssignmentId &&
+          !(await areAssignmentsActive(tx, [input.escalationAssignmentId]))
+        ) {
+          return { kind: 'invalid-escalation' } as const;
+        }
 
         const { _max } = await tx.workflowStep.aggregate({
           where: { workflowId },
@@ -318,6 +332,12 @@ export class WorkflowsRepository {
             changes.approverRules,
           );
           if (approvers !== 'valid') return { kind: approvers } as const;
+        }
+        if (
+          changes.escalationAssignmentId &&
+          !(await areAssignmentsActive(tx, [changes.escalationAssignmentId]))
+        ) {
+          return { kind: 'invalid-escalation' } as const;
         }
 
         const saved = await tx.workflowStep.update({

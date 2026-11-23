@@ -57,6 +57,35 @@ function normalizeApproverRules(
   });
 }
 
+function normalizeStepSla(sla: CreateWorkflowStepDto['sla']) {
+  const slaMinutes = sla?.slaMinutes ?? null;
+  const remindBeforeMinutes = sla?.remindBeforeMinutes ?? null;
+  if (
+    remindBeforeMinutes !== null &&
+    (slaMinutes === null || remindBeforeMinutes >= slaMinutes)
+  ) {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'INVALID_WORKFLOW_SLA',
+      message: 'Số phút nhắc trước phải nhỏ hơn thời hạn duyệt.',
+    });
+  }
+
+  return {
+    slaMinutes,
+    remindBeforeMinutes,
+    escalationAssignmentId: sla?.escalationAssignmentId ?? null,
+  };
+}
+
+function invalidEscalationAssignment() {
+  return new BadRequestException({
+    statusCode: 400,
+    code: 'INVALID_WORKFLOW_ESCALATION_ASSIGNMENT',
+    message: 'Vui lòng chọn phân công nhận cảnh báo quá hạn đang hiệu lực.',
+  });
+}
+
 function throwWorkflowWriteError(error: unknown, conflictCode: string): never {
   if (
     isTransactionWriteConflict(error) ||
@@ -159,6 +188,7 @@ export class WorkflowsService {
           name: input.name.trim(),
           mode: input.mode,
           approverRules: normalizeApproverRules(input.approverRules),
+          ...normalizeStepSla(input.sla),
         },
         userId,
         actorAssignmentId,
@@ -181,6 +211,8 @@ export class WorkflowsService {
       case 'invalid-approver':
       case 'invalid-selector':
         throw invalidWorkflowApprover(result.kind);
+      case 'invalid-escalation':
+        throw invalidEscalationAssignment();
       case 'created':
         return {
           code: 'WORKFLOW_STEP_CREATED',
@@ -203,6 +235,7 @@ export class WorkflowsService {
       ...(input.approverRules !== undefined && {
         approverRules: normalizeApproverRules(input.approverRules),
       }),
+      ...(input.sla !== undefined && normalizeStepSla(input.sla)),
     };
     if (Object.keys(changes).length === 0) {
       throw new BadRequestException({
@@ -232,6 +265,8 @@ export class WorkflowsService {
       case 'invalid-approver':
       case 'invalid-selector':
         throw invalidWorkflowApprover(result.kind);
+      case 'invalid-escalation':
+        throw invalidEscalationAssignment();
       case 'updated':
         return {
           code: 'WORKFLOW_STEP_UPDATED',

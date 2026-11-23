@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
 import { DatabaseModule } from '../database/database.module';
+import { ApprovalDeadlinesScheduler } from './approval-deadlines.scheduler';
+import { ApprovalDeadlinesService } from './approval-deadlines.service';
 import { ApprovalInboxController } from './approval-inbox.controller';
 import { ApprovalInboxRepository } from './approval-inbox.repository';
 import { ApprovalInboxService } from './approval-inbox.service';
@@ -12,6 +14,8 @@ import { WorkflowExecutionService } from './workflow-execution.service';
   imports: [AuthModule, AuthorizationModule, DatabaseModule],
   controllers: [ApprovalInboxController],
   providers: [
+    ApprovalDeadlinesScheduler,
+    ApprovalDeadlinesService,
     ApprovalInboxRepository,
     ApprovalInboxService,
     WorkflowApproverResolver,

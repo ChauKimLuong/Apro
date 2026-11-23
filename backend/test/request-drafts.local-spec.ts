@@ -9,6 +9,7 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { createValidationPipe } from '../src/common/pipes/app-validation.pipe';
 import { DatabaseService } from '../src/database/database.service';
+import { ApprovalDeadlinesService } from '../src/workflow-execution/approval-deadlines.service';
 import { WorkflowExecutionService } from '../src/workflow-execution/workflow-execution.service';
 import type { ApproverRule } from '../src/workflows/workflow-approvers';
 
@@ -269,6 +270,16 @@ describe('Request drafts (local e2e)', () => {
     });
   }
 
+  function listDeadlineNotifications(approvalTaskId: string) {
+    return database.notification.findMany({
+      where: {
+        approvalTaskId,
+        type: { in: ['APPROVAL_REMINDER', 'APPROVAL_OVERDUE'] },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
   function listNotifications(
     account: Account,
     assignmentId = accounts[account],
@@ -295,6 +306,11 @@ describe('Request drafts (local e2e)', () => {
       name: string;
       mode: 'ALL' | 'ANY';
       approverRules: ApproverRule[];
+      sla?: {
+        slaMinutes: number;
+        remindBeforeMinutes?: number;
+        escalationAssignmentId?: string;
+      };
       conditionConfig?: {
         conditionMode: 'ALL' | 'ANY';
         conditions: Array<{
@@ -795,6 +811,215 @@ describe('Request drafts (local e2e)', () => {
       ]);
     }
   });
+
+  it('validates, saves and clears deadline settings on draft workflow steps', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const created = await agent('an')
+      .post(workflowsPath)
+      .set(assignmentHeader, accounts.an)
+      .send({ formTemplateId, templateVersion: 1 })
+      .expect(201);
+    const workflowId = (created.body as CreatedTemplate).data.id;
+    const sla = {
+      slaMinutes: 60,
+      remindBeforeMinutes: 15,
+      escalationAssignmentId: accounts.quang,
+    };
+    const step = await agent('an')
+      .post(`${workflowsPath}/${workflowId}/steps`)
+      .set(assignmentHeader, accounts.an)
+      .send({
+        name: 'Quản lý duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+        sla,
+      })
+      .expect(201);
+    expect(step.body).toMatchObject({ data: sla });
+
+    const stepId = (step.body as CreatedTemplate).data.id;
+    const update = (changes: Record<string, unknown>) =>
+      agent('an')
+        .patch(`${workflowsPath}/${workflowId}/steps/${stepId}`)
+        .set(assignmentHeader, accounts.an)
+        .send(changes);
+    const renamed = await update({ name: 'Quản lý xác nhận' }).expect(200);
+    expect(renamed.body).toMatchObject({ data: sla });
+    await update({ sla: { ...sla, remindBeforeMinutes: 60 } })
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_WORKFLOW_SLA' });
+      });
+    await update({ sla: { ...sla, escalationAssignmentId: randomUUID() } })
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'INVALID_WORKFLOW_ESCALATION_ASSIGNMENT',
+        });
+      });
+    await update({ sla: { slaMinutes: true } }).expect(400);
+    const cleared = await update({ sla: null }).expect(200);
+    expect(cleared.body).toMatchObject({
+      data: {
+        slaMinutes: null,
+        remindBeforeMinutes: null,
+        escalationAssignmentId: null,
+      },
+    });
+    await update({ sla }).expect(200);
+    await agent('an')
+      .patch(`${workflowsPath}/${workflowId}/activate`)
+      .set(assignmentHeader, accounts.an)
+      .expect(200);
+    await update({ sla: null }).expect(409);
+  });
+
+  it('sends reminder and overdue notices at their boundaries once to their intended recipients', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Quản lý duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+        sla: {
+          slaMinutes: 60,
+          remindBeforeMinutes: 15,
+          escalationAssignmentId: accounts.quang,
+        },
+      },
+    ]);
+    const draft = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', draft.id, draft.draftVersion).expect(200);
+    const task = await findTask(draft.id, 'dung');
+    const { remindAt, dueAt } = task;
+    if (!remindAt || !dueAt) throw new Error('Missing approval task deadline');
+    expect(dueAt.getTime() - task.createdAt.getTime()).toBe(60 * 60_000);
+    expect(dueAt.getTime() - remindAt.getTime()).toBe(15 * 60_000);
+
+    const deadlines = app.get(ApprovalDeadlinesService);
+    await deadlines.run(() => new Date(remindAt.getTime() - 1));
+    expect(await listDeadlineNotifications(task.id)).toEqual([]);
+    await Promise.all([
+      deadlines.run(() => remindAt),
+      deadlines.run(() => remindAt),
+    ]);
+    const reminders = await listDeadlineNotifications(task.id);
+    expect(reminders).toMatchObject([
+      {
+        requestId: draft.id,
+        approvalTaskId: task.id,
+        recipientAssignmentId: accounts.dung,
+        type: 'APPROVAL_REMINDER',
+        createdAt: remindAt,
+        readAt: null,
+      },
+    ]);
+    await markNotificationRead('dung', reminders[0].id).expect(200);
+    const [readReminder] = await listDeadlineNotifications(task.id);
+    await deadlines.run(() => new Date(dueAt.getTime() - 1));
+    expect(await listDeadlineNotifications(task.id)).toEqual([readReminder]);
+
+    await Promise.all([deadlines.run(() => dueAt), deadlines.run(() => dueAt)]);
+    const notices = await listDeadlineNotifications(task.id);
+    expect(notices).toMatchObject([
+      readReminder,
+      {
+        requestId: draft.id,
+        approvalTaskId: task.id,
+        recipientAssignmentId: accounts.quang,
+        type: 'APPROVAL_OVERDUE',
+        createdAt: dueAt,
+      },
+    ]);
+    await deadlines.run(() => new Date(dueAt.getTime() + 1));
+    expect(await listDeadlineNotifications(task.id)).toEqual(notices);
+    const quang = await listNotifications('quang').expect(200);
+    const inbox = quang.body as {
+      data: Array<{ approvalTaskId: string | null }>;
+    };
+    expect(
+      inbox.data.filter(({ approvalTaskId }) => approvalTaskId === task.id),
+    ).toMatchObject([{ id: notices[1].id, type: 'APPROVAL_OVERDUE' }]);
+    expect(await findTask(draft.id, 'dung')).toMatchObject({
+      status: 'PENDING',
+    });
+
+    const late = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', late.id, late.draftVersion).expect(200);
+    const lateTask = await findTask(late.id, 'dung');
+    if (!lateTask.dueAt) throw new Error('Missing deadline on second task');
+    const lateAt = new Date(lateTask.dueAt.getTime() + 1);
+    await deadlines.run(() => lateAt);
+    expect(await listDeadlineNotifications(lateTask.id)).toMatchObject([
+      { type: 'APPROVAL_OVERDUE', recipientAssignmentId: accounts.quang },
+    ]);
+  });
+
+  it('skips reminder and overdue notices for approved, rejected and cancelled tasks', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Quản lý duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+        sla: {
+          slaMinutes: 60,
+          remindBeforeMinutes: 15,
+          escalationAssignmentId: accounts.quang,
+        },
+      },
+    ]);
+    const tasks: { id: string; dueAt: Date }[] = [];
+    for (const outcome of ['APPROVED', 'REJECTED', 'CANCELLED']) {
+      const draft = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', draft.id, draft.draftVersion).expect(200);
+      const task = await findTask(draft.id, 'dung');
+      if (!task.dueAt) throw new Error('Missing approval task deadline');
+      if (outcome === 'APPROVED')
+        await approveTask('dung', task.id).expect(200);
+      else if (outcome === 'REJECTED')
+        await rejectTask('dung', task.id, { reason: 'Cần bổ sung' }).expect(
+          200,
+        );
+      else await cancelRequest('ha', draft.id, 'PENDING').expect(200);
+      expect(await findTask(draft.id, 'dung')).toMatchObject({
+        status: outcome,
+      });
+      tasks.push({ id: task.id, dueAt: task.dueAt });
+    }
+    const deadlines = app.get(ApprovalDeadlinesService);
+    for (const task of tasks) {
+      await deadlines.run(() => new Date(task.dueAt.getTime() - 1));
+      await deadlines.run(() => task.dueAt);
+      expect(await listDeadlineNotifications(task.id)).toEqual([]);
+    }
+  });
+
+  it.each([undefined, accounts.chi])(
+    'skips overdue notices when the escalation recipient %s is missing or lacks scope',
+    async (escalationAssignmentId) => {
+      const formTemplateId = await publishCompanyTemplate(1, editableFields);
+      await activateWorkflow(formTemplateId, 1, [
+        {
+          name: 'Quản lý duyệt',
+          mode: 'ALL',
+          approverRules: [{ type: 'DIRECT_MANAGER' }],
+          sla: {
+            slaMinutes: 60,
+            remindBeforeMinutes: 15,
+            escalationAssignmentId,
+          },
+        },
+      ]);
+      const draft = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', draft.id, draft.draftVersion).expect(200);
+      const task = await findTask(draft.id, 'dung');
+      const { dueAt } = task;
+      if (!dueAt) throw new Error('Missing approval task deadline');
+      await app.get(ApprovalDeadlinesService).run(() => dueAt);
+      expect(await listDeadlineNotifications(task.id)).toEqual([]);
+    },
+  );
 
   it('returns 401 without a session', async () => {
     await request(app.getHttpServer())
