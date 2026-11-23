@@ -1,5 +1,7 @@
 enum NotificationType {
   APPROVAL_REQUIRED
+  REQUEST_APPROVED
+  REQUEST_REJECTED
 
   @@map("notification_type")
 }

@@ -252,6 +252,12 @@ describe('Request drafts (local e2e)', () => {
       .send(body);
   }
 
+  function listResultNotifications(requestId: string) {
+    return database.notification.findMany({
+      where: { requestId, approvalTaskId: null },
+    });
+  }
+
   async function activateWorkflow(
     formTemplateId: string,
     templateVersion: number,
@@ -2133,6 +2139,7 @@ describe('Request drafts (local e2e)', () => {
       occurredAt: recorded.decidedAt,
     });
     expect((await findTask(id, 'an')).status).toBe('PENDING');
+    expect(await listResultNotifications(id)).toEqual([]);
     await approveTask('dung', dungTask.id, { comment: 'Khác' }).expect(409);
 
     await approveTask('an', anTask.id)
@@ -2143,6 +2150,32 @@ describe('Request drafts (local e2e)', () => {
           request: { status: 'APPROVED' },
         });
       });
+    const approvedTask = await findTask(id, 'an');
+    const notices = await listResultNotifications(id);
+    expect(notices).toMatchObject([
+      {
+        requestId: id,
+        approvalTaskId: null,
+        recipientAssignmentId: accounts.ha,
+        type: 'REQUEST_APPROVED',
+        message: `Đơn “${firstName}” của bạn đã được duyệt.`,
+        createdAt: approvedTask.decidedAt,
+        readAt: null,
+      },
+    ]);
+    const { id: noticeId, ...noticeData } = notices[0];
+    const readNotice = await database.notification.update({
+      where: { id: noticeId },
+      data: { readAt: new Date() },
+    });
+    await approveTask('an', anTask.id).expect(200);
+    expect(
+      await database.notification.createMany({
+        data: [noticeData],
+        skipDuplicates: true,
+      }),
+    ).toEqual({ count: 0 });
+    expect(await listResultNotifications(id)).toEqual([readNotice]);
     await approveTask('dung', dungTask.id, { comment: 'Đủ hồ sơ' })
       .expect(200)
       .expect(({ body }: { body: unknown }) => {
@@ -2422,6 +2455,18 @@ describe('Request drafts (local e2e)', () => {
     });
     const decision = await findTask(id, 'dung');
     expect(decision.decidedAt).toBeInstanceOf(Date);
+    const notices = await listResultNotifications(id);
+    expect(notices).toMatchObject([
+      {
+        requestId: id,
+        approvalTaskId: null,
+        recipientAssignmentId: accounts.ha,
+        type: 'REQUEST_REJECTED',
+        message: `Đơn “${firstName}” của bạn đã bị từ chối.`,
+        createdAt: decision.decidedAt,
+        readAt: null,
+      },
+    ]);
     const log = await database.auditLog.findUniqueOrThrow({
       where: { approvalTaskId: dungTask.id },
     });
@@ -2475,6 +2520,7 @@ describe('Request drafts (local e2e)', () => {
     }).expect(200);
     expect(retry.body).toEqual(response.body);
     expect(await findTask(id, 'dung')).toEqual(decision);
+    expect(await listResultNotifications(id)).toEqual(notices);
     await rejectTask('dung', dungTask.id, { reason: 'Lý do khác' }).expect(409);
     expect(
       await database.auditLog.findUnique({
@@ -2514,6 +2560,7 @@ describe('Request drafts (local e2e)', () => {
         });
       const firstDecision = await findTask(id, 'dung');
       expect((await findTask(id, 'an')).status).toBe('PENDING');
+      expect(await listResultNotifications(id)).toEqual([]);
       expect(
         await database.auditLog.findUnique({
           where: { approvalTaskId: dungTask.id },
@@ -2560,6 +2607,18 @@ describe('Request drafts (local e2e)', () => {
           request: { status: outcome },
         });
       });
+      const decidedRequest = await database.request.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(await listResultNotifications(id)).toMatchObject([
+        {
+          recipientAssignmentId: accounts.ha,
+          type:
+            outcome === 'APPROVED' ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
+          createdAt: decidedRequest.decidedAt,
+          readAt: null,
+        },
+      ]);
       expect(await findTask(id, 'dung')).toEqual(firstDecision);
     },
   );
@@ -2661,7 +2720,7 @@ describe('Request drafts (local e2e)', () => {
     ).toBe(outcome);
   });
 
-  it('rolls back the decision and audit log when advancing the workflow fails', async () => {
+  it('rolls back the decision, audit log and result notification when finishing fails', async () => {
     const formTemplateId = await publishCompanyTemplate(1, editableFields);
     await activateWorkflow(formTemplateId, 1);
     const { id, draftVersion } = await openReadyDraft(formTemplateId);
@@ -2670,13 +2729,15 @@ describe('Request drafts (local e2e)', () => {
 
     const execution = app.get(WorkflowExecutionService);
     const original = execution.completeApprovedStep.bind(execution);
+    let createdNotices = 0;
     const completeStep = jest
       .spyOn(execution, 'completeApprovedStep')
       .mockImplementationOnce(async (tx, stepRunId, at) => {
         await original(tx, stepRunId, at);
-        throw new Error(
-          'Rollback after recording the approval and audit event',
-        );
+        createdNotices = await tx.notification.count({
+          where: { requestId: id, approvalTaskId: null },
+        });
+        throw new Error('Rollback after finishing the request');
       });
     try {
       await approveTask('dung', task.id).expect(500);
@@ -2684,14 +2745,19 @@ describe('Request drafts (local e2e)', () => {
       completeStep.mockRestore();
     }
 
+    expect(createdNotices).toBe(1);
     expect(await findTask(id, 'dung')).toEqual(task);
     expect(
       await database.request.findUniqueOrThrow({ where: { id } }),
     ).toMatchObject({ status: 'PENDING', decidedAt: null });
     expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
+    expect(await listResultNotifications(id)).toEqual([]);
 
     await approveTask('dung', task.id).expect(200);
     expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
+    expect(await listResultNotifications(id)).toMatchObject([
+      { recipientAssignmentId: accounts.ha, type: 'REQUEST_APPROVED' },
+    ]);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
