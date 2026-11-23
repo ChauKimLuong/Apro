@@ -55,6 +55,7 @@ model ApprovalTask {
   stepRun  WorkflowStepRun    @relation(fields: [stepRunId, requestId], references: [id, requestId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_step_run")
   assignee EmployeeAssignment  @relation("ApprovalTaskAssignee", fields: [assigneeAssignmentId, assigneeUserId], references: [id, userId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_assignee")
   actor    EmployeeAssignment? @relation("ApprovalTaskActor", fields: [actorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_actor")
+  auditLog AuditLog?
 
   @@unique([stepRunId, assigneeUserId], map: "ux_approval_tasks_step_user")
   @@index([assigneeAssignmentId, status], map: "ix_approval_tasks_assignee_status")

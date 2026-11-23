@@ -6,6 +6,8 @@ enum AuditEventType {
   FORM_TEMPLATE_REACTIVATED
   FORM_TEMPLATE_PUBLISHED
   WORKFLOW_STATUS_CHANGED
+  APPROVAL_TASK_APPROVED
+  APPROVAL_TASK_REJECTED
 
   @@map("audit_event_type")
 }
@@ -15,6 +17,7 @@ model AuditLog {
   formTemplateId    String?        @map("form_template_id") @db.Uuid
   workflowId        String?        @map("workflow_id") @db.Uuid
   requestId         String?        @map("request_id") @db.Uuid
+  approvalTaskId    String?        @unique(map: "ux_audit_logs_approval_task") @map("approval_task_id") @db.Uuid
   actorAssignmentId String         @map("actor_assignment_id") @db.Uuid
   eventType         AuditEventType @map("event_type")
   details           Json?          @db.JsonB
@@ -22,9 +25,12 @@ model AuditLog {
 
   formTemplate FormTemplate?      @relation(fields: [formTemplateId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_form_template")
   workflow     Workflow?          @relation(fields: [workflowId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_workflow")
+  request      Request?           @relation(fields: [requestId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_request")
+  approvalTask ApprovalTask?      @relation(fields: [approvalTaskId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_approval_task")
   actor        EmployeeAssignment @relation(fields: [actorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_audit_logs_actor_assignment")
 
   @@index([formTemplateId, occurredAt], map: "ix_audit_logs_form_occurred")
   @@index([workflowId, occurredAt], map: "ix_audit_logs_workflow_occurred")
+  @@index([requestId, occurredAt], map: "ix_audit_logs_request_occurred")
   @@map("audit_logs")
 }

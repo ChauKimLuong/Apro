@@ -385,6 +385,15 @@ describe('Request drafts (local e2e)', () => {
     try {
       await database.$transaction(async (tx) => {
         const ids = { in: templateIds };
+        await tx.auditLog.deleteMany({
+          where: {
+            OR: [
+              { formTemplateId: ids },
+              { workflow: { formTemplateId: ids } },
+              { request: { formTemplateId: ids } },
+            ],
+          },
+        });
         await tx.approvalTask.deleteMany({
           where: { stepRun: { request: { formTemplateId: ids } } },
         });
@@ -392,14 +401,6 @@ describe('Request drafts (local e2e)', () => {
           where: { request: { formTemplateId: ids } },
         });
         await tx.request.deleteMany({ where: { formTemplateId: ids } });
-        await tx.auditLog.deleteMany({
-          where: {
-            OR: [
-              { formTemplateId: ids },
-              { workflow: { formTemplateId: ids } },
-            ],
-          },
-        });
         await tx.workflowStep.deleteMany({
           where: { workflow: { formTemplateId: ids } },
         });
@@ -2078,6 +2079,7 @@ describe('Request drafts (local e2e)', () => {
     await approveTask('dung', dungTask.id, {
       comment: 'x'.repeat(1001),
     }).expect(400);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
     const first = await approveTask('dung', dungTask.id, {
       comment: '  Đủ hồ sơ  ',
     }).expect(200);
@@ -2095,6 +2097,15 @@ describe('Request drafts (local e2e)', () => {
     });
     const recorded = await findTask(id, 'dung');
     expect(recorded.decidedAt).toBeInstanceOf(Date);
+    const log = await database.auditLog.findUniqueOrThrow({
+      where: { approvalTaskId: dungTask.id },
+    });
+    expect(log).toMatchObject({
+      requestId: id,
+      actorAssignmentId: accounts.dung,
+      eventType: 'APPROVAL_TASK_APPROVED',
+      occurredAt: recorded.decidedAt,
+    });
     expect((await findTask(id, 'an')).status).toBe('PENDING');
     await approveTask('dung', dungTask.id, { comment: 'Khác' }).expect(409);
 
@@ -2118,6 +2129,12 @@ describe('Request drafts (local e2e)', () => {
         });
       });
     expect(await findTask(id, 'dung')).toEqual(recorded);
+    expect(
+      await database.auditLog.findUnique({
+        where: { approvalTaskId: dungTask.id },
+      }),
+    ).toEqual(log);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
     expect(
       await database.workflowStepRun.count({ where: { requestId: id } }),
     ).toBe(1);
@@ -2360,6 +2377,15 @@ describe('Request drafts (local e2e)', () => {
     });
     const decision = await findTask(id, 'dung');
     expect(decision.decidedAt).toBeInstanceOf(Date);
+    const log = await database.auditLog.findUniqueOrThrow({
+      where: { approvalTaskId: dungTask.id },
+    });
+    expect(log).toMatchObject({
+      requestId: id,
+      actorAssignmentId: accounts.dung,
+      eventType: 'APPROVAL_TASK_REJECTED',
+      occurredAt: decision.decidedAt,
+    });
     expect(await findTask(id, 'an')).toEqual(previousApproval);
     expect(await findTask(id, 'binh')).toMatchObject({
       status: 'CANCELLED',
@@ -2405,6 +2431,12 @@ describe('Request drafts (local e2e)', () => {
     expect(retry.body).toEqual(response.body);
     expect(await findTask(id, 'dung')).toEqual(decision);
     await rejectTask('dung', dungTask.id, { reason: 'Lý do khác' }).expect(409);
+    expect(
+      await database.auditLog.findUnique({
+        where: { approvalTaskId: dungTask.id },
+      }),
+    ).toEqual(log);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
@@ -2437,6 +2469,16 @@ describe('Request drafts (local e2e)', () => {
         });
       const firstDecision = await findTask(id, 'dung');
       expect((await findTask(id, 'an')).status).toBe('PENDING');
+      expect(
+        await database.auditLog.findUnique({
+          where: { approvalTaskId: dungTask.id },
+        }),
+      ).toMatchObject({
+        requestId: id,
+        actorAssignmentId: accounts.dung,
+        eventType: 'APPROVAL_TASK_REJECTED',
+        occurredAt: firstDecision.decidedAt,
+      });
       await getProgress('ha', id)
         .expect(200)
         .expect(({ body }: { body: unknown }) => {
@@ -2549,6 +2591,20 @@ describe('Request drafts (local e2e)', () => {
         outcome === 'APPROVED' ? 'Đã kiểm tra' : 'Thiếu chứng từ',
     });
     expect(
+      await database.auditLog.findMany({ where: { requestId: id } }),
+    ).toMatchObject([
+      {
+        requestId: id,
+        approvalTaskId: task.id,
+        actorAssignmentId: accounts.dung,
+        eventType:
+          outcome === 'APPROVED'
+            ? 'APPROVAL_TASK_APPROVED'
+            : 'APPROVAL_TASK_REJECTED',
+        occurredAt: recorded.decidedAt,
+      },
+    ]);
+    expect(
       (await database.request.findUniqueOrThrow({ where: { id } })).status,
     ).toBe(outcome);
     expect(
@@ -2558,6 +2614,39 @@ describe('Request drafts (local e2e)', () => {
         })
       ).status,
     ).toBe(outcome);
+  });
+
+  it('rolls back the decision and audit log when advancing the workflow fails', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await findTask(id, 'dung');
+
+    const execution = app.get(WorkflowExecutionService);
+    const original = execution.completeApprovedStep.bind(execution);
+    const completeStep = jest
+      .spyOn(execution, 'completeApprovedStep')
+      .mockImplementationOnce(async (tx, stepRunId, at) => {
+        await original(tx, stepRunId, at);
+        throw new Error(
+          'Rollback after recording the approval and audit event',
+        );
+      });
+    try {
+      await approveTask('dung', task.id).expect(500);
+    } finally {
+      completeStep.mockRestore();
+    }
+
+    expect(await findTask(id, 'dung')).toEqual(task);
+    expect(
+      await database.request.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({ status: 'PENDING', decidedAt: null });
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
+
+    await approveTask('dung', task.id).expect(200);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
