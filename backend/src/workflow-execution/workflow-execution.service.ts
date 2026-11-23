@@ -116,8 +116,25 @@ export class WorkflowExecutionService {
               })),
             },
       },
-      select: stepRunSummary,
+      select: {
+        ...stepRunSummary,
+        tasks: { select: { id: true, assigneeAssignmentId: true } },
+      },
     });
+    if (run.tasks.length > 0) {
+      await tx.notification.createMany({
+        data: run.tasks.map((task) => ({
+          requestId,
+          approvalTaskId: task.id,
+          recipientAssignmentId: task.assigneeAssignmentId,
+          type: 'APPROVAL_REQUIRED',
+          title: 'Có đơn cần duyệt',
+          message: `Bạn được giao duyệt ở bước “${step.name}”.`,
+          createdAt: at,
+        })),
+        skipDuplicates: true,
+      });
+    }
     return summarizeStepRun(run);
   }
 

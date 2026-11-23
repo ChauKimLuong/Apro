@@ -1,0 +1,25 @@
+enum NotificationType {
+  APPROVAL_REQUIRED
+
+  @@map("notification_type")
+}
+
+model Notification {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId             String           @map("request_id") @db.Uuid
+  approvalTaskId        String?          @map("approval_task_id") @db.Uuid
+  recipientAssignmentId String           @map("recipient_assignment_id") @db.Uuid
+  type                  NotificationType
+  title                 String
+  message               String
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt                DateTime?        @map("read_at") @db.Timestamptz(6)
+
+  request   Request            @relation(fields: [requestId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_notifications_request")
+  task      ApprovalTask?      @relation(fields: [approvalTaskId, requestId], references: [id, requestId], onDelete: NoAction, onUpdate: NoAction, map: "fk_notifications_task_request")
+  recipient EmployeeAssignment @relation(fields: [recipientAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_notifications_recipient")
+
+  @@unique([approvalTaskId, type, recipientAssignmentId], map: "ux_notifications_task_type_recipient")
+  @@index([recipientAssignmentId, createdAt(sort: Desc)], map: "ix_notifications_recipient_created")
+  @@map("notifications")
+}

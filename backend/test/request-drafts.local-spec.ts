@@ -385,6 +385,9 @@ describe('Request drafts (local e2e)', () => {
     try {
       await database.$transaction(async (tx) => {
         const ids = { in: templateIds };
+        await tx.notification.deleteMany({
+          where: { request: { formTemplateId: ids } },
+        });
         await tx.auditLog.deleteMany({
           where: {
             OR: [
@@ -979,6 +982,18 @@ describe('Request drafts (local e2e)', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0].tasks).toHaveLength(1);
     expect(runs[0].enteredAt).toEqual(requests[0].submittedAt);
+    expect(
+      await database.notification.findMany({ where: { requestId } }),
+    ).toMatchObject([
+      {
+        requestId,
+        approvalTaskId: runs[0].tasks[0].id,
+        recipientAssignmentId: dungAssignmentId,
+        type: 'APPROVAL_REQUIRED',
+        createdAt: runs[0].enteredAt,
+        readAt: null,
+      },
+    ]);
     await send({ ...readyValues, amount: 1 })
       .expect(409)
       .expect(({ body }: { body: unknown }) => {
@@ -1065,6 +1080,9 @@ describe('Request drafts (local e2e)', () => {
         tasks.map(({ assigneeAssignmentId }) => assigneeAssignmentId),
       ).toEqual(taskCount ? [dungAssignmentId] : []);
       if (expected === 'BLOCKED') {
+        expect(
+          await database.notification.count({ where: { requestId: id } }),
+        ).toBe(0);
         await getProgress('ha', id)
           .expect(200)
           .expect(({ body }: { body: unknown }) => {
@@ -1134,7 +1152,7 @@ describe('Request drafts (local e2e)', () => {
     }
   });
 
-  it('rolls back new and draft submissions when opening the step fails after writing tasks', async () => {
+  it('rolls back tasks and notifications when opening the first step fails', async () => {
     const formTemplateId = await publishCompanyTemplate(1, editableFields);
     await activateWorkflow(formTemplateId, 1);
     const { id, draftVersion } = await openReadyDraft(formTemplateId);
@@ -1143,11 +1161,17 @@ describe('Request drafts (local e2e)', () => {
 
     const execution = app.get(WorkflowExecutionService);
     const original = execution.startFirstStep.bind(execution);
+    const notificationCounts: number[] = [];
     const start = jest
       .spyOn(execution, 'startFirstStep')
       .mockImplementation(async (tx, input) => {
         await original(tx, input);
-        throw new Error('Rollback after creating the step run and tasks');
+        notificationCounts.push(
+          await tx.notification.count({
+            where: { requestId: input.requestId },
+          }),
+        );
+        throw new Error('Rollback after creating tasks and notifications');
       });
     try {
       await submitDraft('ha', id, draftVersion).expect(500);
@@ -1165,6 +1189,7 @@ describe('Request drafts (local e2e)', () => {
       start.mockRestore();
     }
 
+    expect(notificationCounts).toEqual([1, 1]);
     expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
       draft,
     );
@@ -1174,6 +1199,7 @@ describe('Request drafts (local e2e)', () => {
     const related = { requestId: { in: [id, requestId] } };
     expect(await database.workflowStepRun.count({ where: related })).toBe(0);
     expect(await database.approvalTask.count({ where: related })).toBe(0);
+    expect(await database.notification.count({ where: related })).toBe(0);
   });
 
   it('saves partial data explicitly and sends the latest draft edits in one operation', async () => {
@@ -2255,6 +2281,25 @@ describe('Request drafts (local e2e)', () => {
       },
     ]);
     expect(runs[1].enteredAt).toEqual(runs[1].completedAt);
+    expect(
+      await database.notification.findMany({
+        where: { requestId: id },
+        orderBy: { task: { stepRun: { step: { stepIndex: 'asc' } } } },
+      }),
+    ).toMatchObject([
+      {
+        approvalTaskId: runs[0].tasks[0].id,
+        recipientAssignmentId: accounts.dung,
+        type: 'APPROVAL_REQUIRED',
+        createdAt: runs[0].enteredAt,
+      },
+      {
+        approvalTaskId: runs[2].tasks[0].id,
+        recipientAssignmentId: accounts.binh,
+        type: 'APPROVAL_REQUIRED',
+        createdAt: runs[2].enteredAt,
+      },
+    ]);
     const progress = await getProgress('ha', id).expect(200);
     expect(progress.body).toMatchObject({
       status: 'PENDING',
