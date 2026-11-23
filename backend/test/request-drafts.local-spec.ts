@@ -258,6 +258,15 @@ describe('Request drafts (local e2e)', () => {
     });
   }
 
+  function listNotifications(
+    account: Account,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get('/notifications')
+      .set(assignmentHeader, assignmentId);
+  }
+
   async function activateWorkflow(
     formTemplateId: string,
     templateVersion: number,
@@ -435,6 +444,115 @@ describe('Request drafts (local e2e)', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('requires a session and an active assignment owned by the notification reader', async () => {
+    await request(app.getHttpServer())
+      .get('/notifications')
+      .set(assignmentHeader, accounts.ha)
+      .expect(401);
+    for (const call of [
+      agent('ha').get('/notifications'),
+      listNotifications('ha', 'khong-hop-le'),
+    ]) {
+      await call.expect(400).expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'ASSIGNMENT_CONTEXT_REQUIRED' });
+      });
+    }
+
+    await listNotifications('chi', accounts.dung)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'NOTIFICATION_ASSIGNMENT_UNAVAILABLE',
+        });
+      });
+    await database.employeeAssignment.update({
+      where: { id: haSecondaryAssignmentId },
+      data: { endedAt: new Date() },
+    });
+    try {
+      await listNotifications('ha', haSecondaryAssignmentId).expect(403);
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: haSecondaryAssignmentId },
+        data: { endedAt: null },
+      });
+    }
+  });
+
+  it('lists the selected assignment notifications newest first and preserves readAt on repeated reads', async () => {
+    const current = await listNotifications('ha').expect(200);
+    const { unreadCount } = current.body as { unreadCount: number };
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const first = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', first.id, first.draftVersion).expect(200);
+    await approveTask('dung', (await findTask(first.id, 'dung')).id).expect(
+      200,
+    );
+    const [firstNotice] = await listResultNotifications(first.id);
+    const readAt = new Date();
+    await database.notification.update({
+      where: { id: firstNotice.id },
+      data: { readAt },
+    });
+
+    const second = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', second.id, second.draftVersion).expect(200);
+    const secondTask = await findTask(second.id, 'dung');
+    await rejectTask('dung', secondTask.id, {
+      reason: 'Thiếu chứng từ',
+    }).expect(200);
+    const [secondNotice] = await listResultNotifications(second.id);
+
+    const inbox = await listNotifications('ha')
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    const body = inbox.body as {
+      data: Array<{ requestId: string }>;
+      unreadCount: number;
+    };
+    const testRequestIds = new Set([first.id, second.id]);
+    expect(body.unreadCount).toBe(unreadCount + 1);
+    expect(
+      body.data.filter(({ requestId }) => testRequestIds.has(requestId)),
+    ).toMatchObject([
+      {
+        id: secondNotice.id,
+        requestId: second.id,
+        approvalTaskId: null,
+        type: 'REQUEST_REJECTED',
+        readAt: null,
+      },
+      {
+        id: firstNotice.id,
+        requestId: first.id,
+        approvalTaskId: null,
+        type: 'REQUEST_APPROVED',
+        readAt: readAt.toISOString(),
+      },
+    ]);
+    await listNotifications('ha', haSecondaryAssignmentId).expect(200, {
+      data: [],
+      unreadCount: 0,
+    });
+    const dung = await listNotifications('dung').expect(200);
+    const dungItems = (dung.body as { data: Array<{ requestId: string }> })
+      .data;
+    expect(
+      dungItems.filter(({ requestId }) => requestId === second.id),
+    ).toMatchObject([
+      { approvalTaskId: secondTask.id, type: 'APPROVAL_REQUIRED' },
+    ]);
+
+    const reread = await listNotifications('ha').expect(200);
+    expect(reread.body).toEqual(body);
+    const saved = await database.notification.findUniqueOrThrow({
+      where: { id: secondNotice.id },
+      select: { readAt: true },
+    });
+    expect(saved.readAt).toBeNull();
   });
 
   it('returns 401 without a session', async () => {
