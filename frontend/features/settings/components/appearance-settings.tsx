@@ -24,7 +24,7 @@ export function AppearanceSettings() {
         </span>
         <div>
           <h2 id="appearance-title">Giao diện</h2>
-          <p>Chọn cách ORVA hiển thị trong không gian làm việc</p>
+          <p>Chọn cách Apro hiển thị trong không gian làm việc</p>
         </div>
       </div>
       <div className="theme-options" role="group" aria-label="Chọn giao diện">

@@ -3,7 +3,6 @@
 import { Empty, ErrorBox, Loading, PageHeader, Pagination, Search } from '@/components/shared';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
-import { api } from '@/lib/api/client';
 import { useNotifications } from '../notifications-provider';
 import { fmtDate } from '@/lib/format';
 import { normalizeSearchText } from '@/lib/format/search-text';
@@ -16,7 +15,6 @@ import {
   TbMail,
   TbMailOpened,
 } from 'react-icons/tb';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import '@/components/shared/directory-page.css';
 import './notifications.css';
@@ -24,13 +22,12 @@ import type { NotificationItem } from '../types';
 
 export function Notifications() {
   const resource = useNotifications(),
-    action = useAction(),
-    router = useRouter();
+    action = useAction();
   const [filter, setFilter] = useState('all'),
     [search, setSearch] = useState(''),
     [page, setPage] = useState(1);
   const data = resource.data || [];
-  const unread = data.filter((item) => !item.read_at).length;
+  const unread = resource.unread;
   const query = normalizeSearchText(search.trim());
   const rows = data.filter(
     (item) =>
@@ -39,34 +36,13 @@ export function Notifications() {
   );
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
   const visible = rows.slice((current - 1) * 10, current * 10);
-  function changed() {
-    window.dispatchEvent(new Event('flowpilot:notifications-changed'));
-  }
   async function markAll() {
     await action.run(async () => {
-      await api('notifications/all/read', 'POST');
-      const readAt = new Date().toISOString();
-      resource.setData(
-        (items) => items?.map((item) => ({ ...item, read_at: item.read_at || readAt })) ?? null,
-      );
-      changed();
+      await Promise.all(data.filter((item) => !item.read_at).map(resource.markRead));
     }, 'Đã đánh dấu tất cả là đã đọc.');
   }
   async function open(item: NotificationItem) {
-    await action.run(async () => {
-      if (!item.read_at) {
-        await api('notifications/' + item.id + '/read', 'POST');
-        resource.setData(
-          (items) =>
-            items?.map((row) =>
-              row.id === item.id ? { ...row, read_at: new Date().toISOString() } : row,
-            ) ?? null,
-        );
-        changed();
-      }
-      if (item.form_template_id) router.push('/forms');
-      else if (item.request_id) router.push('/requests/' + item.request_id);
-    });
+    await action.run(() => resource.open(item));
   }
   const pageActions = (
     <>

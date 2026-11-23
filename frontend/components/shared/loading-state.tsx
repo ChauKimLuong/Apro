@@ -32,7 +32,7 @@ export function AppLoading() {
   return (
     <div className="app-loading" role="status">
       <div className="app-loading-content">
-        <span className="app-loading-brand">ORVA</span>
+        <span className="app-loading-brand">Apro</span>
         <span className="app-loading-track" aria-hidden="true" />
         <p>Đang tải…</p>
       </div>

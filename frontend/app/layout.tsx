@@ -17,8 +17,8 @@ const orvaFont = localFont({
   preload: false,
 });
 export const metadata: Metadata = {
-  title: 'ORVA · Quản lý phê duyệt',
-  applicationName: 'ORVA',
+  title: 'Apro · Quản lý phê duyệt',
+  applicationName: 'Apro',
   description: 'Không gian làm việc và phê duyệt nội bộ doanh nghiệp',
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {

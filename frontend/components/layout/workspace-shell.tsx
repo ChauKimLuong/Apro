@@ -23,9 +23,11 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { NotificationsProvider } from '@/features/notifications/notifications-provider';
 export default function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const { session } = useSession();
+  const seen = useRef(new Map<string, Set<string>>());
+  useEffect(() => { if (!session) seen.current.clear(); }, [session]);
   if (!session) return <WorkspaceContent>{children}</WorkspaceContent>;
   return (
-    <NotificationsProvider key={session.actor.assignmentId}>
+    <NotificationsProvider key={session.actor.userId + ':' + session.actor.assignmentId} seen={seen.current}>
       <WorkspaceContent>{children}</WorkspaceContent>
     </NotificationsProvider>
   );
@@ -151,12 +153,12 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
           aria-modal={mobile || undefined}
         >
           <div className="sidebar-heading">
-            <Link href="/dashboard" className="brand" aria-label="ORVA · Tổng quan" title="ORVA">
+            <Link href="/dashboard" className="brand" aria-label="Apro · Tổng quan" title="Apro">
               <span className="brand-mark">
                 O<span />
               </span>
               <span className="sidebar-label brand-type">
-                <span className="brand-name">ORVA <TbCloud size={16} aria-hidden="true" /></span>
+                <span className="brand-name">Apro <TbCloud size={16} aria-hidden="true" /></span>
                 <span className="brand-subtitle">Approval Workspace</span>
               </span>
             </Link>
@@ -247,7 +249,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
             {content}
           </main>
           <footer className="app-footer">
-            <span>ORVA · Hệ thống phê duyệt nội bộ</span>
+            <span>Apro · Hệ thống phê duyệt nội bộ</span>
             <span>Rõ ràng trong từng quyết định</span>
           </footer>
         </div>

@@ -41,7 +41,7 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
   })).filter(({ guides }) => guides.length > 0);
   const useProjectEmail = (!itEmail || !operationsEmail) && projectContacts.length > 0;
   const contacts = [
-    { title: 'Bộ phận IT', icon: TbTools, description: 'Không đăng nhập được, lỗi tài khoản hoặc lỗi kỹ thuật khi sử dụng ORVA.', email: itEmail },
+    { title: 'Bộ phận IT', icon: TbTools, description: 'Không đăng nhập được, lỗi tài khoản hoặc lỗi kỹ thuật khi sử dụng Apro.', email: itEmail },
     { title: 'Bộ phận Vận hành', icon: TbBuilding, description: 'Chọn biểu mẫu, hỏi về quy trình phê duyệt hoặc xử lý hồ sơ bị trả lại.', email: operationsEmail },
   ];
 

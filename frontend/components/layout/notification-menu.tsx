@@ -1,13 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { TbArrowRight, TbBell, TbCircleCheck, TbCircleX } from 'react-icons/tb';
 import { ErrorBox, Loading } from '@/components/shared';
 import { useAction } from '@/components/shared/use-action';
 import type { NotificationItem } from '@/features/notifications/types';
-import { api } from '@/lib/api/client';
 import { useNotifications } from '@/features/notifications/notifications-provider';
 import { fmtDate } from '@/lib/format';
 import './notification-menu.css';
@@ -16,15 +15,14 @@ export default function NotificationMenu() {
   const resource = useNotifications();
   const { reload } = resource;
   const action = useAction();
-  const path = usePathname(),
-    router = useRouter();
+  const path = usePathname();
   const previousPath = useRef(path);
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
   const items = resource.data ?? [];
-  const unread = items.filter((item) => !item.read_at).length;
+  const unread = resource.unread;
   const close = () => popup.current?.hidePopover();
 
   useEffect(() => {
@@ -51,25 +49,8 @@ export default function NotificationMenu() {
 
   async function openNotification(item: NotificationItem) {
     await action.run(async () => {
-      if (!item.read_at) {
-        await api('notifications/' + item.id + '/read', 'POST');
-        resource.setData(
-          (data) =>
-            data?.map((row) =>
-              row.id === item.id ? { ...row, read_at: new Date().toISOString() } : row,
-            ) ?? null,
-        );
-        window.dispatchEvent(new Event('flowpilot:notifications-changed'));
-      }
-      const destination = item.form_template_id
-        ? '/forms'
-        : item.request_id
-          ? '/requests/' + item.request_id
-          : null;
-      if (destination && popup.current?.matches(':popover-open')) {
-        close();
-        router.push(destination);
-      }
+      await resource.open(item);
+      close();
     });
   }
 

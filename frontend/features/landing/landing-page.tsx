@@ -90,7 +90,7 @@ function Brand() {
         <rect x="30" y="30" width="10" height="10" rx="3" fill="#75CCD3" />
       </svg>
       <span className="lp-brand-type">
-        <strong>ORVA</strong>
+        <strong>Apro</strong>
         <small>APPROVAL WORKSPACE</small>
       </span>
     </span>
@@ -117,9 +117,9 @@ function SectionTitle({ label, title, text }: { label: string; title: string; te
 }
 
 const systemScreens = {
-  dashboard: { file: 'dashboard', width: 1585, alt: 'Giao diện tổng quan công việc ORVA với số liệu minh họa' },
-  'form-builder': { file: 'formBuilder', width: 1600, alt: 'Trình thiết kế biểu mẫu thực tế của ORVA' },
-  workflow: { file: 'workflow', width: 1600, alt: 'Màn hình cấu hình quy trình phê duyệt thực tế của ORVA' },
+  dashboard: { file: 'dashboard', width: 1585, alt: 'Giao diện tổng quan công việc Apro với số liệu minh họa' },
+  'form-builder': { file: 'formBuilder', width: 1600, alt: 'Trình thiết kế biểu mẫu thực tế của Apro' },
+  workflow: { file: 'workflow', width: 1600, alt: 'Màn hình cấu hình quy trình phê duyệt thực tế của Apro' },
 } as const;
 
 function SystemScreenshot({ screen, hero = false }: { screen: keyof typeof systemScreens; hero?: boolean }) {
@@ -287,7 +287,7 @@ export default function LandingPage() {
         aria-hidden={!headerVisible}
       >
         <div className="lp-wrap lp-return-inner">
-          <Link href="/" aria-label="ORVA — Trang chủ">
+          <Link href="/" aria-label="Apro — Trang chủ">
             <Brand />
           </Link>
           <nav aria-label="Điều hướng khi cuộn">
@@ -325,7 +325,7 @@ export default function LandingPage() {
       >
         <HeroBackground />
         <header className="lp-nav lp-wrap">
-          <Link href="/" aria-label="ORVA — Trang chủ">
+          <Link href="/" aria-label="Apro — Trang chủ">
             <Brand />
           </Link>
           <nav aria-label="Điều hướng chính">
@@ -508,7 +508,7 @@ export default function LandingPage() {
               onChange={setActiveCase}
               testimonials={examples.map((item) => ({
                 name: item.name,
-                designation: item.short + ' / ORVA',
+                designation: item.short + ' / Apro',
                 quote: item.description,
                 visual: (
                   <LandingPhoto

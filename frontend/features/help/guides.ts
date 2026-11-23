@@ -114,7 +114,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
           'Chọn Duyệt và lưu mẫu hoặc Trả để bổ sung. Khi trả mẫu, ghi rõ phần cần chỉnh sửa.',
         ],
         href: '/forms', action: 'Mở thư viện biểu mẫu', permission: 'FORM_VIEW',
-        illustration: { asset: 'reviewTemplate', alt: 'Cửa sổ thẩm định ORVA với bản in A4, phần chọn người duyệt, ô nhận xét và hai nút quyết định', width: 1240, height: 920 },
+        illustration: { asset: 'reviewTemplate', alt: 'Cửa sổ thẩm định Apro với bản in A4, phần chọn người duyệt, ô nhận xét và hai nút quyết định', width: 1240, height: 920 },
       },
       {
         title: 'Thiết kế biểu mẫu và bản in A4', icon: TbFilePlus,

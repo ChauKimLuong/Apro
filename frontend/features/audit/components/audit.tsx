@@ -26,6 +26,22 @@ type AuditLog = {
   details: Record<string, unknown> | null;
 };
 type AuditPage = { items: AuditLog[]; total: number; page: number; pageSize: number };
+
+async function loadAudit(path: string, signal?: AbortSignal): Promise<AuditPage> {
+  const params = new URLSearchParams(path);
+  const requestId = params.get('requestId');
+  const event = params.get('event');
+  const page = Number(params.get('page')) || 1;
+  const pageSize = 10;
+  const response = await api<{ data: { id: string; actorName: string; eventType: string; occurredAt: string; details?: Record<string, unknown> }[] }>(
+    'requests/' + encodeURIComponent(requestId ?? '') + '/audit-logs', 'GET', undefined, { signal },
+  );
+  const logs: AuditLog[] = response.data.filter((item) => !event || item.eventType === event).map((item) => ({
+    id: item.id, event_type: item.eventType, occurred_at: item.occurredAt, actor_name: item.actorName,
+    request_id: requestId, request_code: requestId, form_name: null, details: item.details ?? null,
+  }));
+  return { items: logs.slice((page - 1) * pageSize, page * pageSize), total: logs.length, page, pageSize };
+}
 const detailLabels: Record<string, string> = {
   comment: 'Nhận xét',
   reason: 'Lý do',
@@ -50,9 +66,10 @@ export function Audit() {
     }, 250);
     return () => clearTimeout(timer);
   }, [search]);
-  const resource = useResource<AuditPage>(
-    'audit?' + new URLSearchParams({ page: String(page), event, search: query }),
-  );
+  const validRequest = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query);
+  const resource = useResource<AuditPage>(validRequest
+    ? new URLSearchParams({ page: String(page), event, requestId: query }).toString()
+    : null, loadAudit);
   const loading = resource.loading || search.trim() !== query;
   const hasFilters = Boolean(query || search.trim() || event);
   useEffect(() => {
@@ -71,9 +88,7 @@ export function Audit() {
       const rows: AuditLog[] = [];
       let next = 1;
       while (true) {
-        const result = await api<AuditPage>(
-          'audit?' + new URLSearchParams({ page: String(next++), event, search: query }),
-        );
+        const result = await loadAudit(new URLSearchParams({ page: String(next++), event, requestId: query }).toString());
         rows.push(...result.items);
         if (rows.length >= result.total || !result.items.length) break;
       }
@@ -94,8 +109,7 @@ export function Audit() {
   const pageActions = (
     <>
       <HelpPopover label="Cách tra cứu nhật ký hoạt động">
-        Nhật ký ghi lại các thay đổi trên yêu cầu và quy trình. Tìm theo mã đơn, biểu mẫu hoặc người
-        thao tác; mở chi tiết để xem dữ liệu sự kiện. Xuất CSV áp dụng cho toàn bộ kết quả đang lọc.
+        Dán ID từ đường dẫn chi tiết đơn để xem các sự kiện trong phạm vi được cấp quyền. Xuất CSV áp dụng cho toàn bộ kết quả đang lọc.
       </HelpPopover>
       <button
         type="button"
@@ -111,13 +125,13 @@ export function Audit() {
   return (
     <section className="directory-page workspace-list activity-audit" aria-label="Nhật ký hoạt động">
       <h1 className="sr-only">Nhật ký hoạt động</h1>
-      <ErrorBox message={resource.error || action.error} />
+      <ErrorBox message={resource.error || action.error || (query && !validRequest ? 'Vui lòng nhập ID đơn hợp lệ.' : '')} />
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhật ký">
         <Search
           size="large"
           value={search}
           onChange={setSearch}
-          placeholder="Tìm mã đơn, biểu mẫu, người thao tác…"
+          placeholder="Nhập ID đơn để xem nhật ký"
         />
         <FilterSelect
           size="large"

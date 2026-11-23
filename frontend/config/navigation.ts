@@ -66,7 +66,7 @@ export const navigation = [
         path: '/audit',
         label: 'Nhật ký hoạt động',
         icon: History,
-        permission: 'AUDIT_VIEW',
+        permission: 'AUDIT_LOG_VIEW',
       },
     ],
   },

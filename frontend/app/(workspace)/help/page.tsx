@@ -3,7 +3,7 @@ import { connection } from 'next/server';
 import { HelpCenter } from '@/features/help/help-center';
 import { developers } from '@/features/landing/team';
 
-export const metadata: Metadata = { title: 'Hướng dẫn & Hỗ trợ · ORVA' };
+export const metadata: Metadata = { title: 'Hướng dẫn & Hỗ trợ · Apro' };
 
 function supportEmail(value: string | undefined) {
   const email = value?.trim();

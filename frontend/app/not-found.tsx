@@ -4,7 +4,7 @@ import './not-found.css';
 export default function NotFound() {
   return (
     <main className="not-found-page">
-      <header className="not-found-brand">ORVA<span aria-hidden="true">.</span></header>
+      <header className="not-found-brand">Apro<span aria-hidden="true">.</span></header>
       <div className="not-found-content">
         <div className="not-found-code" aria-hidden="true">404<span><TbRouteOff /></span></div>
         <p className="not-found-eyebrow">TRANG KHÔNG TỒN TẠI</p>
@@ -14,7 +14,7 @@ export default function NotFound() {
           Về tổng quan <TbArrowRight size={18} aria-hidden="true" />
         </Link>
       </div>
-      <footer className="not-found-footer">ORVA · Hệ thống phê duyệt nội bộ</footer>
+      <footer className="not-found-footer">Apro · Hệ thống phê duyệt nội bộ</footer>
     </main>
   );
 }
