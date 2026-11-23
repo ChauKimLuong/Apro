@@ -94,6 +94,19 @@ export class RequestsController {
     );
   }
 
+  @Get(':requestId/audit-logs')
+  @Header('Cache-Control', 'no-store')
+  getAuditLogs(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getAuditLogs(
+      requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Post()
   createDraft(
     @Body() input: CreateRequestDraftDto,

@@ -373,6 +373,57 @@ export class RequestsRepository {
     );
   }
 
+  findAuditLogs(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'AUDIT_LOG_VIEW',
+          tx,
+        );
+        if (grants.length === 0) return { kind: 'forbidden' } as const;
+
+        const request = await tx.request.findFirst({
+          where: { id, submittedAt: { not: null } },
+          select: { id: true, requesterAssignmentId: true },
+        });
+        if (!request) return { kind: 'not_found' } as const;
+
+        if (!grants.some(({ scopeType }) => scopeType === 'GLOBAL')) {
+          const ancestors =
+            await this.authorization.listAssignmentUnitAncestors(
+              request.requesterAssignmentId,
+              tx,
+            );
+          const unitIds = new Set(ancestors.map(({ id }) => id));
+          const withinScope = grants.some(
+            ({ scopeType, employeeAssignment }) =>
+              scopeType === 'ORGANIZATIONAL_UNIT' &&
+              unitIds.has(employeeAssignment.organizationalUnitId),
+          );
+          if (!withinScope) return { kind: 'not_found' } as const;
+        }
+
+        const logs = await tx.auditLog.findMany({
+          where: { requestId: request.id },
+          orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true,
+            approvalTaskId: true,
+            actorAssignmentId: true,
+            eventType: true,
+            occurredAt: true,
+            actor: { select: { user: { select: { fullName: true } } } },
+          },
+        });
+
+        return { kind: 'found', logs } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   createDraft(
     input: CreateRequestDraftDto,
     userId: string,

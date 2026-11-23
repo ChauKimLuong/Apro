@@ -1,0 +1,63 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@unknownRequestId = 775c0db3-9194-4f5f-a9af-9781025d0635
+@haRequestId = 0b7b4ae7-2b9f-4259-82fb-13b483756ddb
+@companyRequestId = 8c0e5a72-a196-449e-9c5b-07f36836c84f
+
+# Bật cookie jar. Dùng start-workflow-on-submit.http và approve-task.http để tạo nhật ký thật.
+# Thay haRequestId bằng mã đơn của Hà và companyRequestId bằng mã đơn ở cấp Công ty A.
+# An cần seed quyền SYSTEM_ADMIN. Ca Quang cần AUDIT_LOG_VIEW phạm vi Khối Công nghệ.
+
+### Chưa đăng nhập - 401
+GET {{baseUrl}}/requests/{{unknownRequestId}}/audit-logs
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng nhập An
+# @prompt anPassword Mật khẩu hiện tại của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### Mã đơn sai định dạng - 400 INVALID_REQUEST_ID
+GET {{baseUrl}}/requests/khong-hop-le/audit-logs
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Thiếu phân công - 400 ASSIGNMENT_CONTEXT_REQUIRED
+GET {{baseUrl}}/requests/{{unknownRequestId}}/audit-logs
+
+### An xem nhật ký đơn Hà ở Phòng CNTT - 200
+GET {{baseUrl}}/requests/{{haRequestId}}/audit-logs
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An xem nhật ký đơn ở cấp Công ty A - 200
+GET {{baseUrl}}/requests/{{companyRequestId}}/audit-logs
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng nhập Quang
+# @prompt quangPassword Mật khẩu hiện tại của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang xem nhật ký đơn thuộc Phòng CNTT - 200 khi đã được cấp quyền
+GET {{baseUrl}}/requests/{{haRequestId}}/audit-logs
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang xem nhật ký ở đơn vị cấp cha - 404
+GET {{baseUrl}}/requests/{{companyRequestId}}/audit-logs
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu hiện tại của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi xem nhật ký khi chưa được cấp quyền - 403 REQUEST_AUDIT_VIEW_FORBIDDEN
+GET {{baseUrl}}/requests/{{haRequestId}}/audit-logs
+X-Employee-Assignment-Id: {{chiAssignmentId}}

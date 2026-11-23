@@ -19,10 +19,11 @@ const accounts = {
   chi: '20000000-0000-4000-8000-000000000106',
   dung: '20000000-0000-4000-8000-000000000104',
   binh: '20000000-0000-4000-8000-000000000102',
+  quang: '20000000-0000-4000-8000-000000000103',
 };
 const companyId = '30000000-0000-4000-8000-000000000101';
 const dungAssignmentId = accounts.dung;
-const quangAssignmentId = '20000000-0000-4000-8000-000000000103';
+const quangAssignmentId = accounts.quang;
 const binhAssignmentId = '20000000-0000-4000-8000-000000000102';
 const cfoPositionId = '40000000-0000-4000-8000-000000000102';
 const haSecondaryAssignmentId = randomUUID();
@@ -187,6 +188,16 @@ describe('Request drafts (local e2e)', () => {
   ) {
     return agent(account)
       .get(`${requestsPath}/${id}/progress`)
+      .set(assignmentHeader, assignmentId);
+  }
+
+  function getRequestAuditLogs(
+    account: Account,
+    requestId: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${requestsPath}/${requestId}/audit-logs`)
       .set(assignmentHeader, assignmentId);
   }
 
@@ -650,6 +661,139 @@ describe('Request drafts (local e2e)', () => {
     expect(inbox.data.find(({ id }) => id === notice.id)?.readAt).toBe(
       marked.readAt?.toISOString(),
     );
+  });
+
+  it('requires a session and valid request and assignment identifiers to view audit logs', async () => {
+    const path = `${requestsPath}/${randomUUID()}/audit-logs`;
+    await request(app.getHttpServer())
+      .get(path)
+      .set(assignmentHeader, accounts.an)
+      .expect(401);
+    await agent('an')
+      .get(path)
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'ASSIGNMENT_CONTEXT_REQUIRED' });
+      });
+    await getRequestAuditLogs('an', 'khong-hop-le')
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_REQUEST_ID' });
+      });
+  });
+
+  it('lets An read company-wide, Quang read child-unit audit logs, and blocks Chi', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Xác nhận đơn',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: accounts.binh },
+        ],
+      },
+    ]);
+    const haRequest = await openReadyDraft(formTemplateId);
+    await getRequestAuditLogs('an', haRequest.id).expect(404);
+    await submitDraft('ha', haRequest.id, haRequest.draftVersion).expect(200);
+    await getRequestAuditLogs('an', haRequest.id).expect(200, { data: [] });
+
+    const dungTask = await findTask(haRequest.id, 'dung');
+    const binhTask = await findTask(haRequest.id, 'binh');
+    await approveTask('dung', dungTask.id).expect(200);
+    await approveTask('binh', binhTask.id).expect(200);
+    const anLog = await getRequestAuditLogs('an', haRequest.id)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(anLog.body).toMatchObject({
+      data: [
+        {
+          approvalTaskId: binhTask.id,
+          actorAssignmentId: accounts.binh,
+          actorName: 'Bình',
+          eventType: 'APPROVAL_TASK_APPROVED',
+          occurredAt: (
+            await findTask(haRequest.id, 'binh')
+          ).decidedAt?.toISOString(),
+        },
+        {
+          approvalTaskId: dungTask.id,
+          actorAssignmentId: accounts.dung,
+          actorName: 'Dũng',
+          eventType: 'APPROVAL_TASK_APPROVED',
+          occurredAt: (
+            await findTask(haRequest.id, 'dung')
+          ).decidedAt?.toISOString(),
+        },
+      ],
+    });
+
+    const companyRequestId = randomUUID();
+    await agent('an')
+      .post(`${requestsPath}/submit`)
+      .set(assignmentHeader, accounts.an)
+      .send({
+        requestId: companyRequestId,
+        formTemplateId,
+        templateVersion: 1,
+        values: readyValues,
+      })
+      .expect(201);
+    await getRequestAuditLogs('an', companyRequestId).expect(200, { data: [] });
+
+    const permission = await database.permission.findUniqueOrThrow({
+      where: { code: 'AUDIT_LOG_VIEW' },
+      select: { id: true },
+    });
+    const auditor = await database.systemRole.create({
+      data: {
+        code: 'AUDITOR',
+        name: 'Kiểm toán viên',
+        rolePermissions: { create: { permissionId: permission.id } },
+        roleAssignments: {
+          create: {
+            employeeAssignmentId: accounts.quang,
+            scopeType: 'ORGANIZATIONAL_UNIT',
+            validFrom: new Date(),
+          },
+        },
+      },
+      select: { id: true },
+    });
+    try {
+      const quangLog = await getRequestAuditLogs('quang', haRequest.id).expect(
+        200,
+      );
+      expect(quangLog.body).toEqual(anLog.body);
+      const outOfScope = await getRequestAuditLogs(
+        'quang',
+        companyRequestId,
+      ).expect(404);
+      const missing = await getRequestAuditLogs('quang', randomUUID()).expect(
+        404,
+      );
+      expect(outOfScope.body).toEqual(missing.body);
+      for (const assignmentId of [accounts.chi, accounts.quang]) {
+        await getRequestAuditLogs('chi', haRequest.id, assignmentId)
+          .expect(403)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({
+              code: 'REQUEST_AUDIT_VIEW_FORBIDDEN',
+            });
+          });
+      }
+    } finally {
+      await database.$transaction([
+        database.roleAssignment.deleteMany({
+          where: { systemRoleId: auditor.id },
+        }),
+        database.rolePermission.deleteMany({
+          where: { systemRoleId: auditor.id },
+        }),
+        database.systemRole.delete({ where: { id: auditor.id } }),
+      ]);
+    }
   });
 
   it('returns 401 without a session', async () => {
