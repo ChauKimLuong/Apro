@@ -66,9 +66,6 @@ html[data-theme='dark'] .workspace-shell {
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
-  border-radius: var(--cloud-control-radius);
-  background: radial-gradient(circle at 100% 0, #325a83, var(--navy) 80%);
-  box-shadow: 0 5px 12px -6px #143e76a6;
 }
 .workspace-shell .sidebar-label {
   min-width: 0;
@@ -80,8 +77,7 @@ html[data-theme='dark'] .workspace-shell {
   max-width: 220px;
 }
 .workspace-shell .brand-type { overflow: hidden; text-overflow: clip; }
-.workspace-shell .brand-name { display: flex; align-items: center; gap: 5px; font-size: 18px; }
-.workspace-shell .brand-name svg { color: var(--primary); flex-shrink: 0; }
+.workspace-shell .brand-name { font-size: 18px; }
 .workspace-shell .brand-subtitle { margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
 .workspace-shell .sidebar-close { display: none; flex-shrink: 0; }
 .workspace-shell .nav-group { margin-bottom: 18px; }

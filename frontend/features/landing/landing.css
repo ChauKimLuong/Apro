@@ -128,10 +128,10 @@
   line-height: 1;
   letter-spacing: -1px;
 }
-.lp .lp-orva-mark {
+.lp .lp-brand-mark {
   width: 44px;
   height: 44px;
-  stroke-width: 1;
+  flex: none;
 }
 .lp-brand {
   gap: 12px;

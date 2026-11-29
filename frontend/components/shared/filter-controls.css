@@ -66,6 +66,19 @@
 .filter-select > select:disabled {
   cursor: default;
 }
+@media screen {
+  @supports (appearance: base-select) and selector(::picker(select)) {
+    .filter-select > select {
+      appearance: base-select;
+    }
+    .filter-select > select::picker-icon {
+      display: none;
+    }
+    .filter-select > select:open ~ .filter-select-trailing {
+      transform: translateY(-50%) rotate(180deg);
+    }
+  }
+}
 .filter-select > svg {
   position: absolute;
   top: 50%;

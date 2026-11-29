@@ -1,10 +1,14 @@
 import Link from 'next/link';
+import AproLogo from '@/components/shared/apro-logo';
 import { TbArrowRight, TbRouteOff } from 'react-icons/tb';
 import './not-found.css';
 export default function NotFound() {
   return (
     <main className="not-found-page">
-      <header className="not-found-brand">Apro<span aria-hidden="true">.</span></header>
+      <header className="not-found-brand">
+        <AproLogo className="not-found-brand-mark" />
+        Apro
+      </header>
       <div className="not-found-content">
         <div className="not-found-code" aria-hidden="true">404<span><TbRouteOff /></span></div>
         <p className="not-found-eyebrow">TRANG KHÔNG TỒN TẠI</p>

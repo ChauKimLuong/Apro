@@ -39,8 +39,8 @@
 .lp-return-inner .lp-brand-type small {
   color: #a5bfdf;
 }
-.lp-nav .lp-orva-mark,
-.lp-return-inner .lp-orva-mark {
+.lp-nav .lp-brand-mark,
+.lp-return-inner .lp-brand-mark {
   width: 34px;
   height: 34px;
 }
@@ -396,9 +396,10 @@
   font-weight: 600;
   letter-spacing: -0.6px;
 }
-.lp-footer-wordmark svg {
+.lp-footer-brand-mark {
   width: 28px;
   height: 28px;
+  flex: none;
 }
 @media (max-width: 1150px) {
   .lp-nav nav,
@@ -694,7 +695,7 @@
   padding-bottom: 48px;
 }
 .lp-footer-wordmark { font-size: 30px; gap: 12px; }
-.lp-footer-wordmark svg { width: 42px; height: 42px; }
+.lp-footer-brand-mark { width: 42px; height: 42px; }
 .lp-footer-about p { margin-top: 20px; color: #c1d3e5; font-size: 14px; line-height: 1.8; max-width: 300px; }
 .lp-footer-team h2 { color: #eaf4ff; font-size: 19px; letter-spacing: -0.02em; margin: 6px 0 24px; }
 .lp-footer-members { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px; }

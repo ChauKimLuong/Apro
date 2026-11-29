@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import AproLogo from '@/components/shared/apro-logo';
 import { publicMediaUrl } from '@/config/public-media';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import ParticleHeading from './particle-heading';
@@ -80,15 +81,7 @@ function isWorkflowPinned(panel: HTMLElement | null) {
 function Brand() {
   return (
     <span className="lp-brand">
-      <svg className="lp-orva-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <rect width="48" height="48" rx="13" fill="#173453" />
-        <path
-          d="M33 24c0 7-3.6 11-10 11s-10-4-10-11 3.6-11 10-11 10 4 10 11Z"
-          stroke="white"
-          strokeWidth="5"
-        />
-        <rect x="30" y="30" width="10" height="10" rx="3" fill="#75CCD3" />
-      </svg>
+      <AproLogo className="lp-brand-mark" />
       <span className="lp-brand-type">
         <strong>Apro</strong>
         <small>APPROVAL WORKSPACE</small>
