@@ -453,6 +453,107 @@ describe('Form template review queue (local e2e)', () => {
       .expect(404);
   });
 
+  it('lets the author revise and resubmit a returned form while rejecting an old review tab', async () => {
+    const first = await sendForReview();
+    const oldTab = await agents.dung
+      .get(`${queuePath}/${first.id}`)
+      .set(header, assignments.dung)
+      .expect(200);
+    const oldRevision = (oldTab.body as { data: SubmittedDraft }).data;
+    const comment = 'Bổ sung thông tin thiết bị.';
+    await review(
+      agents.dung,
+      assignments.dung,
+      oldRevision,
+      'RETURN',
+      comment,
+    ).expect(200);
+    await submit(agents.ha, assignments.ha, first).expect(409);
+
+    const changes = {
+      expectedVersion: first.version,
+      name: 'Đề nghị mua thiết bị đã sửa',
+      fields: [
+        ...fields,
+        { key: 'equipment', label: 'Thiết bị', type: 'TEXT' },
+      ],
+    };
+    await agents.member
+      .put(draftPath(first.id))
+      .set(header, assignments.member)
+      .send(changes)
+      .expect(404);
+    const saved = await agents.ha
+      .put(draftPath(first.id))
+      .set(header, assignments.ha)
+      .send(changes)
+      .expect(200);
+    expect(saved.body).toMatchObject({
+      data: { status: 'DRAFT', version: 2, reviewComment: comment },
+    });
+    await expect(
+      database.formTemplate.findUniqueOrThrow({ where: { id: first.id } }),
+    ).resolves.toMatchObject({
+      submittedAt: null,
+      reviewedAt: null,
+      reviewerAssignmentId: null,
+    });
+
+    const secondResponse = await submit(agents.ha, assignments.ha, {
+      ...first,
+      version: 2,
+    }).expect(200);
+    const second = (secondResponse.body as { data: SubmittedDraft }).data;
+    expect(second).toMatchObject({ status: 'PENDING_REVIEW', version: 2 });
+    expect(second.submittedAt).not.toBe(oldRevision.submittedAt);
+    const stale = await review(
+      agents.dung,
+      assignments.dung,
+      oldRevision,
+    ).expect(409);
+    expect(stale.body).toMatchObject({ code: 'FORM_TEMPLATE_REVIEW_CHANGED' });
+
+    const queue = await agents.dung
+      .get(queuePath)
+      .set(header, assignments.dung)
+      .expect(200);
+    expect((queue.body as { data: Draft[] }).data).toContainEqual(
+      expect.objectContaining({ id: second.id, version: 2 }),
+    );
+    const detail = await agents.dung
+      .get(`${queuePath}/${second.id}`)
+      .set(header, assignments.dung)
+      .expect(200);
+    expect(detail.body).toMatchObject({
+      data: {
+        version: 2,
+        name: changes.name,
+        fields: [{ key: 'purpose' }, { key: 'equipment' }],
+      },
+    });
+    const firstRevision = await database.formTemplateRevision.findUniqueOrThrow(
+      {
+        where: {
+          formTemplateId_version: { formTemplateId: first.id, version: 1 },
+        },
+        select: { fields: { select: { key: true } } },
+      },
+    );
+    expect(firstRevision.fields).toEqual([{ key: 'purpose' }]);
+    await review(agents.dung, assignments.dung, second).expect(200);
+    const audit = await database.auditLog.findMany({
+      where: { formTemplateId: first.id },
+      orderBy: { occurredAt: 'asc' },
+      select: { eventType: true, details: true },
+    });
+    expect(audit).toMatchObject([
+      { eventType: 'FORM_TEMPLATE_SUBMITTED', details: { version: 1 } },
+      { eventType: 'FORM_TEMPLATE_RETURNED', details: { version: 1, comment } },
+      { eventType: 'FORM_TEMPLATE_SUBMITTED', details: { version: 2 } },
+      { eventType: 'FORM_TEMPLATE_APPROVED', details: { version: 2 } },
+    ]);
+  });
+
   it('blocks review detail and decisions outside scope and through another assignment of the same account', async () => {
     const draft = await sendForReview();
     await agents.chi

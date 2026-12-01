@@ -1,0 +1,113 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@dungAssignmentId = 20000000-0000-4000-8000-000000000104
+
+# Dùng seed Công ty A. Cấp FORM_REVIEW theo đơn vị cho phân công Trưởng phòng CNTT của Dũng.
+# Bật cookie jar, chạy lần lượt. Đăng nhập lại Hà hoặc Dũng khi đổi người thao tác.
+
+### Đăng nhập Hà - 200
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà tạo mẫu mới - 201, version 1
+# @name firstDraft
+# @prompt code Nhập mã mẫu chưa dùng, ví dụ RESUBMIT_001
+POST {{baseUrl}}/form-templates
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{code}}",
+  "name": "Đề nghị mua thiết bị",
+  "fields": [{ "key": "purpose", "label": "Mục đích", "type": "TEXT" }]
+}
+
+### Hà gửi phiên bản 1 - 200
+POST {{baseUrl}}/form-templates/drafts/{{firstDraft.response.body.$.data.id}}/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedVersion": {{firstDraft.response.body.$.data.version}} }
+
+### Đăng nhập Dũng - 200
+# @prompt dungPassword Mật khẩu của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Dũng mở mẫu ở tab cũ - 200, version 1
+# @name oldReviewTab
+GET {{baseUrl}}/form-templates/review-queue/{{firstDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Dũng trả lại phiên bản 1 - 200
+POST {{baseUrl}}/form-templates/{{oldReviewTab.response.body.$.data.id}}/review
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{
+  "decision": "RETURN",
+  "expectedVersion": {{oldReviewTab.response.body.$.data.version}},
+  "expectedSubmittedAt": "{{oldReviewTab.response.body.$.data.submittedAt}}",
+  "comment": "Bổ sung thông tin thiết bị."
+}
+
+### Đăng nhập lại Hà - 200
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà xem góp ý trả lại - 200, RETURNED
+GET {{baseUrl}}/form-templates/drafts/{{firstDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Hà lưu phiên bản 2 - 200, DRAFT và vẫn có reviewComment
+# @name revisedDraft
+PUT {{baseUrl}}/form-templates/drafts/{{firstDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedVersion": {{firstDraft.response.body.$.data.version}},
+  "name": "Đề nghị mua thiết bị đã sửa",
+  "fields": [
+    { "key": "purpose", "label": "Mục đích", "type": "TEXT" },
+    { "key": "equipment", "label": "Thiết bị", "type": "TEXT" }
+  ]
+}
+
+### Hà gửi lại phiên bản 2 - 200, PENDING_REVIEW
+POST {{baseUrl}}/form-templates/drafts/{{revisedDraft.response.body.$.data.id}}/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedVersion": {{revisedDraft.response.body.$.data.version}} }
+
+### Đăng nhập lại Dũng - 200
+# @prompt dungPassword Mật khẩu của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Dũng duyệt bằng dữ liệu tab cũ - 409 FORM_TEMPLATE_REVIEW_CHANGED
+# Giữ nguyên phản hồi oldReviewTab của phiên bản 1.
+POST {{baseUrl}}/form-templates/{{oldReviewTab.response.body.$.data.id}}/review
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{
+  "decision": "APPROVE",
+  "expectedVersion": {{oldReviewTab.response.body.$.data.version}},
+  "expectedSubmittedAt": "{{oldReviewTab.response.body.$.data.submittedAt}}"
+}
+
+### Dũng mở lại mẫu - 200, version 2 và có trường Thiết bị
+GET {{baseUrl}}/form-templates/review-queue/{{revisedDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{dungAssignmentId}}
