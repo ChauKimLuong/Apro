@@ -11,6 +11,7 @@ import { DatabaseService } from '../src/database/database.service';
 
 const header = 'X-Employee-Assignment-Id';
 const templatesPath = '/form-templates';
+const activePath = `${templatesPath}/active`;
 const queuePath = `${templatesPath}/review-queue`;
 const targetUnitsPath = `${templatesPath}/target-units`;
 const draftPath = (id: string) => `${templatesPath}/drafts/${id}`;
@@ -34,6 +35,12 @@ const assignments = {
 type Agent = ReturnType<typeof request.agent>;
 type Draft = { id: string; version: number };
 type SubmittedDraft = Draft & { submittedAt: string };
+type ActiveTemplate = Draft & {
+  name: string;
+  fieldCount: number;
+  reviewedAt: string | null;
+  targetOrganizationalUnit: { id: string };
+};
 
 // Run on a separate local DB after migrate deploy and seed-provisioning.cjs.
 // npm run test:e2e -- --runInBand --testRegex=form-template-review-queue.local-spec.ts
@@ -822,6 +829,468 @@ describe('Form template review queue (local e2e)', () => {
     });
     expect(log.details).toMatchObject({
       targetOrganizationalUnitId: units.company,
+    });
+  });
+
+  describe('template deactivation', () => {
+    let managerRoleId: string | undefined;
+
+    beforeAll(async () => {
+      const role = await database.systemRole.create({
+        data: {
+          code: 'WORKFLOW_MANAGER',
+          name: 'Scoped template manager',
+          rolePermissions: {
+            create: { permission: { connect: { code: 'FORM_MANAGE' } } },
+          },
+          roleAssignments: {
+            create: {
+              employeeAssignmentId: assignments.quang,
+              scopeType: 'ORGANIZATIONAL_UNIT',
+              validFrom: new Date(),
+            },
+          },
+        },
+        select: { id: true },
+      });
+      managerRoleId = role.id;
+    });
+
+    afterAll(async () => {
+      if (!managerRoleId) return;
+      const where = { systemRoleId: managerRoleId };
+      await database.$transaction([
+        database.roleAssignment.deleteMany({ where }),
+        database.rolePermission.deleteMany({ where }),
+        database.systemRole.delete({ where: { id: managerRoleId } }),
+      ]);
+    });
+
+    async function approved(
+      targetOrganizationalUnitId: string = units.department,
+    ) {
+      const author =
+        targetOrganizationalUnitId === units.otherCompany ? 'member' : 'ha';
+      const draft = await sendForReview(
+        agents[author],
+        assignments[author],
+        targetOrganizationalUnitId,
+      );
+      await review(agents.an, assignments.an, draft).expect(200);
+      return draft;
+    }
+
+    function deactivate(agent: Agent, assignmentId: string, id: string) {
+      return agent
+        .patch(`${templatesPath}/${id}/deactivate`)
+        .set(header, assignmentId);
+    }
+
+    it('allows An to deactivate a department template and retains the revision with its audit history', async () => {
+      const draft = await approved();
+      const before = await agents.ha
+        .get(activePath)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(
+        (before.body as { data: Draft[] }).data.map(({ id }) => id),
+      ).toContain(draft.id);
+
+      const response = await deactivate(
+        agents.an,
+        assignments.an,
+        draft.id,
+      ).expect(200);
+      expect(response.body).toMatchObject({
+        code: 'FORM_TEMPLATE_DEACTIVATED',
+        data: { id: draft.id, version: draft.version, status: 'INACTIVE' },
+      });
+      const after = await agents.ha
+        .get(activePath)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(
+        (after.body as { data: Draft[] }).data.map(({ id }) => id),
+      ).not.toContain(draft.id);
+      await agents.ha
+        .get(`${activePath}/${draft.id}`)
+        .set(header, assignments.ha)
+        .expect(404);
+
+      const stored = await database.formTemplate.findUniqueOrThrow({
+        where: { id: draft.id },
+        select: {
+          reviewerAssignmentId: true,
+          currentRevision: {
+            select: { version: true, fields: { select: { key: true } } },
+          },
+          auditLogs: {
+            select: { actorAssignmentId: true, eventType: true, details: true },
+          },
+        },
+      });
+      expect(stored.reviewerAssignmentId).toBe(assignments.an);
+      expect(stored.currentRevision).toEqual({
+        version: draft.version,
+        fields: [{ key: 'purpose' }],
+      });
+      expect(stored.auditLogs.map(({ eventType }) => eventType).sort()).toEqual(
+        [
+          'FORM_TEMPLATE_APPROVED',
+          'FORM_TEMPLATE_DEACTIVATED',
+          'FORM_TEMPLATE_SUBMITTED',
+        ],
+      );
+      expect(
+        stored.auditLogs.find(
+          ({ eventType }) => eventType === 'FORM_TEMPLATE_DEACTIVATED',
+        ),
+      ).toMatchObject({
+        actorAssignmentId: assignments.an,
+        details: {
+          version: draft.version,
+          targetOrganizationalUnitId: units.department,
+        },
+      });
+    });
+
+    it('applies FORM_MANAGE to Quang’s division and descendants only and exposes the current permission in detail', async () => {
+      const division = await approved(units.division);
+      const department = await approved();
+      const company = await approved(units.company);
+      const other = await approved(units.otherCompany);
+      const path = `${activePath}/${division.id}`;
+
+      const quangView = await agents.quang
+        .get(path)
+        .set(header, assignments.quang)
+        .expect(200);
+      const chiView = await agents.chi
+        .get(path)
+        .set(header, assignments.chi)
+        .expect(200);
+      expect(quangView.body).toMatchObject({ data: { canDeactivate: true } });
+      expect(chiView.body).toMatchObject({ data: { canDeactivate: false } });
+      await deactivate(agents.chi, assignments.chi, division.id).expect(403);
+      await deactivate(agents.chi, assignments.quang, division.id).expect(403);
+      for (const target of [company, other]) {
+        const denied = await deactivate(
+          agents.quang,
+          assignments.quang,
+          target.id,
+        ).expect(403);
+        expect(denied.body).toMatchObject({ code: 'MISSING_PERMISSION' });
+      }
+
+      await deactivate(agents.quang, assignments.quang, division.id).expect(
+        200,
+      );
+      await deactivate(agents.quang, assignments.quang, department.id).expect(
+        200,
+      );
+    });
+
+    it('records one deactivation when two requests race', async () => {
+      const draft = await approved();
+      const responses = await Promise.all([
+        deactivate(agents.an, assignments.an, draft.id),
+        deactivate(agents.quang, assignments.quang, draft.id),
+      ]);
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(
+        responses.find(({ status }) => status === 409)?.body,
+      ).toMatchObject({
+        code: 'FORM_TEMPLATE_DEACTIVATION_CONFLICT',
+      });
+      await expect(
+        database.auditLog.count({
+          where: {
+            formTemplateId: draft.id,
+            eventType: 'FORM_TEMPLATE_DEACTIVATED',
+          },
+        }),
+      ).resolves.toBe(1);
+      await deactivate(agents.an, assignments.an, draft.id).expect(409);
+    });
+
+    it('rejects invalid requests and templates outside the active state', async () => {
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const path = `${templatesPath}/${draft.id}/deactivate`;
+      await request(app.getHttpServer())
+        .patch(path)
+        .set(header, assignments.an)
+        .expect(401);
+      await agents.an.patch(path).expect(400);
+      await deactivate(agents.an, assignments.an, 'invalid-id').expect(400);
+      await deactivate(agents.an, assignments.an, randomUUID()).expect(404);
+      await deactivate(agents.an, assignments.an, draft.id).expect(409);
+      await submit(agents.ha, assignments.ha, draft).expect(200);
+      await deactivate(agents.an, assignments.an, draft.id).expect(409);
+    });
+  });
+
+  describe('approved template catalog', () => {
+    const active = {} as Record<
+      'department' | 'division' | 'company' | 'otherCompany',
+      string
+    >;
+    const excludedIds: string[] = [];
+    const viewerAssignmentIds: string[] = [];
+    let chiDepartment: string;
+    let chiEnded: string;
+
+    beforeAll(async () => {
+      const current = await database.employeeAssignment.findUniqueOrThrow({
+        where: { id: assignments.chi },
+        select: { userId: true, positionId: true },
+      });
+      const oneDay = 24 * 60 * 60 * 1000;
+      chiDepartment = randomUUID();
+      chiEnded = randomUUID();
+      await database.employeeAssignment.createMany({
+        data: [
+          { id: chiDepartment, startedAt: new Date(), endedAt: null },
+          {
+            id: chiEnded,
+            startedAt: new Date(Date.now() - 2 * oneDay),
+            endedAt: new Date(Date.now() - oneDay),
+          },
+        ].map((assignment) => ({
+          ...current,
+          ...assignment,
+          organizationalUnitId: units.department,
+          type: 'CONCURRENT' as const,
+        })),
+      });
+      viewerAssignmentIds.push(chiDepartment, chiEnded);
+
+      for (const scope of [
+        'department',
+        'division',
+        'company',
+        'otherCompany',
+      ] as const) {
+        const author = scope === 'otherCompany' ? 'member' : 'ha';
+        const draft = await sendForReview(
+          agents[author],
+          assignments[author],
+          units[scope],
+        );
+        await review(agents.an, assignments.an, draft).expect(200);
+        active[scope] = draft.id;
+      }
+
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const waiting = await sendForReview();
+      const returned = await sendForReview();
+      await review(
+        agents.an,
+        assignments.an,
+        returned,
+        'RETURN',
+        'Bổ sung nội dung.',
+      ).expect(200);
+      const inactive = await sendForReview();
+      await review(agents.an, assignments.an, inactive).expect(200);
+      await database.formTemplate.update({
+        where: { id: inactive.id },
+        data: { status: 'INACTIVE' },
+      });
+      excludedIds.push(
+        draft.id,
+        waiting.id,
+        returned.id,
+        inactive.id,
+        active.otherCompany,
+      );
+    }, 15000);
+
+    afterAll(async () => {
+      if (viewerAssignmentIds.length) {
+        await database.employeeAssignment.deleteMany({
+          where: { id: { in: viewerAssignmentIds } },
+        });
+      }
+    });
+
+    async function catalog(agent: Agent, assignmentId: string) {
+      const response = await agent
+        .get(activePath)
+        .set(header, assignmentId)
+        .expect(200);
+      return (response.body as { data: ActiveTemplate[] }).data;
+    }
+
+    it('lists active templates for Hà’s department and its ancestors, with current revision metadata', async () => {
+      const templates = await catalog(agents.ha, assignments.ha);
+      const ids = templates.map(({ id }) => id);
+      expect(ids).toEqual(
+        expect.arrayContaining([
+          active.department,
+          active.division,
+          active.company,
+        ]),
+      );
+      expect(ids.filter((id) => excludedIds.includes(id))).toEqual([]);
+      const department = templates.find(({ id }) => id === active.department);
+      expect(department).toMatchObject({
+        version: 1,
+        fieldCount: 1,
+        targetOrganizationalUnit: { id: units.department },
+      });
+      expect(department?.name).toMatch(/^Mẫu QUEUE_/);
+      expect(Number.isNaN(Date.parse(department?.reviewedAt ?? ''))).toBe(
+        false,
+      );
+    });
+
+    it('lists division and company templates for Chi and uses the selected concurrent assignment on switch', async () => {
+      const primary = await catalog(agents.chi, assignments.chi);
+      const primaryIds = primary.map(({ id }) => id);
+      expect(primaryIds).toEqual(
+        expect.arrayContaining([active.division, active.company]),
+      );
+      expect(primaryIds).not.toContain(active.department);
+      expect(primaryIds).not.toContain(active.otherCompany);
+
+      const concurrent = await catalog(agents.chi, chiDepartment);
+      expect(concurrent.map(({ id }) => id)).toEqual(
+        expect.arrayContaining([
+          active.department,
+          active.division,
+          active.company,
+        ]),
+      );
+    });
+
+    it('rejects missing sessions, invalid headers, and assignments not held by the viewer or ended', async () => {
+      await request(app.getHttpServer())
+        .get(activePath)
+        .set(header, assignments.ha)
+        .expect(401);
+      await agents.ha.get(activePath).expect(400);
+      await agents.ha.get(activePath).set(header, 'invalid-id').expect(400);
+      for (const actorId of [assignments.ha, chiEnded]) {
+        const denied = await agents.chi
+          .get(activePath)
+          .set(header, actorId)
+          .expect(403);
+        expect(denied.body).toMatchObject({
+          code: 'FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN',
+        });
+      }
+    });
+
+    it('opens the approved revision for Hà and for Chi only after switching to the department', async () => {
+      const draft = await createDraft(agents.ha, assignments.ha);
+      const revisedName = 'Đề nghị thiết bị phiên bản hai';
+      await agents.ha
+        .put(draftPath(draft.id))
+        .set(header, assignments.ha)
+        .send({
+          expectedVersion: draft.version,
+          name: revisedName,
+          fields: [
+            {
+              key: 'equipment',
+              label: 'Thiết bị',
+              type: 'SELECT',
+              isRequired: true,
+              options: ['Laptop', 'Màn hình'],
+            },
+            ...fields,
+          ],
+        })
+        .expect(200);
+      const submitted = await submit(agents.ha, assignments.ha, {
+        id: draft.id,
+        version: 2,
+      }).expect(200);
+      await review(
+        agents.an,
+        assignments.an,
+        (submitted.body as { data: SubmittedDraft }).data,
+      ).expect(200);
+      const path = `${activePath}/${draft.id}`;
+
+      const ha = await agents.ha
+        .get(path)
+        .set(header, assignments.ha)
+        .expect(200);
+      expect(ha.body).toMatchObject({
+        data: {
+          id: draft.id,
+          name: revisedName,
+          version: 2,
+          fieldCount: 2,
+          targetOrganizationalUnit: { id: units.department },
+          fields: [
+            {
+              key: 'equipment',
+              sortOrder: 1,
+              isRequired: true,
+              options: ['Laptop', 'Màn hình'],
+            },
+            { key: 'purpose', sortOrder: 2 },
+          ],
+        },
+      });
+      const outside = await agents.chi
+        .get(path)
+        .set(header, assignments.chi)
+        .expect(404);
+      expect(outside.body).toMatchObject({
+        code: 'FORM_TEMPLATE_ACTIVE_NOT_FOUND',
+      });
+      const switched = await agents.chi
+        .get(path)
+        .set(header, chiDepartment)
+        .expect(200);
+      expect(switched.body).toEqual(ha.body);
+      await agents.chi
+        .get(`${activePath}/${active.company}`)
+        .set(header, assignments.chi)
+        .expect(200);
+    });
+
+    it('returns the same 404 for missing, outside-scope, and non-active templates', async () => {
+      const missing = await agents.ha
+        .get(`${activePath}/${randomUUID()}`)
+        .set(header, assignments.ha)
+        .expect(404);
+      expect(missing.body).toMatchObject({
+        code: 'FORM_TEMPLATE_ACTIVE_NOT_FOUND',
+      });
+      for (const id of excludedIds) {
+        const hidden = await agents.ha
+          .get(`${activePath}/${id}`)
+          .set(header, assignments.ha)
+          .expect(404);
+        expect(hidden.body).toEqual(missing.body);
+      }
+    });
+
+    it('validates session, template ID and assignment before returning active template details', async () => {
+      const path = `${activePath}/${active.department}`;
+      await request(app.getHttpServer())
+        .get(path)
+        .set(header, assignments.ha)
+        .expect(401);
+      await agents.ha.get(path).expect(400);
+      const invalid = await agents.ha
+        .get(`${activePath}/invalid-id`)
+        .set(header, assignments.ha)
+        .expect(400);
+      expect(invalid.body).toMatchObject({ code: 'INVALID_FORM_TEMPLATE_ID' });
+      for (const actorId of [assignments.ha, chiEnded]) {
+        const denied = await agents.chi
+          .get(path)
+          .set(header, actorId)
+          .expect(403);
+        expect(denied.body).toMatchObject({
+          code: 'FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN',
+        });
+      }
     });
   });
 });

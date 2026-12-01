@@ -229,9 +229,15 @@ export class AuthorizationRepository {
   async listAssignmentUnitAncestors(
     actorAssignmentId: string,
     tx: Prisma.TransactionClient,
+    userId?: string,
   ) {
     const assignment = await tx.employeeAssignment.findUnique({
-      where: { id: actorAssignmentId },
+      where: {
+        ...(userId === undefined
+          ? {}
+          : activeAssignmentWhere(userId, new Date())),
+        id: actorAssignmentId,
+      },
       select: { organizationalUnitId: true },
     });
     if (!assignment) return [];

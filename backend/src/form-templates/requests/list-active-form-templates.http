@@ -1,0 +1,44 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Chuẩn bị ba mẫu ACTIVE áp dụng lần lượt cho Phòng CNTT, Khối Công nghệ và Công ty A.
+# Dùng form-template-target-unit.http để Hà tạo và gửi từng mẫu, rồi dùng review-form-template.http để An duyệt.
+# Bật cookie jar và chạy theo thứ tự.
+
+### Xóa phiên cũ trước khi thử 401
+POST {{baseUrl}}/auth/logout
+
+### Không có phiên đăng nhập - 401
+GET {{baseUrl}}/form-templates/active
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập Hà - 200
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà thấy mẫu Phòng CNTT, Khối Công nghệ và Công ty A - 200
+GET {{baseUrl}}/form-templates/active
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Thiếu phân công đang thao tác - 400 ASSIGNMENT_CONTEXT_REQUIRED
+GET {{baseUrl}}/form-templates/active
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi thấy mẫu Khối Công nghệ và Công ty A - 200
+# Mẫu áp dụng riêng cho Phòng CNTT nằm ngoài danh sách này.
+GET {{baseUrl}}/form-templates/active
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Chi dùng ID phân công của Hà - 403 FORM_TEMPLATE_ASSIGNMENT_FORBIDDEN
+GET {{baseUrl}}/form-templates/active
+X-Employee-Assignment-Id: {{haAssignmentId}}

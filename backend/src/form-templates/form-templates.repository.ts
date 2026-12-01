@@ -12,6 +12,14 @@ const targetUnitSelect = {
   type: true,
 } satisfies Prisma.OrganizationalUnitSelect;
 
+const activeTemplateSelect = {
+  id: true,
+  code: true,
+  version: true,
+  reviewedAt: true,
+  targetOrganizationalUnit: { select: targetUnitSelect },
+} satisfies Prisma.FormTemplateSelect;
+
 const draftSelect = {
   id: true,
   code: true,
@@ -75,6 +83,127 @@ export class FormTemplatesRepository {
       (tx) =>
         this.authorization.listAssignmentUnitAncestors(actorAssignmentId, tx),
       { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  private async activeTemplateScope(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    actorAssignmentId: string,
+  ): Promise<Prisma.FormTemplateWhereInput | null> {
+    const units = await this.authorization.listAssignmentUnitAncestors(
+      actorAssignmentId,
+      tx,
+      userId,
+    );
+    if (units.length === 0) return null;
+
+    return {
+      status: 'ACTIVE',
+      targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
+    };
+  }
+
+  listActiveTemplates(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.activeTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return null;
+
+        return tx.formTemplate.findMany({
+          where,
+          orderBy: [
+            { reviewedAt: { sort: 'desc', nulls: 'last' } },
+            { id: 'asc' },
+          ],
+          select: {
+            ...activeTemplateSelect,
+            currentRevision: {
+              select: { name: true, _count: { select: { fields: true } } },
+            },
+          },
+        });
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  findActiveTemplate(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.activeTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return { kind: 'forbidden' } as const;
+
+        const template = await tx.formTemplate.findFirst({
+          where: { ...where, id },
+          select: {
+            ...activeTemplateSelect,
+            currentRevision: { select: revisionDetailSelect },
+          },
+        });
+        if (!template) return { kind: 'not-found' } as const;
+
+        const canDeactivate = await this.authorization.hasPermissionForUnit(
+          userId,
+          actorAssignmentId,
+          'FORM_MANAGE',
+          template.targetOrganizationalUnit.id,
+          tx,
+        );
+        return { kind: 'found', data: { ...template, canDeactivate } } as const;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  deactivateTemplate(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const target = await tx.formTemplate.findUnique({
+          where: { id },
+          select: { targetOrganizationalUnitId: true },
+        });
+        if (!target) return { kind: 'not-found' } as const;
+
+        const allowed = await this.authorization.hasPermissionForUnit(
+          userId,
+          actorAssignmentId,
+          'FORM_MANAGE',
+          target.targetOrganizationalUnitId,
+          tx,
+        );
+        if (!allowed) return { kind: 'forbidden' } as const;
+
+        const [template] = await tx.formTemplate.updateManyAndReturn({
+          where: { id, status: 'ACTIVE' },
+          data: { status: 'INACTIVE' },
+          select: { id: true, status: true, version: true },
+        });
+        if (!template) return { kind: 'conflict' } as const;
+
+        await tx.auditLog.create({
+          data: {
+            formTemplateId: id,
+            actorAssignmentId,
+            eventType: 'FORM_TEMPLATE_DEACTIVATED',
+            details: {
+              version: template.version,
+              targetOrganizationalUnitId: target.targetOrganizationalUnitId,
+            },
+          },
+        });
+
+        return { kind: 'deactivated', data: template } as const;
+      },
+      { isolationLevel: 'Serializable' },
     );
   }
 

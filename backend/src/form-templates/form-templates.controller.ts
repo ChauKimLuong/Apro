@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Req,
@@ -59,6 +60,41 @@ export class FormTemplatesController {
   @UseGuards(AuthSessionGuard, FormCreateGuard)
   listDrafts(@Req() request: FormActorRequest) {
     return this.forms.listDrafts(request.actorAssignmentId);
+  }
+
+  @Get('active')
+  @UseGuards(AuthSessionGuard)
+  listActiveTemplates(@Req() request: AuthenticatedRequest) {
+    return this.forms.listActiveTemplates(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get('active/:id')
+  @UseGuards(AuthSessionGuard)
+  getActiveTemplate(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.getActiveTemplate(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':id/deactivate')
+  @UseGuards(AuthSessionGuard)
+  deactivateTemplate(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.deactivateTemplate(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
   }
 
   @Get('review-queue')
