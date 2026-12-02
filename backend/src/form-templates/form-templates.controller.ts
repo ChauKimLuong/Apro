@@ -71,6 +71,28 @@ export class FormTemplatesController {
     );
   }
 
+  @Get('manage')
+  @UseGuards(AuthSessionGuard)
+  listManagedTemplates(@Req() request: AuthenticatedRequest) {
+    return this.forms.listManagedTemplates(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get('manage/:id/history')
+  @UseGuards(AuthSessionGuard)
+  getManagedTemplateHistory(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.getManagedTemplateHistory(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('active/:id')
   @UseGuards(AuthSessionGuard)
   getActiveTemplate(
@@ -91,6 +113,19 @@ export class FormTemplatesController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.forms.deactivateTemplate(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':id/reactivate')
+  @UseGuards(AuthSessionGuard)
+  reactivateTemplate(
+    @Param('id', draftIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.forms.reactivateTemplate(
       id,
       request.authUser.id,
       readActorAssignmentId(request),

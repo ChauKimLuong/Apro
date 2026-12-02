@@ -71,6 +71,18 @@ async function collectBranchIds(
   return [...seen];
 }
 
+function collectOrganizationalBranchIds(
+  tx: Prisma.TransactionClient,
+  unitId: string,
+) {
+  return collectBranchIds(unitId, (parentIds) =>
+    tx.organizationalUnit.findMany({
+      where: { parentId: { in: parentIds } },
+      select: { id: true },
+    }),
+  );
+}
+
 @Injectable()
 export class FormTemplatesRepository {
   constructor(
@@ -132,6 +144,100 @@ export class FormTemplatesRepository {
     );
   }
 
+  private async managedTemplateScope(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    actorAssignmentId: string,
+  ): Promise<Prisma.FormTemplateWhereInput | null> {
+    const grants = await this.authorization.findAssignmentPermissionScopes(
+      userId,
+      actorAssignmentId,
+      'FORM_MANAGE',
+      tx,
+    );
+    const [grant] = grants;
+    if (!grant) return null;
+
+    const where: Prisma.FormTemplateWhereInput = {
+      status: { in: ['ACTIVE', 'INACTIVE'] },
+    };
+    if (!grants.some(({ scopeType }) => scopeType === 'GLOBAL')) {
+      const unitIds = await collectOrganizationalBranchIds(
+        tx,
+        grant.employeeAssignment.organizationalUnitId,
+      );
+      where.targetOrganizationalUnitId = { in: unitIds };
+    }
+    return where;
+  }
+
+  listManagedTemplates(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.managedTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return null;
+
+        return tx.formTemplate.findMany({
+          where,
+          orderBy: [
+            { reviewedAt: { sort: 'desc', nulls: 'last' } },
+            { id: 'asc' },
+          ],
+          select: {
+            ...activeTemplateSelect,
+            status: true,
+            currentRevision: { select: { name: true } },
+          },
+        });
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  findManagedTemplateHistory(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const where = await this.managedTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!where) return { kind: 'forbidden' } as const;
+
+        const template = await tx.formTemplate.findFirst({
+          where: { ...where, id },
+          select: {
+            id: true,
+            code: true,
+            currentRevision: { select: { name: true } },
+            auditLogs: {
+              orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+              select: {
+                id: true,
+                eventType: true,
+                occurredAt: true,
+                details: true,
+                actor: { select: { user: { select: { fullName: true } } } },
+              },
+            },
+          },
+        });
+        if (!template) return { kind: 'not-found' } as const;
+
+        return { kind: 'found', data: template } as const;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
   findActiveTemplate(id: string, userId: string, actorAssignmentId: string) {
     return this.database.$transaction(
       async (tx) => {
@@ -164,12 +270,22 @@ export class FormTemplatesRepository {
     );
   }
 
-  deactivateTemplate(id: string, userId: string, actorAssignmentId: string) {
+  changeTemplateUsage(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+    status: 'ACTIVE' | 'INACTIVE',
+  ) {
+    const reactivating = status === 'ACTIVE';
+
     return this.database.$transaction(
       async (tx) => {
         const target = await tx.formTemplate.findUnique({
           where: { id },
-          select: { targetOrganizationalUnitId: true },
+          select: {
+            targetOrganizationalUnitId: true,
+            targetOrganizationalUnit: { select: { status: true } },
+          },
         });
         if (!target) return { kind: 'not-found' } as const;
 
@@ -182,9 +298,16 @@ export class FormTemplatesRepository {
         );
         if (!allowed) return { kind: 'forbidden' } as const;
 
+        if (
+          reactivating &&
+          target.targetOrganizationalUnit.status !== 'ACTIVE'
+        ) {
+          return { kind: 'inactive-unit' } as const;
+        }
+
         const [template] = await tx.formTemplate.updateManyAndReturn({
-          where: { id, status: 'ACTIVE' },
-          data: { status: 'INACTIVE' },
+          where: { id, status: reactivating ? 'INACTIVE' : 'ACTIVE' },
+          data: { status },
           select: { id: true, status: true, version: true },
         });
         if (!template) return { kind: 'conflict' } as const;
@@ -193,7 +316,9 @@ export class FormTemplatesRepository {
           data: {
             formTemplateId: id,
             actorAssignmentId,
-            eventType: 'FORM_TEMPLATE_DEACTIVATED',
+            eventType: reactivating
+              ? 'FORM_TEMPLATE_REACTIVATED'
+              : 'FORM_TEMPLATE_DEACTIVATED',
             details: {
               version: template.version,
               targetOrganizationalUnitId: target.targetOrganizationalUnitId,
@@ -201,7 +326,7 @@ export class FormTemplatesRepository {
           },
         });
 
-        return { kind: 'deactivated', data: template } as const;
+        return { kind: 'updated', data: template } as const;
       },
       { isolationLevel: 'Serializable' },
     );
@@ -340,9 +465,10 @@ export class FormTemplatesRepository {
     userId: string,
     actorAssignmentId: string,
   ): Promise<Prisma.FormTemplateWhereInput | null> {
-    const grants = await this.authorization.findFormReviewGrants(
+    const grants = await this.authorization.findAssignmentPermissionScopes(
       userId,
       actorAssignmentId,
+      'FORM_REVIEW',
       tx,
     );
     const [grant] = grants;
@@ -361,11 +487,9 @@ export class FormTemplatesRepository {
           select: { id: true },
         }),
       ),
-      collectBranchIds(grant.employeeAssignment.organizationalUnitId, (ids) =>
-        tx.organizationalUnit.findMany({
-          where: { parentId: { in: ids } },
-          select: { id: true },
-        }),
+      collectOrganizationalBranchIds(
+        tx,
+        grant.employeeAssignment.organizationalUnitId,
       ),
     ]);
 

@@ -81,12 +81,23 @@ function activeTemplateAssignmentForbidden() {
   });
 }
 
-function templateDeactivationConflict() {
+function managedTemplateForbidden() {
+  return new ForbiddenException({
+    statusCode: 403,
+    code: 'MISSING_PERMISSION',
+    message: 'Phân công đang chọn không có quyền quản lý mẫu biểu.',
+  });
+}
+
+function templateUsageConflict(reactivating: boolean) {
   return new ConflictException({
     statusCode: 409,
-    code: 'FORM_TEMPLATE_DEACTIVATION_CONFLICT',
-    message:
-      'Mẫu không còn ở trạng thái đang sử dụng. Vui lòng tải lại danh sách.',
+    code: reactivating
+      ? 'FORM_TEMPLATE_REACTIVATION_CONFLICT'
+      : 'FORM_TEMPLATE_DEACTIVATION_CONFLICT',
+    message: reactivating
+      ? 'Mẫu không ở trạng thái đã ngừng sử dụng. Vui lòng tải lại danh sách.'
+      : 'Mẫu không còn ở trạng thái đang sử dụng. Vui lòng tải lại danh sách.',
   });
 }
 
@@ -224,6 +235,64 @@ export class FormTemplatesService {
     };
   }
 
+  async listManagedTemplates(userId: string, actorAssignmentId: string) {
+    const templates = await this.forms.listManagedTemplates(
+      userId,
+      actorAssignmentId,
+    );
+    if (templates === null) throw managedTemplateForbidden();
+
+    return {
+      data: templates.map(({ currentRevision, ...template }) => ({
+        ...template,
+        name: currentRevision.name,
+      })),
+    };
+  }
+
+  async getManagedTemplateHistory(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.forms.findManagedTemplateHistory(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw managedTemplateForbidden();
+    if (result.kind === 'not-found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'FORM_TEMPLATE_MANAGED_NOT_FOUND',
+        message: 'Không tìm thấy mẫu biểu trong phạm vi quản lý của bạn.',
+      });
+    }
+
+    const { code, currentRevision, auditLogs } = result.data;
+    return {
+      data: {
+        id: result.data.id,
+        code,
+        name: currentRevision.name,
+        events: auditLogs.map(({ actor, details, ...event }) => {
+          const payload =
+            details && typeof details === 'object' && !Array.isArray(details)
+              ? details
+              : undefined;
+          const version = payload?.version;
+          const comment = payload?.comment;
+          return {
+            ...event,
+            actorName: actor.user.fullName,
+            version: typeof version === 'number' ? version : null,
+            comment: typeof comment === 'string' ? comment : null,
+          };
+        }),
+      },
+    };
+  }
+
   async getActiveTemplate(
     id: string,
     userId: string,
@@ -267,16 +336,27 @@ export class FormTemplatesService {
     };
   }
 
-  async deactivateTemplate(
+  deactivateTemplate(id: string, userId: string, actorAssignmentId: string) {
+    return this.changeTemplateUsage(id, userId, actorAssignmentId, 'INACTIVE');
+  }
+
+  reactivateTemplate(id: string, userId: string, actorAssignmentId: string) {
+    return this.changeTemplateUsage(id, userId, actorAssignmentId, 'ACTIVE');
+  }
+
+  private async changeTemplateUsage(
     id: string,
     userId: string,
     actorAssignmentId: string,
+    status: 'ACTIVE' | 'INACTIVE',
   ) {
+    const reactivating = status === 'ACTIVE';
+    const action = reactivating ? 'kích hoạt lại' : 'ngừng sử dụng';
     const result = await this.forms
-      .deactivateTemplate(id, userId, actorAssignmentId)
+      .changeTemplateUsage(id, userId, actorAssignmentId, status)
       .catch((error: unknown) => {
         if (isTransactionWriteConflict(error))
-          throw templateDeactivationConflict();
+          throw templateUsageConflict(reactivating);
         throw error;
       });
 
@@ -291,14 +371,24 @@ export class FormTemplatesService {
         throw new ForbiddenException({
           statusCode: 403,
           code: 'MISSING_PERMISSION',
-          message: 'Phân công đang chọn không có quyền ngừng sử dụng mẫu này.',
+          message: `Phân công đang chọn không có quyền ${action} mẫu này.`,
+        });
+      case 'inactive-unit':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'FORM_TEMPLATE_TARGET_UNIT_INACTIVE',
+          message: 'Đơn vị áp dụng của mẫu đã ngừng hoạt động.',
         });
       case 'conflict':
-        throw templateDeactivationConflict();
-      case 'deactivated':
+        throw templateUsageConflict(reactivating);
+      case 'updated':
         return {
-          code: 'FORM_TEMPLATE_DEACTIVATED',
-          message: 'Đã ngừng sử dụng mẫu biểu.',
+          code: reactivating
+            ? 'FORM_TEMPLATE_REACTIVATED'
+            : 'FORM_TEMPLATE_DEACTIVATED',
+          message: reactivating
+            ? 'Đã kích hoạt lại mẫu biểu.'
+            : 'Đã ngừng sử dụng mẫu biểu.',
           data: result.data,
         };
     }

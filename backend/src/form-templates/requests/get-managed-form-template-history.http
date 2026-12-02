@@ -1,0 +1,50 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Dùng một mẫu thử áp dụng riêng cho Phòng CNTT, trạng thái ACTIVE hoặc INACTIVE.
+# Để kiểm tra góp ý cũ, dùng resubmit-returned-form-template.http và duyệt phiên bản 2.
+# Cấp FORM_MANAGE phạm vi đơn vị cho phân công Giám đốc Khối Công nghệ của Quang.
+# Bật cookie jar và chạy theo thứ tự.
+
+### Đăng nhập An - 200
+# @prompt anPassword Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An xem lịch sử mẫu Phòng CNTT - 200
+# Mỗi sự kiện có người thực hiện, thời điểm, phiên bản và góp ý nếu có. Mới nhất đứng đầu.
+# @name departmentHistory
+# @prompt departmentTemplateId ID mẫu Phòng CNTT từ tab Quản lý mẫu
+GET {{baseUrl}}/form-templates/manage/{{departmentTemplateId}}/history
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng nhập Quang - 200
+# @prompt quangPassword Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang xem cùng mẫu Phòng CNTT trực thuộc khối - 200
+GET {{baseUrl}}/form-templates/manage/{{departmentHistory.response.body.$.data.id}}/history
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang mở mẫu Toàn Công ty A - 404 FORM_TEMPLATE_MANAGED_NOT_FOUND
+# @prompt companyTemplateId ID mẫu ACTIVE hoặc INACTIVE áp dụng cho Công ty A
+GET {{baseUrl}}/form-templates/manage/{{companyTemplateId}}/history
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi thiếu FORM_MANAGE - 403 MISSING_PERMISSION
+GET {{baseUrl}}/form-templates/manage/{{departmentHistory.response.body.$.data.id}}/history
+X-Employee-Assignment-Id: {{chiAssignmentId}}
