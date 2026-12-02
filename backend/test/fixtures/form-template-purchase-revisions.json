@@ -1,0 +1,33 @@
+{
+  "createDraft": {
+    "code": "PURCHASE_EQUIPMENT_SAMPLE",
+    "name": "Đề nghị mua thiết bị",
+    "fields": [
+      {
+        "key": "purpose",
+        "label": "Mục đích",
+        "type": "TEXT",
+        "isRequired": true
+      }
+    ]
+  },
+  "updateDraft": {
+    "expectedVersion": 1,
+    "name": "Đề nghị mua thiết bị CNTT",
+    "fields": [
+      {
+        "key": "purpose",
+        "label": "Mục đích",
+        "type": "TEXT",
+        "isRequired": true
+      },
+      {
+        "key": "equipment",
+        "label": "Thiết bị",
+        "type": "SELECT",
+        "isRequired": true,
+        "options": ["Laptop", "Màn hình"]
+      }
+    ]
+  }
+}

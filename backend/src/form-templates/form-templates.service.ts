@@ -8,6 +8,7 @@ import {
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateFormTemplateDto } from './dto/create-form-template.dto';
+import type { SaveFormTemplateWorkingDraftDto } from './dto/form-template-working-draft.dto';
 import type { ReviewFormTemplateDto } from './dto/review-form-template.dto';
 import type { UpdateFormTemplateDraftDto } from './dto/update-form-template-draft.dto';
 import { FormTemplatesRepository } from './form-templates.repository';
@@ -89,6 +90,159 @@ function managedTemplateForbidden() {
   });
 }
 
+function managedTemplateNotFound() {
+  return new NotFoundException({
+    statusCode: 404,
+    code: 'FORM_TEMPLATE_MANAGED_NOT_FOUND',
+    message: 'Không tìm thấy mẫu biểu trong phạm vi quản lý của bạn.',
+  });
+}
+
+function workingDraftConflict(code: string, message: string) {
+  return new ConflictException({ statusCode: 409, code, message });
+}
+
+type WorkingDraftOperation = ReturnType<
+  FormTemplatesRepository[
+    | 'startWorkingDraft'
+    | 'getWorkingDraft'
+    | 'saveWorkingDraft'
+    | 'submitWorkingDraft']
+>;
+
+type DeleteDraftOperation = ReturnType<
+  FormTemplatesRepository['deleteInitialDraft' | 'deleteWorkingDraft']
+>;
+
+async function draftDeletionResponse(operation: DeleteDraftOperation) {
+  const changed = () =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'FORM_TEMPLATE_DRAFT_DELETE_CONFLICT',
+      message:
+        'Không thể xóa bản nháp ở phiên bản hoặc trạng thái hiện tại. Vui lòng tải lại.',
+    });
+  const result = await operation.catch((error: unknown) => {
+    if (isTransactionWriteConflict(error)) throw changed();
+    throw error;
+  });
+
+  switch (result.kind) {
+    case 'not-found':
+      throw draftNotFound();
+    case 'forbidden':
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'MISSING_PERMISSION',
+        message: 'Phân công đang chọn không có quyền xóa bản nháp này.',
+      });
+    case 'changed':
+      throw changed();
+    case 'deleted':
+      return {
+        code: 'FORM_TEMPLATE_DRAFT_DELETED',
+        message: 'Đã xóa bản nháp.',
+      };
+  }
+}
+
+type PublishOperation = ReturnType<
+  FormTemplatesRepository['publishInitialDraft' | 'publishWorkingDraft']
+>;
+
+async function publicationResponse(operation: PublishOperation) {
+  const changed = () =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'FORM_TEMPLATE_PUBLICATION_CONFLICT',
+      message:
+        'Phiên bản hoặc trạng thái mẫu vừa thay đổi. Vui lòng tải lại trước khi xuất bản.',
+    });
+  const result = await operation.catch((error: unknown) => {
+    if (isTransactionWriteConflict(error)) throw changed();
+    throw error;
+  });
+  switch (result.kind) {
+    case 'forbidden':
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'MISSING_PERMISSION',
+        message: 'Phân công đang chọn không có quyền xuất bản mẫu này.',
+      });
+    case 'not-found':
+      throw draftNotFound();
+    case 'changed':
+      throw changed();
+    case 'not-ready':
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'FORM_TEMPLATE_PUBLICATION_NOT_READY',
+        message: 'Lưu bản nháp có ít nhất một trường trước khi xuất bản.',
+      });
+    case 'published':
+      return {
+        code: 'FORM_TEMPLATE_PUBLISHED',
+        message: `Đã xuất bản phiên bản ${result.data.version}.`,
+        data: result.data,
+      };
+  }
+}
+
+async function readWorkingDraftResult(operation: WorkingDraftOperation) {
+  const changed = () =>
+    workingDraftConflict(
+      'FORM_TEMPLATE_WORKING_DRAFT_CHANGED',
+      'Bản nháp hoặc phiên bản đang dùng vừa thay đổi. Vui lòng tải lại.',
+    );
+  const result = await operation.catch((error: unknown) => {
+    if (
+      isTransactionWriteConflict(error) ||
+      (error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002')
+    ) {
+      throw changed();
+    }
+    throw error;
+  });
+
+  switch (result.kind) {
+    case 'ok':
+      return result.data;
+    case 'forbidden':
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'MISSING_PERMISSION',
+        message:
+          'Phân công đang chọn không có quyền thao tác trên bản nháp này.',
+      });
+    case 'not-found':
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'FORM_TEMPLATE_WORKING_DRAFT_NOT_FOUND',
+        message: 'Không tìm thấy mẫu biểu hoặc bản nháp đang xử lý.',
+      });
+    case 'changed':
+      throw changed();
+    case 'draft-exists':
+      throw workingDraftConflict(
+        'FORM_TEMPLATE_WORKING_DRAFT_EXISTS',
+        'Mẫu đã có một bản nháp đang xử lý.',
+      );
+    case 'version-limit':
+      throw workingDraftConflict(
+        'FORM_TEMPLATE_VERSION_LIMIT',
+        'Mẫu đã đạt giới hạn số phiên bản.',
+      );
+    case 'not-ready':
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'FORM_TEMPLATE_WORKING_DRAFT_NOT_READY',
+        message:
+          'Lưu phiên bản mới có ít nhất một trường trước khi gửi kiểm duyệt.',
+      });
+  }
+}
+
 function templateUsageConflict(reactivating: boolean) {
   return new ConflictException({
     statusCode: 409,
@@ -159,8 +313,8 @@ export class FormTemplatesService {
     };
   }
 
-  async getDraft(id: string, actorAssignmentId: string) {
-    const draft = await this.forms.findDraft(id, actorAssignmentId);
+  async getDraft(id: string, actorAssignmentId: string, userId: string) {
+    const draft = await this.forms.findDraft(id, actorAssignmentId, userId);
 
     if (!draft) throw draftNotFound();
 
@@ -243,10 +397,140 @@ export class FormTemplatesService {
     if (templates === null) throw managedTemplateForbidden();
 
     return {
-      data: templates.map(({ currentRevision, ...template }) => ({
+      data: templates.map(({ currentRevision, workingDraft, ...template }) => ({
         ...template,
         name: currentRevision.name,
+        workingDraft: workingDraft && {
+          version: workingDraft.version,
+          status: workingDraft.status,
+          isOwner: workingDraft.authorAssignmentId === actorAssignmentId,
+        },
       })),
+    };
+  }
+
+  deleteInitialDraft(
+    id: string,
+    expectedVersion: number,
+    actorAssignmentId: string,
+  ) {
+    return draftDeletionResponse(
+      this.forms.deleteInitialDraft(id, expectedVersion, actorAssignmentId),
+    );
+  }
+
+  deleteWorkingDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return draftDeletionResponse(
+      this.forms.deleteWorkingDraft(
+        id,
+        expectedVersion,
+        userId,
+        actorAssignmentId,
+      ),
+    );
+  }
+
+  publishInitialDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return publicationResponse(
+      this.forms.publishInitialDraft(
+        id,
+        expectedVersion,
+        userId,
+        actorAssignmentId,
+      ),
+    );
+  }
+
+  publishWorkingDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return publicationResponse(
+      this.forms.publishWorkingDraft(
+        id,
+        expectedVersion,
+        userId,
+        actorAssignmentId,
+      ),
+    );
+  }
+
+  async startWorkingDraft(
+    id: string,
+    expectedBaseVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const data = await readWorkingDraftResult(
+      this.forms.startWorkingDraft(
+        id,
+        expectedBaseVersion,
+        userId,
+        actorAssignmentId,
+      ),
+    );
+    return {
+      code: 'FORM_TEMPLATE_WORKING_DRAFT_CREATED',
+      message: 'Đã mở bản nháp phiên bản mới.',
+      data,
+    };
+  }
+
+  async getWorkingDraft(id: string, userId: string, actorAssignmentId: string) {
+    return {
+      data: await readWorkingDraftResult(
+        this.forms.getWorkingDraft(id, userId, actorAssignmentId),
+      ),
+    };
+  }
+
+  async saveWorkingDraft(
+    id: string,
+    input: SaveFormTemplateWorkingDraftDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    assertValidFields(input.fields);
+    const data = await readWorkingDraftResult(
+      this.forms.saveWorkingDraft(id, input, userId, actorAssignmentId),
+    );
+    return {
+      code: 'FORM_TEMPLATE_WORKING_DRAFT_UPDATED',
+      message: 'Đã lưu phiên bản mới của bản nháp.',
+      data,
+    };
+  }
+
+  async submitWorkingDraft(
+    id: string,
+    expectedVersion: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const data = await readWorkingDraftResult(
+      this.forms.submitWorkingDraft(
+        id,
+        expectedVersion,
+        userId,
+        actorAssignmentId,
+      ),
+    );
+    return {
+      code: 'FORM_TEMPLATE_SUBMITTED',
+      message: 'Đã gửi phiên bản mới đi kiểm duyệt.',
+      data,
     };
   }
 
@@ -261,13 +545,7 @@ export class FormTemplatesService {
       actorAssignmentId,
     );
     if (result.kind === 'forbidden') throw managedTemplateForbidden();
-    if (result.kind === 'not-found') {
-      throw new NotFoundException({
-        statusCode: 404,
-        code: 'FORM_TEMPLATE_MANAGED_NOT_FOUND',
-        message: 'Không tìm thấy mẫu biểu trong phạm vi quản lý của bạn.',
-      });
-    }
+    if (result.kind === 'not-found') throw managedTemplateNotFound();
 
     const { code, currentRevision, auditLogs } = result.data;
     return {
@@ -291,6 +569,56 @@ export class FormTemplatesService {
         }),
       },
     };
+  }
+
+  async listManagedTemplateRevisions(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.forms.findManagedTemplateRevisions(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw managedTemplateForbidden();
+    if (result.kind === 'not-found') throw managedTemplateNotFound();
+
+    const { version: currentVersion, revisions, ...template } = result.data;
+    return {
+      data: {
+        ...template,
+        currentVersion,
+        revisions: revisions.map(({ _count, ...revision }) => ({
+          ...revision,
+          fieldCount: _count.fields,
+        })),
+      },
+    };
+  }
+
+  async getManagedTemplateRevision(
+    id: string,
+    version: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.forms.findManagedTemplateRevision(
+      id,
+      version,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw managedTemplateForbidden();
+    if (result.kind === 'not-found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'FORM_TEMPLATE_MANAGED_REVISION_NOT_FOUND',
+        message: 'Không tìm thấy phiên bản mẫu trong phạm vi quản lý của bạn.',
+      });
+    }
+
+    return { data: result.data };
   }
 
   async getActiveTemplate(
@@ -438,11 +766,12 @@ export class FormTemplatesService {
     id: string,
     draft: UpdateFormTemplateDraftDto,
     actorAssignmentId: string,
+    userId: string,
   ) {
     assertValidFields(draft.fields);
 
     const result = await this.forms
-      .updateDraft(id, draft, actorAssignmentId)
+      .updateDraft(id, draft, actorAssignmentId, userId)
       .catch((error: unknown) => {
         if (isTransactionWriteConflict(error)) throw targetUnitChanged();
         throw error;

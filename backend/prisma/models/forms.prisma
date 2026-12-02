@@ -31,6 +31,7 @@ model FormTemplate {
   createdAt                  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   submittedAt                DateTime?          @map("submitted_at") @db.Timestamptz(6)
   reviewedAt                 DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  deletedAt                  DateTime?          @map("deleted_at") @db.Timestamptz(6)
 
   creator                  EmployeeAssignment     @relation("FormCreator", fields: [createdByAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_templates_creator")
   targetOrganizationalUnit OrganizationalUnit     @relation("FormTargetUnit", fields: [targetOrganizationalUnitId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_templates_target_unit")
@@ -38,6 +39,7 @@ model FormTemplate {
   revisions                FormTemplateRevision[] @relation("FormRevisions")
   auditLogs                AuditLog[]
   currentRevision          FormTemplateRevision   @relation("FormCurrentRevision", fields: [id, version], references: [formTemplateId, version], onDelete: NoAction, onUpdate: NoAction, map: "fk_templates_current_revision")
+  workingDraft             FormTemplateWorkingDraft?
 
   @@unique([id, version])
   @@map("form_templates")
@@ -51,10 +53,36 @@ model FormTemplateRevision {
 
   template   FormTemplate  @relation("FormRevisions", fields: [formTemplateId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_revisions_template")
   currentFor FormTemplate? @relation("FormCurrentRevision")
+  workingFor FormTemplateWorkingDraft? @relation("FormWorkingRevision")
   fields     FormField[]
 
   @@id([formTemplateId, version])
   @@map("form_template_revisions")
+}
+
+enum FormTemplateWorkingDraftStatus {
+  DRAFT
+  PENDING_REVIEW
+  RETURNED
+
+  @@map("form_template_working_draft_status")
+}
+
+model FormTemplateWorkingDraft {
+  formTemplateId     String                         @id @map("form_template_id") @db.Uuid
+  baseVersion        Int                            @map("base_version")
+  version            Int
+  authorAssignmentId String                         @map("author_assignment_id") @db.Uuid
+  status             FormTemplateWorkingDraftStatus @default(DRAFT)
+  submittedAt        DateTime?                      @map("submitted_at") @db.Timestamptz(6)
+  reviewComment      String?                        @map("review_comment")
+
+  template FormTemplate         @relation(fields: [formTemplateId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_working_drafts_template")
+  revision FormTemplateRevision @relation("FormWorkingRevision", fields: [formTemplateId, version], references: [formTemplateId, version], onDelete: NoAction, onUpdate: NoAction, map: "fk_working_drafts_revision")
+  author   EmployeeAssignment   @relation("FormWorkingAuthor", fields: [authorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_working_drafts_author")
+
+  @@unique([formTemplateId, version], map: "ux_working_drafts_template_version")
+  @@map("form_template_working_drafts")
 }
 
 model FormField {

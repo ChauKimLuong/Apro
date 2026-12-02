@@ -1,0 +1,42 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+
+# Bật cookie jar và dùng các mẫu thử.
+
+### Đăng nhập An
+# @prompt anPassword Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### Tạo mẫu mới để thử xóa
+# @name draft
+# @prompt draftCode Mã mẫu mới, ví dụ DELETE_DRAFT_001
+POST {{baseUrl}}/form-templates
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "code": "{{draftCode}}", "name": "Mẫu thử xóa bản nháp", "fields": [] }
+
+### Xóa bản nháp của mẫu mới - 200
+DELETE {{baseUrl}}/form-templates/drafts/{{draft.response.body.$.data.id}}?expectedVersion={{draft.response.body.$.data.version}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Mở lại mẫu đã xóa - 404
+GET {{baseUrl}}/form-templates/drafts/{{draft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Xem bản nháp của mẫu thử đang dùng
+# @name workingDraft
+# @prompt activeTemplateId ID mẫu thử có bản nháp do An tạo
+GET {{baseUrl}}/form-templates/manage/{{activeTemplateId}}/working-draft
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Xóa bản nháp của mẫu đang dùng - 200 nếu là bản nháp hoặc đã trả lại, 409 nếu đang chờ kiểm duyệt
+DELETE {{baseUrl}}/form-templates/manage/{{workingDraft.response.body.$.data.id}}/working-draft?expectedVersion={{workingDraft.response.body.$.data.version}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Kiểm tra phiên bản đã duyệt vẫn hiện - 200 nếu mẫu đang dùng và áp dụng cho phân công của An
+GET {{baseUrl}}/form-templates/active/{{workingDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}

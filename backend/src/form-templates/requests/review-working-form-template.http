@@ -1,0 +1,90 @@
+@baseUrl = http://127.0.0.1:3004
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+
+# Chuẩn bị mẫu ACTIVE phiên bản 1 của Phòng CNTT chưa có bản nháp sửa.
+# Quang có FORM_MANAGE theo đơn vị, An có FORM_REVIEW toàn tổ chức. Bật cookie jar.
+
+### Đăng nhập Quang
+# @prompt quangPassword Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Tạo bản nháp từ phiên bản đang dùng - 201
+# @name startingDraft
+# @prompt templateId ID mẫu ACTIVE phiên bản 1 của Phòng CNTT
+POST {{baseUrl}}/form-templates/manage/{{templateId}}/working-draft
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{ "expectedBaseVersion": 1 }
+
+### Lưu bản sửa - 200, bản nháp lên phiên bản 2
+# @name savedDraft
+PUT {{baseUrl}}/form-templates/manage/{{startingDraft.response.body.$.data.id}}/working-draft
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedVersion": 1,
+  "name": "Đề nghị mua thiết bị CNTT",
+  "fields": [
+    { "key": "purpose", "label": "Mục đích", "type": "TEXT" },
+    { "key": "budget", "label": "Ngân sách dự kiến", "type": "NUMBER" }
+  ]
+}
+
+### Gửi phiên bản mới đi kiểm duyệt - 200
+POST {{baseUrl}}/form-templates/manage/{{startingDraft.response.body.$.data.id}}/working-draft/submit
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{ "expectedVersion": {{savedDraft.response.body.$.data.version}} }
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà vẫn thấy phiên bản 1 - 200
+GET {{baseUrl}}/form-templates/active/{{startingDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập An
+# @prompt anPassword Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An mở bản mới trong hàng chờ - 200, phiên bản 2
+# @name pendingRevision
+GET {{baseUrl}}/form-templates/review-queue/{{startingDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An duyệt đúng phiên bản và lượt gửi - 200
+POST {{baseUrl}}/form-templates/{{startingDraft.response.body.$.data.id}}/review
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "decision": "APPROVE",
+  "expectedVersion": {{pendingRevision.response.body.$.data.version}},
+  "expectedSubmittedAt": "{{pendingRevision.response.body.$.data.submittedAt}}"
+}
+
+### Đăng nhập lại Hà
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà thấy phiên bản 2 và trường Ngân sách dự kiến - 200
+GET {{baseUrl}}/form-templates/active/{{startingDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{haAssignmentId}}
