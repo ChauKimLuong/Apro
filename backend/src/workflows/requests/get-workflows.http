@@ -1,0 +1,44 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+
+# Bật cookie jar. Dùng create-workflow.http để chuẩn bị workflow cho mẫu thử.
+
+### Đăng nhập An
+# @prompt password Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### An xem các workflow của một mẫu - 200
+# @prompt templateId ID mẫu thử
+GET {{baseUrl}}/workflows?formTemplateId={{templateId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An mở workflow của bản mẫu 3 sau khi bản 4 đã xuất bản - 200, templateVersion = 3
+# @prompt workflowId UUID của workflow gắn bản mẫu 3
+GET {{baseUrl}}/workflows/{{workflowId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Đăng nhập Quang
+# @prompt password Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{password}}" }
+
+### Quang xem workflow cho mẫu Phòng CNTT - 200 khi có WORKFLOW_VIEW cấp Khối Công nghệ
+# @prompt departmentTemplateId ID mẫu Phòng CNTT
+GET {{baseUrl}}/workflows?formTemplateId={{departmentTemplateId}}
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang xem danh sách của mẫu toàn Công ty A - 403
+# @prompt companyTemplateId ID mẫu Công ty A
+GET {{baseUrl}}/workflows?formTemplateId={{companyTemplateId}}
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+
+### Quang mở workflow cấp Công ty A - 403
+# @prompt companyWorkflowId UUID workflow của mẫu Công ty A
+GET {{baseUrl}}/workflows/{{companyWorkflowId}}
+X-Employee-Assignment-Id: {{quangAssignmentId}}

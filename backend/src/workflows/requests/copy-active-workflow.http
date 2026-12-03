@@ -1,0 +1,23 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+
+### Đăng nhập An
+# @prompt password Mật khẩu của An
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### Tạo bản nháp chỉnh sửa từ quy trình đang sử dụng - 201
+# @name copiedDraft
+# @prompt activeWorkflowId UUID quy trình đang sử dụng của mẫu thử
+POST {{baseUrl}}/workflows/{{activeWorkflowId}}/drafts
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Mở bản nháp và kiểm tra các bước đã sao chép
+GET {{baseUrl}}/workflows/{{copiedDraft.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Xem các phiên bản của mẫu và đối chiếu trạng thái ACTIVE/DRAFT
+GET {{baseUrl}}/workflows?formTemplateId={{copiedDraft.response.body.$.data.formTemplateId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}

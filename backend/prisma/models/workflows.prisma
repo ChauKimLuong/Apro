@@ -1,0 +1,60 @@
+enum WorkflowStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+
+  @@map("workflow_status")
+}
+
+model Workflow {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  formTemplateId  String         @map("form_template_id") @db.Uuid
+  templateVersion Int            @map("template_version")
+  version         Int
+  status          WorkflowStatus @default(DRAFT)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  templateRevision FormTemplateRevision @relation(fields: [formTemplateId, templateVersion], references: [formTemplateId, version], onDelete: NoAction, onUpdate: NoAction, map: "fk_workflows_template_revision")
+
+  steps            WorkflowStep[]
+  auditLogs        AuditLog[]
+
+  @@unique([formTemplateId, templateVersion, version], map: "ux_workflows_template_revision_version")
+  @@unique([id, formTemplateId, templateVersion], map: "ux_workflows_id_template_revision")
+  @@map("workflows")
+}
+
+enum StepMode {
+  ALL
+  ANY
+
+  @@map("step_mode")
+}
+
+enum ConditionMode {
+  ALL
+  ANY
+
+  @@map("condition_mode")
+}
+
+model WorkflowStep {
+  id                     String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workflowId             String        @map("workflow_id") @db.Uuid
+  stepIndex              Int           @map("step_index")
+  name                   String
+  mode                   StepMode
+  approverRules          Json          @map("approver_rules") @db.JsonB
+  conditionMode          ConditionMode @default(ALL) @map("condition_mode")
+  conditions             Json?         @db.JsonB
+  slaMinutes             Int?          @map("sla_minutes")
+  remindBeforeMinutes    Int?          @map("remind_before_minutes")
+  escalationAssignmentId String?      @map("escalation_assignment_id") @db.Uuid
+
+  workflow             Workflow            @relation(fields: [workflowId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_workflow_steps_workflow")
+  escalationAssignment EmployeeAssignment? @relation(fields: [escalationAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_workflow_steps_escalation")
+
+  @@unique([workflowId, stepIndex], map: "ux_workflow_steps_workflow_index")
+  @@unique([id, workflowId], map: "ux_workflow_steps_id_workflow")
+  @@map("workflow_steps")
+}

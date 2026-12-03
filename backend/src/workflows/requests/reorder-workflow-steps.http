@@ -1,0 +1,25 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+
+### Đăng nhập An
+# @prompt password Mật khẩu của An
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### Đổi chỗ hai bước trong một workflow nháp - 200
+# @prompt workflowId UUID quy trình nháp có đúng hai bước không kèm điều kiện
+# @prompt firstStepId UUID bước 1
+# @prompt secondStepId UUID bước 2
+PATCH {{baseUrl}}/workflows/{{workflowId}}/steps/order
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStepIds": ["{{firstStepId}}", "{{secondStepId}}"], "stepIds": ["{{secondStepId}}", "{{firstStepId}}"] }
+
+### Xóa một bước khỏi quy trình thử - 200
+# @prompt workflowId UUID quy trình thử
+# @prompt stepId UUID bước thử cần xóa
+DELETE {{baseUrl}}/workflows/{{workflowId}}/steps/{{stepId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}

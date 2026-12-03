@@ -1,0 +1,27 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@cfoPositionId = 40000000-0000-4000-8000-000000000102
+
+### Đăng nhập An
+# @prompt password Mật khẩu của An
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### Thêm bước với các quy tắc chọn người - 201
+# @prompt workflowId UUID workflow nháp thử
+# @prompt roleId UUID vai trò đang hoạt động
+POST {{baseUrl}}/workflows/{{workflowId}}/steps
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Duyệt chi phí",
+  "mode": "ANY",
+  "approverRules": [
+    { "type": "MANAGER_LEVEL", "level": 2 },
+    { "type": "POSITION", "positionId": "{{cfoPositionId}}" },
+    { "type": "ROLE", "roleId": "{{roleId}}" }
+  ]
+}

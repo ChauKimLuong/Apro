@@ -1,0 +1,84 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@binhAssignmentId = 20000000-0000-4000-8000-000000000102
+
+# Bật cookie jar. Dùng create-workflow.http để chuẩn bị workflow nháp trống cấp Công ty A.
+
+### Đăng nhập An
+# @prompt password Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### An thêm bước quản lý trực tiếp - 201, stepIndex = 1
+# @name firstStep
+# @prompt workflowId UUID workflow nháp thử chưa có bước
+POST {{baseUrl}}/workflows/{{workflowId}}/steps
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Quản lý trực tiếp duyệt",
+  "mode": "ALL",
+  "approverRules": [{ "type": "DIRECT_MANAGER" }]
+}
+
+### An thêm bước Bình duyệt - 201, stepIndex = 2
+POST {{baseUrl}}/workflows/{{firstStep.response.body.$.data.workflowId}}/steps
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "CFO duyệt",
+  "mode": "ANY",
+  "approverRules": [{ "type": "ASSIGNMENT", "assignmentId": "{{binhAssignmentId}}" }]
+}
+
+### An mở workflow - 200, data.steps theo thứ tự 1 rồi 2
+GET {{baseUrl}}/workflows/{{firstStep.response.body.$.data.workflowId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An chọn phân công hết hiệu lực - 400 INVALID_WORKFLOW_APPROVER_ASSIGNMENT
+# @prompt expiredAssignmentId UUID phân công thử đã kết thúc
+POST {{baseUrl}}/workflows/{{firstStep.response.body.$.data.workflowId}}/steps
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Bước thử với phân công cũ",
+  "mode": "ALL",
+  "approverRules": [{ "type": "ASSIGNMENT", "assignmentId": "{{expiredAssignmentId}}" }]
+}
+
+### An thử thêm bước vào workflow đã kích hoạt - 409 WORKFLOW_NOT_DRAFT
+# Chạy khi đã có workflow thử ở trạng thái ACTIVE.
+# @prompt activeWorkflowId UUID workflow thử đã kích hoạt
+POST {{baseUrl}}/workflows/{{activeWorkflowId}}/steps
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Bước thử sau kích hoạt",
+  "mode": "ALL",
+  "approverRules": [{ "type": "DIRECT_MANAGER" }]
+}
+
+### Đăng nhập Quang
+# @prompt password Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{password}}" }
+
+### Quang có quyền cấp Khối thử thêm bước ở workflow toàn Công ty A - 403
+POST {{baseUrl}}/workflows/{{firstStep.response.body.$.data.workflowId}}/steps
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "Quản lý trực tiếp duyệt",
+  "mode": "ALL",
+  "approverRules": [{ "type": "DIRECT_MANAGER" }]
+}

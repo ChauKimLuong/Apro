@@ -1,0 +1,77 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@binhAssignmentId = 20000000-0000-4000-8000-000000000102
+
+# Bật cookie jar. Dùng add-workflow-step.http để chuẩn bị quy trình nháp thử và hai bước.
+
+### Đăng nhập An
+# @prompt password Mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{password}}" }
+
+### An cập nhật bước 2 - 200 WORKFLOW_STEP_UPDATED
+# @name updatedStep
+# @prompt workflowId UUID quy trình nháp
+# @prompt stepId UUID bước 2
+PATCH {{baseUrl}}/workflows/{{workflowId}}/steps/{{stepId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "name": "CFO duyệt chi phí",
+  "mode": "ANY",
+  "approverRules": [{ "type": "ASSIGNMENT", "assignmentId": "{{binhAssignmentId}}" }]
+}
+
+### Xem lại quy trình - 200, vẫn giữ thứ tự bước
+GET {{baseUrl}}/workflows/{{updatedStep.response.body.$.data.workflowId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Gửi body rỗng - 400 WORKFLOW_STEP_NO_CHANGES
+PATCH {{baseUrl}}/workflows/{{updatedStep.response.body.$.data.workflowId}}/steps/{{updatedStep.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{}
+
+### Chọn người duyệt hết hiệu lực - 400 INVALID_WORKFLOW_APPROVER_ASSIGNMENT
+# @prompt expiredAssignmentId UUID phân công đã kết thúc
+PATCH {{baseUrl}}/workflows/{{updatedStep.response.body.$.data.workflowId}}/steps/{{updatedStep.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "approverRules": [{ "type": "ASSIGNMENT", "assignmentId": "{{expiredAssignmentId}}" }] }
+
+### Bước thuộc workflow khác - 404 WORKFLOW_STEP_NOT_FOUND
+# @prompt otherWorkflowId UUID workflow khác
+PATCH {{baseUrl}}/workflows/{{otherWorkflowId}}/steps/{{updatedStep.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "name": "Bước thử" }
+
+### Sửa bước của workflow đã kích hoạt - 409 WORKFLOW_NOT_DRAFT
+# @prompt activeWorkflowId UUID workflow thử đang hoạt động
+# @prompt activeStepId UUID bước thuộc workflow trên
+PATCH {{baseUrl}}/workflows/{{activeWorkflowId}}/steps/{{activeStepId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "name": "Bước thử" }
+
+### Đăng nhập Quang
+# @prompt password Mật khẩu của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{password}}" }
+
+### Quang sửa bước thuộc workflow ngoài phạm vi - 403
+PATCH {{baseUrl}}/workflows/{{updatedStep.response.body.$.data.workflowId}}/steps/{{updatedStep.response.body.$.data.id}}
+X-Employee-Assignment-Id: {{quangAssignmentId}}
+Content-Type: application/json
+
+{ "name": "Bước thử" }
