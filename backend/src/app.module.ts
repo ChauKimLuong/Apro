@@ -8,6 +8,7 @@ import { OrganizationModule } from './organization/organization.module';
 import { UsersModule } from './users/users.module';
 import { FormTemplatesModule } from './form-templates/form-templates.module';
 import { WorkflowsModule } from './workflows/workflows.module';
+import { RequestsModule } from './requests/requests.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { WorkflowsModule } from './workflows/workflows.module';
     OrganizationModule,
     FormTemplatesModule,
     WorkflowsModule,
+    RequestsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

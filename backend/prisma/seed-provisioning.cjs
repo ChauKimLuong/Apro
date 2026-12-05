@@ -4,6 +4,7 @@ const { PrismaClient } = require('../dist/generated/prisma/client.js');
 const {
   prepareOrganizationExample,
   seedOrganizationExample,
+  seedExampleRequesters,
 } = require('./seed-organization-example.cjs');
 
 const accounts = [
@@ -81,6 +82,14 @@ async function main() {
   });
 
   try {
+    if (process.argv.includes('--requester-only')) {
+      await prisma.$transaction((tx) => seedExampleRequesters(tx, new Date()));
+      console.log(
+        'Đã cập nhật vai trò lập đơn cho phân công CEO của An và Phòng CNTT của Hà.',
+      );
+      return;
+    }
+
     if (process.argv.includes('--permissions-only')) {
       await prisma.$transaction(seedSystemAdmin);
       console.log('Đã cập nhật quyền cho SYSTEM_ADMIN.');
@@ -168,6 +177,7 @@ async function main() {
         role.id,
         effectiveFrom,
       );
+      await seedExampleRequesters(tx, effectiveFrom);
     });
 
     console.log(

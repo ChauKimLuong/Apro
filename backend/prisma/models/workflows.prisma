@@ -18,6 +18,7 @@ model Workflow {
 
   steps            WorkflowStep[]
   auditLogs        AuditLog[]
+  requests         Request[]
 
   @@unique([formTemplateId, templateVersion, version], map: "ux_workflows_template_revision_version")
   @@unique([id, formTemplateId, templateVersion], map: "ux_workflows_id_template_revision")

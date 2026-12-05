@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -50,6 +51,7 @@ export class WorkflowsController {
   constructor(private readonly workflows: WorkflowsService) {}
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   list(
     @Query() query: ListWorkflowsQueryDto,
     @Req() request: AuthenticatedRequest,
@@ -62,6 +64,7 @@ export class WorkflowsController {
   }
 
   @Get(':workflowId')
+  @Header('Cache-Control', 'no-store')
   getDetail(
     @Param('workflowId', workflowIdPipe) workflowId: string,
     @Req() request: AuthenticatedRequest,

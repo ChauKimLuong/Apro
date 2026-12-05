@@ -1,0 +1,46 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Bật cookie jar. Dùng submit-request-draft.http nếu cần gửi một đơn để thử.
+
+### Chưa đăng nhập - 401
+GET {{baseUrl}}/requests/submitted
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Danh sách đơn đã gửi của phân công Phòng CNTT - 200
+GET {{baseUrl}}/requests/submitted
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Xem nội dung đã gửi và workflow đã chốt - 200
+# @name submittedRequest
+# @prompt requestId ID đơn đã gửi của Hà trong danh sách
+GET {{baseUrl}}/requests/{{requestId}}/submitted
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đơn còn nháp - 404 SUBMITTED_REQUEST_NOT_FOUND
+# @prompt draftId ID của một đơn còn nháp
+GET {{baseUrl}}/requests/{{draftId}}/submitted
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Hà chọn phân công của Chi - 403 REQUEST_ASSIGNMENT_UNAVAILABLE
+GET {{baseUrl}}/requests/submitted
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu hiện tại của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi dùng phân công của mình để xem đơn Hà - 404 SUBMITTED_REQUEST_NOT_FOUND
+GET {{baseUrl}}/requests/{{submittedRequest.response.body.$.request.id}}/submitted
+X-Employee-Assignment-Id: {{chiAssignmentId}}

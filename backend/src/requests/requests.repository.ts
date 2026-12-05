@@ -1,0 +1,654 @@
+import { Injectable } from '@nestjs/common';
+import { AuthorizationRepository } from '../authorization/authorization.repository';
+import { DatabaseService } from '../database/database.service';
+import { lockFormTemplate } from '../database/lock-form-template';
+import { Prisma } from '../generated/prisma/client';
+import type { CancelRequestDto } from './dto/cancel-request.dto';
+import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
+import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
+import type { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
+import type { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
+import {
+  validateDraftValues,
+  validateSubmissionValues,
+} from './request-draft-values';
+
+function isJsonObject(
+  value: Prisma.JsonValue | undefined,
+): value is Prisma.JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+type TemplateKey = Pick<
+  CreateRequestDraftDto,
+  'formTemplateId' | 'templateVersion'
+>;
+
+const requestTemplateSelect = {
+  id: true,
+  version: true,
+  currentRevision: {
+    select: {
+      name: true,
+      fields: {
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          key: true,
+          label: true,
+          type: true,
+          isRequired: true,
+          sortOrder: true,
+          options: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.FormTemplateSelect;
+
+function requestFormData(
+  template: Prisma.FormTemplateGetPayload<{
+    select: typeof requestTemplateSelect;
+  }>,
+  values: Prisma.InputJsonObject,
+) {
+  return {
+    template: {
+      id: template.id,
+      version: template.version,
+      name: template.currentRevision.name,
+      fields: template.currentRevision.fields.map(
+        ({ sortOrder, ...field }) => ({ ...field, order: sortOrder }),
+      ),
+    },
+    values,
+  };
+}
+
+function matchesValues(
+  stored: Prisma.JsonObject,
+  submitted: Record<string, unknown>,
+) {
+  const entries = Object.entries(submitted);
+  return (
+    Object.keys(stored).length === entries.length &&
+    entries.every(
+      ([key, value]) => Object.hasOwn(stored, key) && stored[key] === value,
+    )
+  );
+}
+
+@Injectable()
+export class RequestsRepository {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly authorization: AuthorizationRepository,
+  ) {}
+
+  private async canSubmitDraft(
+    userId: string,
+    actorAssignmentId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const grants = await this.authorization.findAssignmentPermissionScopes(
+      userId,
+      actorAssignmentId,
+      'REQUEST_SUBMIT',
+      tx,
+    );
+    return grants.length > 0;
+  }
+
+  private async canCancelRequest(
+    userId: string,
+    actorAssignmentId: string,
+    tx: Prisma.TransactionClient,
+  ) {
+    const grants = await this.authorization.findAssignmentPermissionScopes(
+      userId,
+      actorAssignmentId,
+      'REQUEST_CANCEL',
+      tx,
+    );
+    return grants.length > 0;
+  }
+
+  private async submissionTemplateError(
+    template: Awaited<ReturnType<typeof lockFormTemplate>> | undefined,
+    input: TemplateKey,
+    userId: string,
+    actorAssignmentId: string,
+    tx: Prisma.TransactionClient,
+  ) {
+    if (
+      !template ||
+      template.status !== 'ACTIVE' ||
+      !template.targetUnitActive
+    ) {
+      return 'template_unavailable' as const;
+    }
+    const units = await this.authorization.listAssignmentUnitAncestors(
+      actorAssignmentId,
+      tx,
+      userId,
+    );
+    if (!units.some(({ id }) => id === template.targetOrganizationalUnitId)) {
+      return 'outside_template_scope' as const;
+    }
+    return template.version !== input.templateVersion
+      ? ('template_changed' as const)
+      : null;
+  }
+
+  private findSubmissionWorkflow(
+    tx: Prisma.TransactionClient,
+    input: TemplateKey,
+  ) {
+    // Callers hold the template lock and read the workflow committed by its previous holder.
+    return tx.workflow.findFirst({
+      where: {
+        formTemplateId: input.formTemplateId,
+        templateVersion: input.templateVersion,
+        status: 'ACTIVE',
+        steps: { some: {} },
+      },
+      select: { id: true },
+    });
+  }
+
+  listDrafts(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const drafts = await tx.request.findMany({
+          where: { requesterAssignmentId: actorAssignmentId, status: 'DRAFT' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            draftVersion: true,
+            createdAt: true,
+            templateRevision: { select: { name: true } },
+          },
+        });
+
+        return { kind: 'found', drafts } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  findDraft(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const draft = await tx.request.findFirst({
+          where: {
+            id,
+            requesterAssignmentId: actorAssignmentId,
+            status: 'DRAFT',
+          },
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            draftVersion: true,
+            formData: true,
+            createdAt: true,
+          },
+        });
+        if (!draft) return { kind: 'not_found' } as const;
+
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'REQUEST_CREATE',
+          tx,
+        );
+
+        const canSubmit = await this.canSubmitDraft(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        const canCancel = await this.canCancelRequest(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        return {
+          kind: 'found',
+          draft,
+          canEdit: grants.length > 0,
+          canSubmit,
+          canCancel,
+        } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  listSubmitted(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const items = await tx.request.findMany({
+          where: {
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: { not: null },
+          },
+          orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            submittedAt: true,
+            templateRevision: { select: { name: true } },
+          },
+        });
+
+        return { kind: 'found', items } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  findSubmitted(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const request = await tx.request.findFirst({
+          where: {
+            id,
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: { not: null },
+          },
+          select: {
+            id: true,
+            status: true,
+            templateVersion: true,
+            submittedAt: true,
+            decidedAt: true,
+            formData: true,
+            workflow: { select: { id: true, version: true } },
+          },
+        });
+
+        if (!request) return { kind: 'not_found' } as const;
+        const canCancel =
+          request.status === 'PENDING' &&
+          (await this.canCancelRequest(userId, actorAssignmentId, tx));
+        return { kind: 'found', request, canCancel } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  createDraft(
+    input: CreateRequestDraftDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'REQUEST_CREATE',
+          tx,
+        );
+        if (grants.length === 0) return { kind: 'forbidden' } as const;
+
+        // A template applies to its target unit and all units below it.
+        const units = await this.authorization.listAssignmentUnitAncestors(
+          actorAssignmentId,
+          tx,
+          userId,
+        );
+        if (units.length === 0) return { kind: 'forbidden' } as const;
+
+        const template = await tx.formTemplate.findFirst({
+          where: {
+            id: input.formTemplateId,
+            status: 'ACTIVE',
+            deletedAt: null,
+            targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
+          },
+          select: requestTemplateSelect,
+        });
+        if (!template) return { kind: 'template_not_found' } as const;
+        if (template.version !== input.templateVersion) {
+          return { kind: 'version_changed' } as const;
+        }
+
+        const { values, errors } = validateDraftValues(
+          template.currentRevision.fields,
+          input.values ?? {},
+        );
+        if (errors.length) return { kind: 'invalid_values', errors } as const;
+
+        const draft = await tx.request.create({
+          data: {
+            formTemplateId: template.id,
+            templateVersion: template.version,
+            requesterAssignmentId: actorAssignmentId,
+            formData: requestFormData(template, values),
+          },
+        });
+
+        const canSubmit = await this.canSubmitDraft(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        const canCancel = await this.canCancelRequest(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        return { kind: 'created', draft, canSubmit, canCancel } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  saveDraft(
+    id: string,
+    input: UpdateRequestDraftDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'REQUEST_CREATE',
+          tx,
+        );
+        if (grants.length === 0) return { kind: 'forbidden' } as const;
+
+        const owner = { id, requesterAssignmentId: actorAssignmentId };
+        const draft = await tx.request.findFirst({
+          where: owner,
+          select: {
+            status: true,
+            draftVersion: true,
+            formData: true,
+            templateRevision: {
+              select: {
+                fields: {
+                  select: { key: true, label: true, type: true, options: true },
+                },
+              },
+            },
+          },
+        });
+        if (!draft) return { kind: 'not_found' } as const;
+        if (draft.status !== 'DRAFT') return { kind: 'not_editable' } as const;
+        if (draft.draftVersion !== input.expectedDraftVersion) {
+          return { kind: 'stale' } as const;
+        }
+
+        const { values, errors } = validateDraftValues(
+          draft.templateRevision.fields,
+          input.values,
+        );
+        if (errors.length) return { kind: 'invalid_values', errors } as const;
+
+        const formData = draft.formData;
+        if (!isJsonObject(formData)) {
+          throw new Error('Request formData must be an object');
+        }
+
+        const [saved] = await tx.request.updateManyAndReturn({
+          where: {
+            ...owner,
+            status: 'DRAFT',
+            draftVersion: input.expectedDraftVersion,
+          },
+          data: {
+            formData: { ...formData, values },
+            draftVersion: { increment: 1 },
+          },
+        });
+
+        return saved
+          ? ({ kind: 'saved', request: saved } as const)
+          : ({ kind: 'stale' } as const);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  submitDraft(
+    id: string,
+    input: SubmitRequestDraftDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const { expectedDraftVersion } = input;
+    return this.database.$transaction(
+      async (tx) => {
+        const canSubmit = await this.canSubmitDraft(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canSubmit) return { kind: 'forbidden' } as const;
+
+        const owner = { id, requesterAssignmentId: actorAssignmentId };
+        const draft = await tx.request.findFirst({
+          where: owner,
+          select: {
+            status: true,
+            draftVersion: true,
+            formData: true,
+            formTemplateId: true,
+            templateVersion: true,
+            templateRevision: {
+              select: {
+                fields: {
+                  select: {
+                    key: true,
+                    label: true,
+                    type: true,
+                    options: true,
+                    isRequired: true,
+                  },
+                },
+              },
+            },
+          },
+        });
+        if (!draft) return { kind: 'not_found' } as const;
+        if (draft.status !== 'DRAFT') return { kind: 'not_editable' } as const;
+        if (draft.draftVersion !== expectedDraftVersion)
+          return { kind: 'stale' } as const;
+
+        const formData = draft.formData;
+        if (!isJsonObject(formData) || !isJsonObject(formData.values)) {
+          throw new Error('Invalid stored request values');
+        }
+        const { values, errors } = validateSubmissionValues(
+          draft.templateRevision.fields,
+          input.values ?? formData.values,
+        );
+        if (errors.length) return { kind: 'invalid_values', errors } as const;
+
+        const template = await lockFormTemplate(tx, draft.formTemplateId);
+        const templateError = await this.submissionTemplateError(
+          template,
+          draft,
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (templateError) return { kind: templateError };
+
+        const workflow = await this.findSubmissionWorkflow(tx, draft);
+        if (!workflow) return { kind: 'workflow_unavailable' } as const;
+
+        const [submitted] = await tx.request.updateManyAndReturn({
+          where: {
+            ...owner,
+            status: 'DRAFT',
+            draftVersion: expectedDraftVersion,
+          },
+          data: {
+            status: 'PENDING',
+            workflowId: workflow.id,
+            submittedAt: new Date(),
+            formData: { ...formData, values },
+          },
+        });
+
+        if (!submitted) return { kind: 'stale' } as const;
+        return { kind: 'submitted', request: submitted } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
+  cancelRequest(
+    id: string,
+    expectedStatus: CancelRequestDto['expectedStatus'],
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        if (!(await this.canCancelRequest(userId, actorAssignmentId, tx))) {
+          return { kind: 'forbidden' } as const;
+        }
+
+        const owner = { id, requesterAssignmentId: actorAssignmentId };
+        const select = { id: true, status: true, submittedAt: true } as const;
+        const [cancelled] = await tx.request.updateManyAndReturn({
+          where: { ...owner, status: expectedStatus },
+          data: { status: 'CANCELLED' },
+          select,
+        });
+        if (cancelled)
+          return { kind: 'cancelled', request: cancelled } as const;
+
+        const request = await tx.request.findFirst({ where: owner, select });
+        if (!request) return { kind: 'not_found' } as const;
+
+        const wasSubmitted = request.submittedAt !== null;
+        if (
+          request.status === 'CANCELLED' &&
+          wasSubmitted === (expectedStatus === 'PENDING')
+        ) {
+          return { kind: 'cancelled', request } as const;
+        }
+
+        return { kind: 'conflict' } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+
+  submitNewRequest(
+    input: SubmitNewRequestDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        if (!(await this.canSubmitDraft(userId, actorAssignmentId, tx))) {
+          return { kind: 'forbidden' } as const;
+        }
+
+        const template = await lockFormTemplate(tx, input.formTemplateId);
+        // A stable ID lets the client recover a successful submit after an interrupted response.
+        if (input.requestId) {
+          const existing = await tx.request.findFirst({
+            where: {
+              id: input.requestId,
+              requesterAssignmentId: actorAssignmentId,
+            },
+          });
+          if (existing) {
+            const { formData } = existing;
+            if (
+              existing.status === 'PENDING' &&
+              existing.formTemplateId === input.formTemplateId.toLowerCase() &&
+              existing.templateVersion === input.templateVersion &&
+              isJsonObject(formData) &&
+              isJsonObject(formData.values) &&
+              matchesValues(formData.values, input.values)
+            ) {
+              return { kind: 'submitted', request: existing } as const;
+            }
+            return { kind: 'submission_conflict' } as const;
+          }
+        }
+
+        const templateError = await this.submissionTemplateError(
+          template,
+          input,
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (templateError) return { kind: templateError };
+
+        const publication = await tx.formTemplate.findUniqueOrThrow({
+          where: { id: input.formTemplateId },
+          select: requestTemplateSelect,
+        });
+        const { values, errors } = validateSubmissionValues(
+          publication.currentRevision.fields,
+          input.values,
+        );
+        if (errors.length) return { kind: 'invalid_values', errors } as const;
+
+        const workflow = await this.findSubmissionWorkflow(tx, input);
+        if (!workflow) return { kind: 'workflow_unavailable' } as const;
+
+        const submittedAt = new Date();
+        const request = await tx.request.create({
+          data: {
+            ...(input.requestId ? { id: input.requestId } : {}),
+            formTemplateId: publication.id,
+            templateVersion: publication.version,
+            requesterAssignmentId: actorAssignmentId,
+            status: 'PENDING',
+            workflowId: workflow.id,
+            createdAt: submittedAt,
+            submittedAt,
+            formData: requestFormData(publication, values),
+          },
+        });
+        return { kind: 'submitted', request } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+}

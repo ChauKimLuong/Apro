@@ -1,0 +1,63 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+
+# Bật cookie jar. Dùng một mẫu đang sử dụng có ít nhất một trường văn bản.
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Tạo đơn để thử lưu - 201, draftVersion 1
+# @name draftForSave
+# @prompt templateId ID mẫu đang dùng
+# @prompt templateVersion Phiên bản hiện tại của mẫu
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{templateId}}", "templateVersion": {{templateVersion}} }
+
+### Lưu trường văn bản - 200, draftVersion 2
+# @name savedDraft
+# @prompt textFieldKey Key của trường TEXT hoặc TEXTAREA trong formData.template.fields
+PATCH {{baseUrl}}/requests/{{draftForSave.response.body.$.request.id}}/draft
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedDraftVersion": {{draftForSave.response.body.$.request.draftVersion}},
+  "values": { "{{textFieldKey}}": "Nội dung đang điền" }
+}
+
+### Tab cũ lưu lại bản 1 - 409 REQUEST_DRAFT_CHANGED
+PATCH {{baseUrl}}/requests/{{draftForSave.response.body.$.request.id}}/draft
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedDraftVersion": {{draftForSave.response.body.$.request.draftVersion}},
+  "values": {}
+}
+
+### Key ngoài mẫu - 400 REQUEST_DRAFT_VALUES_INVALID
+PATCH {{baseUrl}}/requests/{{savedDraft.response.body.$.request.id}}/draft
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedDraftVersion": {{savedDraft.response.body.$.request.draftVersion}},
+  "values": { "field-not-in-template": "Không hợp lệ" }
+}
+
+### Bỏ trường đã điền - 200, values rỗng
+PATCH {{baseUrl}}/requests/{{savedDraft.response.body.$.request.id}}/draft
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "expectedDraftVersion": {{savedDraft.response.body.$.request.draftVersion}},
+  "values": {}
+}

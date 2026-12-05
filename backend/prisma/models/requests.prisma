@@ -1,0 +1,33 @@
+enum RequestStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("request_status")
+}
+
+model Request {
+  id                    String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  formTemplateId        String        @map("form_template_id") @db.Uuid
+  templateVersion       Int           @map("template_version")
+  draftVersion          Int           @default(1) @map("draft_version")
+  workflowId            String?       @map("workflow_id") @db.Uuid
+  requesterAssignmentId String        @map("requester_assignment_id") @db.Uuid
+  status                RequestStatus @default(DRAFT)
+  formData              Json          @map("form_data") @db.JsonB
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  submittedAt           DateTime?     @map("submitted_at") @db.Timestamptz(6)
+  decidedAt             DateTime?     @map("decided_at") @db.Timestamptz(6)
+
+  templateRevision FormTemplateRevision @relation(fields: [formTemplateId, templateVersion], references: [formTemplateId, version], onDelete: NoAction, onUpdate: NoAction, map: "fk_requests_revision")
+  workflow         Workflow?            @relation(fields: [workflowId, formTemplateId, templateVersion], references: [id, formTemplateId, templateVersion], onDelete: NoAction, onUpdate: NoAction, map: "fk_requests_workflow")
+  requester        EmployeeAssignment   @relation(fields: [requesterAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_requests_requester")
+
+  @@unique([id, workflowId], map: "ux_requests_id_workflow")
+  @@index([requesterAssignmentId, createdAt(sort: Desc)], map: "ix_requests_requester_created")
+  @@index([workflowId], map: "ix_requests_workflow")
+  @@index([formTemplateId, templateVersion], map: "ix_requests_revision")
+  @@map("requests")
+}

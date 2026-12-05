@@ -1,0 +1,150 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/auth-session';
+import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
+import { readActorAssignmentId } from '../authorization/assignment-context';
+import { CancelRequestDto } from './dto/cancel-request.dto';
+import { CreateRequestDraftDto } from './dto/create-request-draft.dto';
+import { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
+import { SubmitNewRequestDto } from './dto/submit-new-request.dto';
+import { UpdateRequestDraftDto } from './dto/update-request-draft.dto';
+import { RequestsService } from './requests.service';
+
+const requestIdPipe = new ParseUUIDPipe({
+  version: '4',
+  exceptionFactory: () =>
+    new BadRequestException({
+      statusCode: 400,
+      code: 'INVALID_REQUEST_ID',
+      message: 'Vui lòng mở lại đơn từ danh sách.',
+    }),
+});
+
+@Controller('requests')
+@UseGuards(AuthSessionGuard)
+export class RequestsController {
+  constructor(private readonly requests: RequestsService) {}
+
+  @Get('drafts')
+  @Header('Cache-Control', 'no-store')
+  listDrafts(@Req() request: AuthenticatedRequest) {
+    return this.requests.listDrafts(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get(':requestId/draft')
+  @Header('Cache-Control', 'no-store')
+  getDraft(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getDraft(
+      requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get('submitted')
+  @Header('Cache-Control', 'no-store')
+  listSubmitted(@Req() request: AuthenticatedRequest) {
+    return this.requests.listSubmitted(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get(':requestId/submitted')
+  @Header('Cache-Control', 'no-store')
+  getSubmitted(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getSubmitted(
+      requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post()
+  createDraft(
+    @Body() input: CreateRequestDraftDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.createDraft(
+      input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':requestId/draft')
+  saveDraft(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Body() input: UpdateRequestDraftDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.saveDraft(
+      requestId,
+      input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post(':requestId/submit')
+  @HttpCode(200)
+  submitDraft(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Body() input: SubmitRequestDraftDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.submitDraft(
+      requestId,
+      input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Patch(':requestId/cancel')
+  cancelRequest(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Body() input: CancelRequestDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.cancelRequest(
+      requestId,
+      input.expectedStatus,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Post('submit')
+  submitNewRequest(
+    @Body() input: SubmitNewRequestDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.submitNewRequest(
+      input,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+}

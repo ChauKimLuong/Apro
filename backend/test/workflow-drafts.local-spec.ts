@@ -340,6 +340,7 @@ describe('Workflow drafts (local e2e)', () => {
     const id = await publishRevisionThree();
     const original = await createWorkflow('an', id, 3).expect(201);
     const oldWorkflowId = (original.body as CreatedResource).data.id;
+    await addStep('an', oldWorkflowId).expect(201);
 
     const working = workingPath(id);
     await agents.an
@@ -378,11 +379,22 @@ describe('Workflow drafts (local e2e)', () => {
         });
       });
     const newWorkflowId = (next.body as CreatedResource).data.id;
+    await activateWorkflow('an', oldWorkflowId)
+      .expect(409)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'WORKFLOW_TEMPLATE_VERSION_CHANGED',
+        });
+      });
+    await addStep('an', newWorkflowId).expect(201);
+    await activateWorkflow('an', newWorkflowId).expect(200);
 
     await listWorkflows('an', id)
       .expect(200)
+      .expect('Cache-Control', 'no-store')
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({
+          template: { version: 4, status: 'ACTIVE' },
           data: [
             { id: newWorkflowId, templateVersion: 4, version: 1 },
             { id: oldWorkflowId, templateVersion: 3, version: 1 },
@@ -391,11 +403,16 @@ describe('Workflow drafts (local e2e)', () => {
       });
     await getWorkflow('an', oldWorkflowId)
       .expect(200)
+      .expect('Cache-Control', 'no-store')
       .expect(({ body }: { body: unknown }) => {
         expect(body).toMatchObject({
           data: {
             templateVersion: 3,
-            templateRevision: { name: 'Đề nghị mua thiết bị', fields },
+            templateRevision: {
+              name: 'Đề nghị mua thiết bị',
+              template: { version: 4, status: 'ACTIVE' },
+              fields,
+            },
           },
         });
       });
@@ -421,7 +438,10 @@ describe('Workflow drafts (local e2e)', () => {
     const guest = request(app.getHttpServer());
     await guest.get(workflowsPath).query({ formTemplateId: id }).expect(401);
     await guest.get(`${workflowsPath}/${randomUUID()}`).expect(401);
-    await listWorkflows('an', id).expect(200, { data: [] });
+    await listWorkflows('an', id).expect(200, {
+      data: [],
+      template: { version: 1, status: 'ACTIVE' },
+    });
     await listWorkflows('an', 'invalid-id').expect(400);
     await getWorkflow('an', 'invalid-id').expect(400);
     await listWorkflows('an', randomUUID()).expect(404);

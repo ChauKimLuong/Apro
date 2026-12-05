@@ -773,7 +773,29 @@ export class FormTemplatesRepository {
           template.targetOrganizationalUnit.id,
           tx,
         );
-        return { kind: 'found', data: { ...template, canDeactivate } } as const;
+        const requestGrants =
+          await this.authorization.findAssignmentPermissionScopes(
+            userId,
+            actorAssignmentId,
+            'REQUEST_CREATE',
+            tx,
+          );
+        const submitGrants =
+          await this.authorization.findAssignmentPermissionScopes(
+            userId,
+            actorAssignmentId,
+            'REQUEST_SUBMIT',
+            tx,
+          );
+        return {
+          kind: 'found',
+          data: {
+            ...template,
+            canDeactivate,
+            canCreateRequest: requestGrants.length > 0,
+            canSubmitRequest: submitGrants.length > 0,
+          },
+        } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );

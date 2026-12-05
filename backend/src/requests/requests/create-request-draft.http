@@ -1,0 +1,71 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@missingTemplateId = 00000000-0000-4000-8000-000000000000
+
+# Bật cookie jar. Chạy ca 401 trước khi đăng nhập hoặc sau khi đăng xuất.
+
+### Chưa đăng nhập - 401
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{missingTemplateId}}", "templateVersion": 1 }
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Tìm ID và phiên bản của mẫu đang sử dụng
+GET {{baseUrl}}/form-templates/active
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Hà tạo đơn nháp - 201 DRAFT, values rỗng, workflowId null
+# @prompt templateId ID mẫu đang sử dụng áp dụng cho Công ty A
+# @prompt templateVersion Phiên bản hiện tại của mẫu
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{templateId}}", "templateVersion": {{templateVersion}} }
+
+### Hà gửi ID phân công của Chi - 403
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{missingTemplateId}}", "templateVersion": 1 }
+
+### Mẫu ngoài phạm vi hoặc không còn hoạt động - 404
+# @prompt unavailableTemplateId ID mẫu ở nhánh khác hoặc mẫu đã ngừng
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{unavailableTemplateId}}", "templateVersion": 1 }
+
+### Phiên bản mẫu đã cũ - 409 TEMPLATE_VERSION_CHANGED
+# @prompt updatedTemplateId ID mẫu vừa được xuất bản phiên bản mới
+# @prompt staleVersion Phiên bản cũ đã mở trước khi mẫu được cập nhật
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{updatedTemplateId}}", "templateVersion": {{staleVersion}} }
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Phân công demo của Chi chưa được cấp REQUEST_CREATE - 403
+POST {{baseUrl}}/requests
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+Content-Type: application/json
+
+{ "formTemplateId": "{{missingTemplateId}}", "templateVersion": 1 }
