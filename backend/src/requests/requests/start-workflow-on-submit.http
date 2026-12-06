@@ -1,0 +1,92 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@templateId = cdb09912-8cf5-483d-80c1-38d87572b51f
+@templateVersion = 2
+
+# Bật cookie jar và chạy seed-provisioning.cjs --approvers-only trên DB local.
+# Mẫu thử Đề nghị đi công tác v2 cần workflow ACTIVE, bước 1 dùng DIRECT_MANAGER.
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Gửi trực tiếp - 201, bước 1 RUNNING, taskCount 1
+# @name submittedForApproval
+POST {{baseUrl}}/requests/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "requestId": "{{$guid}}",
+  "formTemplateId": "{{templateId}}",
+  "templateVersion": {{templateVersion}},
+  "values": {
+    "destination": "Đà Nẵng",
+    "trip_type": "Trong nước",
+    "departure_date": "2026-12-16",
+    "return_date": "2026-12-17",
+    "estimated_cost": 4500000,
+    "advance": false,
+    "agenda": "Khảo sát địa điểm triển khai."
+  }
+}
+
+### Gửi lại đúng ID và dữ liệu - 201 với cùng stepRun.id và taskCount 1
+POST {{baseUrl}}/requests/submit
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{
+  "requestId": "{{submittedForApproval.response.body.$.request.id}}",
+  "formTemplateId": "{{templateId}}",
+  "templateVersion": {{templateVersion}},
+  "values": {
+    "destination": "Đà Nẵng",
+    "trip_type": "Trong nước",
+    "departure_date": "2026-12-16",
+    "return_date": "2026-12-17",
+    "estimated_cost": 4500000,
+    "advance": false,
+    "agenda": "Khảo sát địa điểm triển khai."
+  }
+}
+
+### Hủy đơn đang chờ duyệt - 200
+PATCH {{baseUrl}}/requests/{{submittedForApproval.response.body.$.request.id}}/cancel
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStatus": "PENDING" }
+
+### Xem chi tiết sau khi hủy - 200, đơn và bước đều CANCELLED
+GET {{baseUrl}}/requests/{{submittedForApproval.response.body.$.request.id}}/submitted
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập An để thử ca thiếu quản lý trực tiếp
+# @prompt anPassword Mật khẩu hiện tại của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### An gửi đơn - 201, bước BLOCKED, taskCount 0
+POST {{baseUrl}}/requests/submit
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "formTemplateId": "{{templateId}}",
+  "templateVersion": {{templateVersion}},
+  "values": {
+    "destination": "Huế",
+    "trip_type": "Trong nước",
+    "departure_date": "2026-12-18",
+    "return_date": "2026-12-19",
+    "estimated_cost": 3200000,
+    "agenda": "Gặp khách hàng tại chi nhánh."
+  }
+}

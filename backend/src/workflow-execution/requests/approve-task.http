@@ -1,0 +1,61 @@
+@baseUrl = http://127.0.0.1:3004
+@dungAssignmentId = 20000000-0000-4000-8000-000000000104
+@binhAssignmentId = 20000000-0000-4000-8000-000000000102
+
+# Bật cookie jar. Dùng start-workflow-on-submit.http để Hà gửi đơn mới.
+
+### Đăng nhập Dũng
+# @prompt dungPassword Mật khẩu hiện tại của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Tìm task của đơn Hà trong hàng chờ
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Dũng duyệt - 200, task APPROVED và currentStep cho biết bước hiện tại
+# @name approvedByDung
+# @prompt taskId ID nhiệm vụ của đơn Hà
+POST {{baseUrl}}/approval-tasks/{{taskId}}/approve
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{ "comment": "Đã kiểm tra nội dung và lịch công tác." }
+
+### Gửi lại cùng góp ý - 200, giữ nguyên task.decidedAt
+POST {{baseUrl}}/approval-tasks/{{approvedByDung.response.body.$.task.id}}/approve
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{ "comment": "Đã kiểm tra nội dung và lịch công tác." }
+
+### Gửi lại với góp ý khác - 409 APPROVAL_TASK_ALREADY_HANDLED
+POST {{baseUrl}}/approval-tasks/{{approvedByDung.response.body.$.task.id}}/approve
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+Content-Type: application/json
+
+{ "comment": "Góp ý khác." }
+
+### Đăng nhập Bình để tiếp tục nếu đơn mở bước CFO
+# @prompt binhPassword Mật khẩu hiện tại của binh@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "binh@example.test", "password": "{{binhPassword}}" }
+
+### Tìm task CFO vừa mở
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{binhAssignmentId}}
+
+### Bình duyệt bước CFO - 200
+# @prompt cfoTaskId ID nhiệm vụ CFO của đơn đang thử
+POST {{baseUrl}}/approval-tasks/{{cfoTaskId}}/approve
+X-Employee-Assignment-Id: {{binhAssignmentId}}
+Content-Type: application/json
+
+{}
+
+# Với bước ALL, task của Dũng có thể APPROVED trong khi bước vẫn RUNNING.
+# Với bước ANY, mở task của người còn lại để kiểm tra trạng thái CANCELLED.

@@ -30,6 +30,7 @@ enum SystemRoleCode {
   REQUESTER
   APPROVER
   AUDITOR
+  REQUEST_APPROVER
 
   @@map("system_role_code")
 }

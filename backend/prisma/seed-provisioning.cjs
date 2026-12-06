@@ -5,6 +5,7 @@ const {
   prepareOrganizationExample,
   seedOrganizationExample,
   seedExampleRequesters,
+  seedExampleApprovers,
 } = require('./seed-organization-example.cjs');
 
 const accounts = [
@@ -82,6 +83,14 @@ async function main() {
   });
 
   try {
+    if (process.argv.includes('--approvers-only')) {
+      await prisma.$transaction((tx) => seedExampleApprovers(tx, new Date()));
+      console.log(
+        'Đã cập nhật quyền duyệt và từ chối đơn cho An, Bình, Quang và Dũng.',
+      );
+      return;
+    }
+
     if (process.argv.includes('--requester-only')) {
       await prisma.$transaction((tx) => seedExampleRequesters(tx, new Date()));
       console.log(
@@ -178,6 +187,7 @@ async function main() {
         effectiveFrom,
       );
       await seedExampleRequesters(tx, effectiveFrom);
+      await seedExampleApprovers(tx, effectiveFrom);
     });
 
     console.log(

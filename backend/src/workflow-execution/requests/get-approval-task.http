@@ -1,0 +1,69 @@
+@baseUrl = http://127.0.0.1:3004
+@dungAssignmentId = 20000000-0000-4000-8000-000000000104
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+
+# Chuẩn bị một đơn Hà gửi ở bước quản lý trực tiếp bằng start-workflow-on-submit.http.
+# Bật cookie jar. Dùng phiên chưa đăng nhập khi thử 401.
+
+### Khách mở chi tiết - 401
+GET {{baseUrl}}/approval-tasks/00000000-0000-4000-8000-000000000001
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Đăng nhập Dũng
+# @prompt dungPassword Mật khẩu hiện tại của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Tìm taskId và requestId của đơn Hà
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Dũng mở task - 200, request.formData là snapshot lúc gửi
+# @prompt taskId ID nhiệm vụ của Hà lấy từ hàng chờ của Dũng
+GET {{baseUrl}}/approval-tasks/{{taskId}}
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+# Sau khi xuất bản bản mẫu mới có tên hoặc trường khác, chạy lại GET trên và so sánh formData.
+
+### ID sai định dạng - 400 INVALID_APPROVAL_TASK_ID
+GET {{baseUrl}}/approval-tasks/khong-hop-le
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Cùng tài khoản nhưng phân công khác có quyền, task không thuộc phân công đó - 404
+# @prompt taskId ID nhiệm vụ của Hà lấy từ hàng chờ của Dũng
+# @prompt alternativeAssignmentId ID phân công thứ hai của Dũng đã có quyền duyệt
+GET {{baseUrl}}/approval-tasks/{{taskId}}
+X-Employee-Assignment-Id: {{alternativeAssignmentId}}
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu hiện tại của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi thiếu quyền - 403 APPROVAL_INBOX_FORBIDDEN
+# @prompt taskId ID nhiệm vụ của Hà lấy từ hàng chờ của Dũng
+GET {{baseUrl}}/approval-tasks/{{taskId}}
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà hủy đơn - 200
+# @prompt requestId ID đơn tương ứng với nhiệm vụ vừa xem
+PATCH {{baseUrl}}/requests/{{requestId}}/cancel
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStatus": "PENDING" }
+
+# Đăng nhập lại bằng Dũng rồi chạy GET chi tiết với cùng taskId.
+# Kỳ vọng 200, task.status CANCELLED, canApprove false và snapshot vẫn đọc được.

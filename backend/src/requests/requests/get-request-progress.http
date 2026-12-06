@@ -1,0 +1,55 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Bật cookie jar. Dùng start-workflow-on-submit.http để gửi một đơn có quy trình.
+
+### Chưa đăng nhập - 401
+GET {{baseUrl}}/requests/775c0db3-9194-4f5f-a9af-9781025d0635/progress
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Tìm mã đơn đã gửi
+GET {{baseUrl}}/requests/submitted
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Xem tiến trình - 200. Chạy lại sau khi duyệt hoặc từ chối để đối chiếu.
+# @name requestProgress
+# @prompt requestId ID đơn đã gửi của Hà
+GET {{baseUrl}}/requests/{{requestId}}/progress
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đơn M05 đã gửi - 200, hasExecution false và steps rỗng
+# @prompt olderRequestId ID đơn Hà đã gửi trước khi có bước chạy
+GET {{baseUrl}}/requests/{{olderRequestId}}/progress
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Mã không hợp lệ - 400 INVALID_REQUEST_ID
+GET {{baseUrl}}/requests/khong-hop-le/progress
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đơn còn nháp - 404 SUBMITTED_REQUEST_NOT_FOUND
+# @prompt draftId ID một đơn còn nháp của Hà
+GET {{baseUrl}}/requests/{{draftId}}/progress
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Hà chọn phân công của Chi - 403 REQUEST_ASSIGNMENT_UNAVAILABLE
+GET {{baseUrl}}/requests/{{requestProgress.response.body.$.requestId}}/progress
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu hiện tại của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi dùng phân công của mình để xem đơn Hà - 404 SUBMITTED_REQUEST_NOT_FOUND
+GET {{baseUrl}}/requests/{{requestProgress.response.body.$.requestId}}/progress
+X-Employee-Assignment-Id: {{chiAssignmentId}}

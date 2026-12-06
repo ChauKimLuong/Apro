@@ -62,6 +62,14 @@ function submittedAssignmentUnavailable() {
   });
 }
 
+function submittedRequestNotFound() {
+  return new NotFoundException({
+    statusCode: 404,
+    code: 'SUBMITTED_REQUEST_NOT_FOUND',
+    message: 'Không tìm thấy đơn đã gửi. Vui lòng kiểm tra lại danh sách.',
+  });
+}
+
 @Injectable()
 export class RequestsService {
   constructor(private readonly requests: RequestsRepository) {}
@@ -116,15 +124,67 @@ export class RequestsService {
     );
     if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
 
-    if (result.kind === 'not_found') {
-      throw new NotFoundException({
-        statusCode: 404,
-        code: 'SUBMITTED_REQUEST_NOT_FOUND',
-        message: 'Không tìm thấy đơn đã gửi. Vui lòng kiểm tra lại danh sách.',
-      });
-    }
+    if (result.kind === 'not_found') throw submittedRequestNotFound();
 
-    return { request: result.request, canCancel: result.canCancel };
+    return {
+      request: result.request,
+      canCancel: result.canCancel,
+      stepRun: result.stepRun,
+    };
+  }
+
+  async getProgress(id: string, userId: string, actorAssignmentId: string) {
+    const result = await this.requests.findProgress(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
+    if (result.kind === 'not_found') throw submittedRequestNotFound();
+
+    const { status, submittedAt, decidedAt, workflow, stepRuns } =
+      result.request;
+    const hasExecution = stepRuns.length > 0;
+    const runsByStep = new Map(
+      stepRuns.map((run) => [run.workflowStepId, run]),
+    );
+    const unreachedStatus =
+      status === 'PENDING' ? 'NOT_STARTED' : 'NOT_REACHED';
+    // Requests submitted before workflow execution have no step history.
+    const configuredSteps = hasExecution ? (workflow?.steps ?? []) : [];
+    const steps = configuredSteps.map(({ id: stepId, ...step }) => {
+      const run = runsByStep.get(stepId);
+      return {
+        ...step,
+        status: run?.status ?? unreachedStatus,
+        conditionMatched: run?.conditionMatched ?? null,
+        blockedReason: run?.blockedReason ?? null,
+        enteredAt: run?.enteredAt ?? null,
+        completedAt: run?.completedAt ?? null,
+        tasks: (run?.tasks ?? []).map((task) => ({
+          assigneeName: task.assignee.user.fullName,
+          status: task.status,
+          decidedAt: task.decidedAt,
+          rejectionReason:
+            task.status === 'REJECTED' ? task.decisionComment : null,
+        })),
+      };
+    });
+    const currentStep = steps.find(
+      (step) => step.status === 'RUNNING' || step.status === 'BLOCKED',
+    );
+
+    return {
+      requestId: result.request.id,
+      status,
+      submittedAt,
+      decidedAt,
+      workflowVersion: workflow?.version ?? null,
+      hasExecution,
+      currentStepIndex:
+        status === 'PENDING' ? (currentStep?.stepIndex ?? null) : null,
+      steps,
+    };
   }
 
   async createDraft(
@@ -356,7 +416,11 @@ export class RequestsService {
             'Mẫu này chưa có quy trình duyệt đang sử dụng. Vui lòng thử lại sau.',
         });
       case 'submitted':
-        return { message: 'Đã gửi đơn.', request: result.request };
+        return {
+          message: 'Đã gửi đơn.',
+          request: result.request,
+          stepRun: result.stepRun,
+        };
     }
   }
 }

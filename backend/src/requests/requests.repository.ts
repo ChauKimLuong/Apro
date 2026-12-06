@@ -3,6 +3,7 @@ import { AuthorizationRepository } from '../authorization/authorization.reposito
 import { DatabaseService } from '../database/database.service';
 import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
+import { WorkflowExecutionService } from '../workflow-execution/workflow-execution.service';
 import type { CancelRequestDto } from './dto/cancel-request.dto';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
@@ -83,6 +84,7 @@ export class RequestsRepository {
   constructor(
     private readonly database: DatabaseService,
     private readonly authorization: AuthorizationRepository,
+    private readonly execution: WorkflowExecutionService,
   ) {}
 
   private async canSubmitDraft(
@@ -303,7 +305,69 @@ export class RequestsRepository {
         const canCancel =
           request.status === 'PENDING' &&
           (await this.canCancelRequest(userId, actorAssignmentId, tx));
-        return { kind: 'found', request, canCancel } as const;
+        const stepRun = await this.execution.findLatestStep(tx, request.id);
+        return { kind: 'found', request, canCancel, stepRun } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  findProgress(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const canRead = await this.authorization.isActiveAssignmentForUser(
+          userId,
+          actorAssignmentId,
+          tx,
+        );
+        if (!canRead) return { kind: 'forbidden' } as const;
+
+        const request = await tx.request.findFirst({
+          where: {
+            id,
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: { not: null },
+          },
+          select: {
+            id: true,
+            status: true,
+            submittedAt: true,
+            decidedAt: true,
+            workflow: {
+              select: {
+                version: true,
+                steps: {
+                  orderBy: { stepIndex: 'asc' },
+                  select: { id: true, stepIndex: true, name: true, mode: true },
+                },
+              },
+            },
+            stepRuns: {
+              select: {
+                workflowStepId: true,
+                status: true,
+                conditionMatched: true,
+                blockedReason: true,
+                enteredAt: true,
+                completedAt: true,
+                tasks: {
+                  orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+                  select: {
+                    status: true,
+                    decidedAt: true,
+                    decisionComment: true,
+                    assignee: {
+                      select: { user: { select: { fullName: true } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+
+        if (!request) return { kind: 'not_found' } as const;
+        return { kind: 'found', request } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -514,6 +578,7 @@ export class RequestsRepository {
         const workflow = await this.findSubmissionWorkflow(tx, draft);
         if (!workflow) return { kind: 'workflow_unavailable' } as const;
 
+        const submittedAt = new Date();
         const [submitted] = await tx.request.updateManyAndReturn({
           where: {
             ...owner,
@@ -523,13 +588,19 @@ export class RequestsRepository {
           data: {
             status: 'PENDING',
             workflowId: workflow.id,
-            submittedAt: new Date(),
+            submittedAt,
             formData: { ...formData, values },
           },
         });
 
         if (!submitted) return { kind: 'stale' } as const;
-        return { kind: 'submitted', request: submitted } as const;
+        const stepRun = await this.execution.startFirstStep(tx, {
+          requestId: submitted.id,
+          workflowId: workflow.id,
+          requesterAssignmentId: actorAssignmentId,
+          at: submittedAt,
+        });
+        return { kind: 'submitted', request: submitted, stepRun } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
@@ -554,8 +625,12 @@ export class RequestsRepository {
           data: { status: 'CANCELLED' },
           select,
         });
-        if (cancelled)
+        if (cancelled) {
+          if (expectedStatus === 'PENDING') {
+            await this.execution.cancel(tx, id, new Date());
+          }
           return { kind: 'cancelled', request: cancelled } as const;
+        }
 
         const request = await tx.request.findFirst({ where: owner, select });
         if (!request) return { kind: 'not_found' } as const;
@@ -604,7 +679,11 @@ export class RequestsRepository {
               isJsonObject(formData.values) &&
               matchesValues(formData.values, input.values)
             ) {
-              return { kind: 'submitted', request: existing } as const;
+              const stepRun = await this.execution.findLatestStep(
+                tx,
+                existing.id,
+              );
+              return { kind: 'submitted', request: existing, stepRun } as const;
             }
             return { kind: 'submission_conflict' } as const;
           }
@@ -646,7 +725,13 @@ export class RequestsRepository {
             formData: requestFormData(publication, values),
           },
         });
-        return { kind: 'submitted', request } as const;
+        const stepRun = await this.execution.startFirstStep(tx, {
+          requestId: request.id,
+          workflowId: workflow.id,
+          requesterAssignmentId: actorAssignmentId,
+          at: submittedAt,
+        });
+        return { kind: 'submitted', request, stepRun } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );

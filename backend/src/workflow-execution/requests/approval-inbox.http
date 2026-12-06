@@ -1,0 +1,55 @@
+@baseUrl = http://127.0.0.1:3004
+@dungAssignmentId = 20000000-0000-4000-8000-000000000104
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+
+# Chuẩn bị một đơn Hà gửi ở bước quản lý trực tiếp bằng start-workflow-on-submit.http.
+# Bật cookie jar. Dùng cửa sổ chưa đăng nhập để chạy ca 401.
+
+### Khách - 401
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Đăng nhập Dũng
+# @prompt dungPassword Mật khẩu hiện tại của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Dũng xem task của phân công Trưởng phòng CNTT - 200
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Dũng đổi sang một phân công có REQUEST_APPROVE nhưng chưa được giao task - 200 data rỗng
+# @prompt alternativeAssignmentId ID phân công thứ hai của Dũng đã có quyền duyệt
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{alternativeAssignmentId}}
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu hiện tại của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi chưa có quyền duyệt - 403 APPROVAL_INBOX_FORBIDDEN
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Hà hủy đơn chờ duyệt - 200
+# @prompt requestId ID đơn của Hà trong hàng chờ của Dũng
+PATCH {{baseUrl}}/requests/{{requestId}}/cancel
+X-Employee-Assignment-Id: {{haAssignmentId}}
+Content-Type: application/json
+
+{ "expectedStatus": "PENDING" }
+
+# Đăng nhập lại bằng Dũng rồi gọi hàng chờ lần nữa. Đơn vừa hủy đã rời danh sách.

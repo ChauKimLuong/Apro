@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -8,14 +9,22 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { createValidationPipe } from '../src/common/pipes/app-validation.pipe';
 import { DatabaseService } from '../src/database/database.service';
+import { WorkflowExecutionService } from '../src/workflow-execution/workflow-execution.service';
+import type { ApproverRule } from '../src/workflows/workflow-approvers';
 
 const assignmentHeader = 'X-Employee-Assignment-Id';
 const accounts = {
   an: '20000000-0000-4000-8000-000000000101',
   ha: '20000000-0000-4000-8000-000000000105',
   chi: '20000000-0000-4000-8000-000000000106',
+  dung: '20000000-0000-4000-8000-000000000104',
+  binh: '20000000-0000-4000-8000-000000000102',
 };
 const companyId = '30000000-0000-4000-8000-000000000101';
+const dungAssignmentId = accounts.dung;
+const quangAssignmentId = '20000000-0000-4000-8000-000000000103';
+const binhAssignmentId = '20000000-0000-4000-8000-000000000102';
+const cfoPositionId = '40000000-0000-4000-8000-000000000102';
 const haSecondaryAssignmentId = randomUUID();
 const otherBranchId = randomUUID();
 const fields = [
@@ -43,6 +52,8 @@ const firstName = 'Đề nghị điều chỉnh lương';
 const requestsPath = '/requests';
 const templatesPath = '/form-templates';
 const workflowsPath = '/workflows';
+const approvalTasksPath = '/approval-tasks';
+const inboxPath = `${approvalTasksPath}/inbox`;
 const readyValues = {
   reason: 'Điều chỉnh theo kỳ đánh giá',
   amount: 0,
@@ -169,6 +180,16 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, assignmentId);
   }
 
+  function getProgress(
+    account: Account,
+    id: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${requestsPath}/${id}/progress`)
+      .set(assignmentHeader, assignmentId);
+  }
+
   function submitDraft(
     account: Account,
     id: string,
@@ -193,9 +214,66 @@ describe('Request drafts (local e2e)', () => {
       .send({ expectedStatus });
   }
 
+  function getApprovalTask(
+    account: Account,
+    taskId: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${approvalTasksPath}/${taskId}`)
+      .set(assignmentHeader, assignmentId);
+  }
+
+  function approveTask(
+    account: Account,
+    taskId: string,
+    body: Record<string, unknown> = {},
+  ) {
+    return agent(account)
+      .post(`${approvalTasksPath}/${taskId}/approve`)
+      .set(assignmentHeader, accounts[account])
+      .send(body);
+  }
+
+  function findTask(requestId: string, account: Account) {
+    return database.approvalTask.findFirstOrThrow({
+      where: { requestId, assigneeAssignmentId: accounts[account] },
+    });
+  }
+
+  function rejectTask(
+    account: Account,
+    taskId: string,
+    body: Record<string, unknown>,
+  ) {
+    return agent(account)
+      .post(`${approvalTasksPath}/${taskId}/reject`)
+      .set(assignmentHeader, accounts[account])
+      .send(body);
+  }
+
   async function activateWorkflow(
     formTemplateId: string,
     templateVersion: number,
+    steps: Array<{
+      name: string;
+      mode: 'ALL' | 'ANY';
+      approverRules: ApproverRule[];
+      conditionConfig?: {
+        conditionMode: 'ALL' | 'ANY';
+        conditions: Array<{
+          fieldKey: string;
+          operator: string;
+          value: unknown;
+        }>;
+      };
+    }> = [
+      {
+        name: 'Quản lý trực tiếp duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+      },
+    ],
   ) {
     const response = await agent('an')
       .post(workflowsPath)
@@ -203,15 +281,21 @@ describe('Request drafts (local e2e)', () => {
       .send({ formTemplateId, templateVersion })
       .expect(201);
     const { id } = (response.body as CreatedTemplate).data;
-    await agent('an')
-      .post(`${workflowsPath}/${id}/steps`)
-      .set(assignmentHeader, accounts.an)
-      .send({
-        name: 'Quản lý trực tiếp duyệt',
-        mode: 'ALL',
-        approverRules: [{ type: 'DIRECT_MANAGER' }],
-      })
-      .expect(201);
+    for (const { conditionConfig, ...step } of steps) {
+      const added = await agent('an')
+        .post(`${workflowsPath}/${id}/steps`)
+        .set(assignmentHeader, accounts.an)
+        .send(step)
+        .expect(201);
+      if (conditionConfig) {
+        const stepId = (added.body as CreatedTemplate).data.id;
+        await agent('an')
+          .put(`${workflowsPath}/${id}/steps/${stepId}/conditions`)
+          .set(assignmentHeader, accounts.an)
+          .send(conditionConfig)
+          .expect(200);
+      }
+    }
     await agent('an')
       .patch(`${workflowsPath}/${id}/activate`)
       .set(assignmentHeader, accounts.an)
@@ -301,6 +385,12 @@ describe('Request drafts (local e2e)', () => {
     try {
       await database.$transaction(async (tx) => {
         const ids = { in: templateIds };
+        await tx.approvalTask.deleteMany({
+          where: { stepRun: { request: { formTemplateId: ids } } },
+        });
+        await tx.workflowStepRun.deleteMany({
+          where: { request: { formTemplateId: ids } },
+        });
         await tx.request.deleteMany({ where: { formTemplateId: ids } });
         await tx.auditLog.deleteMany({
           where: {
@@ -820,7 +910,21 @@ describe('Request drafts (local e2e)', () => {
 
   it('creates one pending request directly and recovers a concurrent retry', async () => {
     const formTemplateId = await publishCompanyTemplate(1, editableFields);
-    const workflowId = await activateWorkflow(formTemplateId, 1);
+    const workflowId = await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Quản lý trực tiếp duyệt',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: dungAssignmentId },
+        ],
+      },
+      {
+        name: 'CFO duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'POSITION', positionId: cfoPositionId }],
+      },
+    ]);
     const requestId = randomUUID();
     const input = {
       requestId,
@@ -841,6 +945,7 @@ describe('Request drafts (local e2e)', () => {
     expect(first.body).toEqual(retry.body);
     expect(first.body).toMatchObject({
       message: 'Đã gửi đơn.',
+      stepRun: { status: 'RUNNING', stepIndex: 1, taskCount: 1 },
       request: {
         id: requestId,
         status: 'PENDING',
@@ -857,6 +962,22 @@ describe('Request drafts (local e2e)', () => {
     });
     expect(requests).toMatchObject([{ id: requestId, status: 'PENDING' }]);
     expect(requests[0].submittedAt).toEqual(requests[0].createdAt);
+    const runs = await database.workflowStepRun.findMany({
+      where: { requestId },
+      include: { tasks: true, step: { select: { stepIndex: true } } },
+    });
+    expect(runs).toMatchObject([
+      {
+        workflowId,
+        status: 'RUNNING',
+        conditionMatched: null,
+        step: { stepIndex: 1 },
+        tasks: [{ assigneeAssignmentId: dungAssignmentId, status: 'PENDING' }],
+      },
+    ]);
+    expect(runs).toHaveLength(1);
+    expect(runs[0].tasks).toHaveLength(1);
+    expect(runs[0].enteredAt).toEqual(requests[0].submittedAt);
     await send({ ...readyValues, amount: 1 })
       .expect(409)
       .expect(({ body }: { body: unknown }) => {
@@ -904,6 +1025,154 @@ describe('Request drafts (local e2e)', () => {
         expect(body).toMatchObject({ code: 'REQUEST_WORKFLOW_UNAVAILABLE' });
       });
     expect(await database.request.count({ where: { formTemplateId } })).toBe(0);
+  });
+
+  it.each([
+    { mode: 'ALL', expected: 'BLOCKED', taskCount: 0 },
+    { mode: 'ANY', expected: 'RUNNING', taskCount: 1 },
+  ] as const)(
+    'starts a $mode step with one eligible approver and one missing permission',
+    async ({ mode, expected, taskCount }) => {
+      const formTemplateId = await publishCompanyTemplate(1, editableFields);
+      await activateWorkflow(formTemplateId, 1, [
+        {
+          name: 'Xác nhận đơn',
+          mode,
+          approverRules: [
+            { type: 'DIRECT_MANAGER' },
+            { type: 'ASSIGNMENT', assignmentId: accounts.chi },
+          ],
+        },
+      ]);
+      const { id, draftVersion } = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', id, draftVersion)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            request: { id, status: 'PENDING' },
+            stepRun: {
+              status: expected,
+              blockedReason: taskCount ? null : 'NO_ELIGIBLE_APPROVER',
+              taskCount,
+            },
+          });
+        });
+      const tasks = await database.approvalTask.findMany({
+        where: { requestId: id },
+      });
+      expect(
+        tasks.map(({ assigneeAssignmentId }) => assigneeAssignmentId),
+      ).toEqual(taskCount ? [dungAssignmentId] : []);
+      if (expected === 'BLOCKED') {
+        await getProgress('ha', id)
+          .expect(200)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({
+              currentStepIndex: 1,
+              steps: [
+                {
+                  status: 'BLOCKED',
+                  blockedReason: 'NO_ELIGIBLE_APPROVER',
+                  tasks: [],
+                },
+              ],
+            });
+          });
+        await cancelRequest('ha', id, 'PENDING').expect(200);
+        await getSubmitted('ha', id)
+          .expect(200)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({
+              stepRun: { status: 'CANCELLED', taskCount: 0 },
+            });
+          });
+      }
+    },
+  );
+
+  it('resolves the exact manager level, position and scoped role in the first step', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUEST_APPROVER' },
+    });
+    const cases: Array<{ rule: ApproverRule; expected: string[] }> = [
+      {
+        rule: { type: 'MANAGER_LEVEL', level: 2 },
+        expected: [quangAssignmentId],
+      },
+      {
+        rule: { type: 'POSITION', positionId: cfoPositionId },
+        expected: [binhAssignmentId],
+      },
+      {
+        rule: { type: 'ROLE', roleId: role.id },
+        expected: [
+          accounts.an,
+          binhAssignmentId,
+          quangAssignmentId,
+          dungAssignmentId,
+        ],
+      },
+    ];
+    for (const { rule, expected } of cases) {
+      const workflowId = await activateWorkflow(formTemplateId, 1, [
+        { name: 'Duyệt đơn', mode: 'ALL', approverRules: [rule] },
+      ]);
+      const { id, draftVersion } = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', id, draftVersion).expect(200);
+      const run = await database.workflowStepRun.findFirstOrThrow({
+        where: { requestId: id },
+        include: { tasks: true },
+      });
+      expect(run).toMatchObject({ workflowId, status: 'RUNNING' });
+      expect(
+        run.tasks
+          .map(({ assigneeAssignmentId }) => assigneeAssignmentId)
+          .sort(),
+      ).toEqual([...expected].sort());
+    }
+  });
+
+  it('rolls back new and draft submissions when opening the step fails after writing tasks', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    const draft = await database.request.findUniqueOrThrow({ where: { id } });
+    const requestId = randomUUID();
+
+    const execution = app.get(WorkflowExecutionService);
+    const original = execution.startFirstStep.bind(execution);
+    const start = jest
+      .spyOn(execution, 'startFirstStep')
+      .mockImplementation(async (tx, input) => {
+        await original(tx, input);
+        throw new Error('Rollback after creating the step run and tasks');
+      });
+    try {
+      await submitDraft('ha', id, draftVersion).expect(500);
+      await agent('ha')
+        .post(`${requestsPath}/submit`)
+        .set(assignmentHeader, accounts.ha)
+        .send({
+          requestId,
+          formTemplateId,
+          templateVersion: 1,
+          values: readyValues,
+        })
+        .expect(500);
+    } finally {
+      start.mockRestore();
+    }
+
+    expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
+      draft,
+    );
+    expect(
+      await database.request.findUnique({ where: { id: requestId } }),
+    ).toBeNull();
+    const related = { requestId: { in: [id, requestId] } };
+    expect(await database.workflowStepRun.count({ where: related })).toBe(0);
+    expect(await database.approvalTask.count({ where: related })).toBe(0);
   });
 
   it('saves partial data explicitly and sends the latest draft edits in one operation', async () => {
@@ -1043,7 +1312,7 @@ describe('Request drafts (local e2e)', () => {
       .expect(200)
       .expect('Cache-Control', 'no-store')
       .expect(({ body }: { body: unknown }) => {
-        expect(body).toEqual({
+        expect(body).toMatchObject({
           request: {
             id,
             status: 'PENDING',
@@ -1054,6 +1323,7 @@ describe('Request drafts (local e2e)', () => {
             workflow: { id: v1, version: 1 },
           },
           canCancel: true,
+          stepRun: { status: 'RUNNING', stepIndex: 1, taskCount: 1 },
         });
       });
     const list = await listSubmitted('ha').expect(200);
@@ -1062,6 +1332,33 @@ describe('Request drafts (local e2e)', () => {
       templateName: firstName,
       templateVersion: 1,
     });
+
+    const task = await database.approvalTask.findFirstOrThrow({
+      where: { requestId: id, assigneeAssignmentId: dungAssignmentId },
+    });
+    await getApprovalTask('dung', task.id)
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          task: { id: task.id, requestId: id, status: 'PENDING' },
+          step: {
+            stepIndex: 1,
+            name: 'Quản lý trực tiếp duyệt',
+            mode: 'ALL',
+            status: 'RUNNING',
+          },
+          request: {
+            id,
+            templateVersion: 1,
+            requesterName: 'Hà',
+            formData: original.formData,
+          },
+          canApprove: true,
+        });
+        const { request } = body as { request: { formData: unknown } };
+        expect(request.formData).toEqual(original.formData);
+      });
   });
 
   it('returns field errors for missing or invalid persisted values and keeps the draft', async () => {
@@ -1270,6 +1567,15 @@ describe('Request drafts (local e2e)', () => {
           request: { id: latest.id, status: 'CANCELLED' },
         });
       });
+    await getProgress('ha', latest.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          status: 'CANCELLED',
+          currentStepIndex: null,
+          steps: [{ status: 'CANCELLED', tasks: [{ status: 'CANCELLED' }] }],
+        });
+      });
     for (const id of [cancelledDraft.id, draft.id, randomUUID()]) {
       await getSubmitted('ha', id)
         .expect(404)
@@ -1288,16 +1594,21 @@ describe('Request drafts (local e2e)', () => {
     for (const route of [
       `${requestsPath}/submitted`,
       `${requestsPath}/${id}/submitted`,
+      `${requestsPath}/${id}/progress`,
     ]) {
       await request(app.getHttpServer()).get(route).expect(401);
       await agent('ha').get(route).expect(400);
     }
     await getSubmitted('ha', 'khong-hop-le').expect(400);
+    await getProgress('ha', 'khong-hop-le').expect(400);
     await listSubmitted('ha', haSecondaryAssignmentId).expect(200, {
       data: [],
     });
     await getSubmitted('ha', id, haSecondaryAssignmentId).expect(404);
     await getSubmitted('chi', id).expect(404);
+    await getProgress('ha', id, haSecondaryAssignmentId).expect(404);
+    await getProgress('chi', id).expect(404);
+    await getProgress('chi', id, accounts.ha).expect(403);
     await listSubmitted('chi', accounts.ha).expect(403);
     await getSubmitted('chi', id, accounts.ha)
       .expect(403)
@@ -1322,6 +1633,9 @@ describe('Request drafts (local e2e)', () => {
       const { data: items } = list.body as { data: Array<{ id: string }> };
       expect(items.map((item) => item.id)).toContain(id);
       await getSubmitted('ha', id).expect(200);
+      await getProgress('ha', id)
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
     } finally {
       await database.roleAssignment.update({
         where: { id: grant.id },
@@ -1336,12 +1650,45 @@ describe('Request drafts (local e2e)', () => {
     try {
       await listSubmitted('ha').expect(403);
       await getSubmitted('ha', id).expect(403);
+      await getProgress('ha', id).expect(403);
     } finally {
       await database.employeeAssignment.update({
         where: { id: accounts.ha },
         data: { endedAt: null },
       });
     }
+  });
+
+  it('returns no execution history for an older submitted request, and hides draft or missing requests', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const workflowId = await activateWorkflow(formTemplateId, 1);
+    const { id } = await openReadyDraft(formTemplateId);
+
+    for (const requestId of [id, randomUUID()]) {
+      await getProgress('ha', requestId)
+        .expect(404)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'SUBMITTED_REQUEST_NOT_FOUND' });
+        });
+    }
+
+    // Recreate the state written by M05 before step runs were introduced.
+    const submittedAt = new Date();
+    await database.request.update({
+      where: { id },
+      data: { workflowId, submittedAt, status: 'PENDING' },
+    });
+
+    await getProgress('ha', id).expect(200, {
+      requestId: id,
+      status: 'PENDING',
+      submittedAt: submittedAt.toISOString(),
+      decidedAt: null,
+      workflowVersion: 1,
+      hasExecution: false,
+      currentStepIndex: null,
+      steps: [],
+    });
   });
 
   it('gives An permission to create drafts and keeps template deactivation independent', async () => {
@@ -1493,11 +1840,19 @@ describe('Request drafts (local e2e)', () => {
         expect(body).toMatchObject({
           canCancel: false,
           request: { id, status: 'CANCELLED', formData: submitted.formData },
+          stepRun: { status: 'CANCELLED', taskCount: 1 },
         });
       });
     expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
       { ...submitted, status: 'CANCELLED' },
     );
+    const run = await database.workflowStepRun.findFirstOrThrow({
+      where: { requestId: id },
+      include: { tasks: true },
+    });
+    expect(run.status).toBe('CANCELLED');
+    expect(run.completedAt).not.toBeNull();
+    expect(run.tasks.map(({ status }) => status)).toEqual(['CANCELLED']);
   });
 
   it('requires REQUEST_CANCEL on the owning assignment and validates the request', async () => {
@@ -1542,6 +1897,667 @@ describe('Request drafts (local e2e)', () => {
     } finally {
       await database.roleAssignment.delete({ where: { id: grant.id } });
     }
+  });
+
+  it('lists only tasks assigned to the selected assignment and removes a cancelled request', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+
+    const task = await database.approvalTask.findFirstOrThrow({
+      where: { requestId: id, assigneeAssignmentId: dungAssignmentId },
+    });
+    await getApprovalTask('chi', task.id).expect(403);
+    await getApprovalTask('an', task.id).expect(404);
+    const inbox = (assignmentId = dungAssignmentId) =>
+      agent('dung').get(inboxPath).set(assignmentHeader, assignmentId);
+    await inbox()
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+      .expect(({ body }: { body: unknown }) => {
+        const { data } = body as { data: Array<{ requestId: string }> };
+        expect(data.find(({ requestId }) => requestId === id)).toMatchObject({
+          taskId: task.id,
+          requestId: id,
+          templateName: firstName,
+          requesterName: 'Hà',
+          requesterUnitName: 'Phòng Công nghệ thông tin',
+          stepIndex: 1,
+          stepName: 'Quản lý trực tiếp duyệt',
+          dueAt: null,
+        });
+      });
+
+    const dung = await database.employeeAssignment.findUniqueOrThrow({
+      where: { id: dungAssignmentId },
+      select: { positionId: true, userId: true },
+    });
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUEST_APPROVER' },
+      select: { id: true },
+    });
+    const alternative = await database.employeeAssignment.create({
+      data: {
+        ...dung,
+        organizationalUnitId: otherBranchId,
+        type: 'CONCURRENT',
+        isPrimary: false,
+        startedAt: new Date(),
+        roleAssignments: {
+          create: {
+            systemRoleId: role.id,
+            scopeType: 'GLOBAL',
+            validFrom: new Date(),
+          },
+        },
+      },
+    });
+    try {
+      await inbox(alternative.id).expect(200, { data: [] });
+      await getApprovalTask('dung', task.id, alternative.id)
+        .expect(404)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'APPROVAL_TASK_NOT_FOUND' });
+        });
+    } finally {
+      await database.roleAssignment.deleteMany({
+        where: { employeeAssignmentId: alternative.id },
+      });
+      await database.employeeAssignment.delete({
+        where: { id: alternative.id },
+      });
+    }
+
+    await cancelRequest('ha', id, 'PENDING').expect(200);
+    await inbox()
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        const { data } = body as { data: Array<{ requestId: string }> };
+        expect(data.map(({ requestId }) => requestId)).not.toContain(id);
+      });
+    await getApprovalTask('dung', task.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          task: { id: task.id, requestId: id, status: 'CANCELLED' },
+          step: { status: 'CANCELLED' },
+          request: {
+            id,
+            status: 'CANCELLED',
+            formData: { values: readyValues },
+          },
+          canApprove: false,
+        });
+      });
+  });
+
+  it('requires authentication and a valid approval task ID', async () => {
+    const taskId = randomUUID();
+    await request(app.getHttpServer())
+      .get(`${approvalTasksPath}/${taskId}`)
+      .set(assignmentHeader, dungAssignmentId)
+      .expect(401);
+    await getApprovalTask('dung', 'khong-hop-le')
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_APPROVAL_TASK_ID' });
+      });
+    await getApprovalTask('dung', taskId).expect(404);
+  });
+
+  it('checks the current unit scope before disclosing an assigned task', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await database.approvalTask.findFirstOrThrow({
+      where: { requestId: id },
+    });
+    const { organizationalUnitId } =
+      await database.employeeAssignment.findUniqueOrThrow({
+        where: { id: dungAssignmentId },
+        select: { organizationalUnitId: true },
+      });
+    await getApprovalTask('dung', task.id).expect(200);
+    await database.employeeAssignment.update({
+      where: { id: dungAssignmentId },
+      data: { organizationalUnitId: otherBranchId },
+    });
+    try {
+      await getApprovalTask('dung', task.id).expect(404);
+      await agent('dung')
+        .get(inboxPath)
+        .set(assignmentHeader, dungAssignmentId)
+        .expect(200, { data: [] });
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: dungAssignmentId },
+        data: { organizationalUnitId },
+      });
+    }
+  });
+
+  it('requires a session and an approval grant on the selected assignment', async () => {
+    await request(app.getHttpServer())
+      .get(inboxPath)
+      .set(assignmentHeader, dungAssignmentId)
+      .expect(401);
+    await agent('dung').get(inboxPath).expect(400);
+    for (const assignmentId of [accounts.chi, dungAssignmentId]) {
+      await agent('chi')
+        .get(inboxPath)
+        .set(assignmentHeader, assignmentId)
+        .expect(403)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ code: 'APPROVAL_INBOX_FORBIDDEN' });
+        });
+    }
+  });
+
+  it('keeps an ALL step open until both tasks are approved and preserves the decision on retry', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Hai người duyệt',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: accounts.an },
+        ],
+      },
+    ]);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const dungTask = await findTask(id, 'dung');
+    const anTask = await findTask(id, 'an');
+
+    await approveTask('chi', dungTask.id).expect(403);
+    await approveTask('an', dungTask.id).expect(404);
+    await approveTask('dung', dungTask.id, { comment: 42 }).expect(400);
+    await approveTask('dung', dungTask.id, {
+      comment: 'x'.repeat(1001),
+    }).expect(400);
+    const first = await approveTask('dung', dungTask.id, {
+      comment: '  Đủ hồ sơ  ',
+    }).expect(200);
+    expect(first.body).toMatchObject({
+      message: 'Đã duyệt nhiệm vụ.',
+      task: {
+        id: dungTask.id,
+        status: 'APPROVED',
+        actorAssignmentId: accounts.dung,
+        decisionComment: 'Đủ hồ sơ',
+      },
+      step: { status: 'RUNNING' },
+      request: { id, status: 'PENDING', decidedAt: null },
+      canApprove: false,
+    });
+    const recorded = await findTask(id, 'dung');
+    expect(recorded.decidedAt).toBeInstanceOf(Date);
+    expect((await findTask(id, 'an')).status).toBe('PENDING');
+    await approveTask('dung', dungTask.id, { comment: 'Khác' }).expect(409);
+
+    await approveTask('an', anTask.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          step: { status: 'APPROVED' },
+          request: { status: 'APPROVED' },
+        });
+      });
+    await approveTask('dung', dungTask.id, { comment: 'Đủ hồ sơ' })
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          task: {
+            decidedAt: recorded.decidedAt?.toISOString(),
+            decisionComment: 'Đủ hồ sơ',
+          },
+          request: { status: 'APPROVED' },
+        });
+      });
+    expect(await findTask(id, 'dung')).toEqual(recorded);
+    expect(
+      await database.workflowStepRun.count({ where: { requestId: id } }),
+    ).toBe(1);
+  });
+
+  it('accepts one approval in an ANY step and cancels the other task', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Một người duyệt',
+        mode: 'ANY',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: accounts.an },
+        ],
+      },
+    ]);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const dung = await findTask(id, 'dung');
+    const an = await findTask(id, 'an');
+    const results = await Promise.all([
+      approveTask('dung', dung.id),
+      approveTask('an', an.id),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const tasks = await database.approvalTask.findMany({
+      where: { requestId: id },
+    });
+    expect(tasks.map(({ status }) => status).sort()).toEqual([
+      'APPROVED',
+      'CANCELLED',
+    ]);
+    expect(tasks.find(({ status }) => status === 'CANCELLED')).toMatchObject({
+      actorAssignmentId: null,
+      decidedAt: null,
+    });
+    expect(
+      await database.request.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({ status: 'APPROVED' });
+  });
+
+  it('skips a false condition and opens the next step from the pinned workflow and saved values', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const workflowId = await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Quản lý duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+      },
+      {
+        name: 'CFO duyệt chi phí cao',
+        mode: 'ALL',
+        approverRules: [{ type: 'POSITION', positionId: cfoPositionId }],
+        conditionConfig: {
+          conditionMode: 'ALL',
+          conditions: [{ fieldKey: 'amount', operator: 'GTE', value: 5000000 }],
+        },
+      },
+      {
+        name: 'CFO xác nhận hồ sơ',
+        mode: 'ALL',
+        approverRules: [{ type: 'POSITION', positionId: cfoPositionId }],
+        conditionConfig: {
+          conditionMode: 'ALL',
+          conditions: [
+            { fieldKey: 'amount', operator: 'EQ', value: 0 },
+            { fieldKey: 'has_attachment', operator: 'EQ', value: false },
+          ],
+        },
+      },
+    ]);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    await activateWorkflow(formTemplateId, 1);
+
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          requestId: id,
+          status: 'PENDING',
+          workflowVersion: 1,
+          hasExecution: true,
+          currentStepIndex: 1,
+          steps: [
+            { stepIndex: 1, status: 'RUNNING' },
+            { stepIndex: 2, status: 'NOT_STARTED', enteredAt: null, tasks: [] },
+            { stepIndex: 3, status: 'NOT_STARTED', enteredAt: null, tasks: [] },
+          ],
+        });
+      });
+
+    await approveTask('dung', (await findTask(id, 'dung')).id, {
+      comment: 'Ghi chú duyệt nội bộ',
+    })
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          step: { status: 'APPROVED', stepIndex: 1 },
+          request: { status: 'PENDING' },
+          currentStep: { status: 'RUNNING', stepIndex: 3, taskCount: 1 },
+        });
+      });
+    const runs = await database.workflowStepRun.findMany({
+      where: { requestId: id },
+      orderBy: { step: { stepIndex: 'asc' } },
+      include: { tasks: true },
+    });
+    expect(runs).toMatchObject([
+      { workflowId, status: 'APPROVED', conditionMatched: null },
+      { workflowId, status: 'SKIPPED', conditionMatched: false, tasks: [] },
+      {
+        workflowId,
+        status: 'RUNNING',
+        conditionMatched: true,
+        tasks: [{ assigneeAssignmentId: accounts.binh, status: 'PENDING' }],
+      },
+    ]);
+    expect(runs[1].enteredAt).toEqual(runs[1].completedAt);
+    const progress = await getProgress('ha', id).expect(200);
+    expect(progress.body).toMatchObject({
+      status: 'PENDING',
+      workflowVersion: 1,
+      currentStepIndex: 3,
+      steps: [
+        {
+          name: 'Quản lý duyệt',
+          status: 'APPROVED',
+          tasks: [
+            {
+              assigneeName: expect.any(String) as string,
+              status: 'APPROVED',
+              rejectionReason: null,
+            },
+          ],
+        },
+        {
+          name: 'CFO duyệt chi phí cao',
+          status: 'SKIPPED',
+          conditionMatched: false,
+          tasks: [],
+        },
+        {
+          name: 'CFO xác nhận hồ sơ',
+          status: 'RUNNING',
+          conditionMatched: true,
+          tasks: [{ status: 'PENDING' }],
+        },
+      ],
+    });
+    expect(progress.text).not.toContain('Ghi chú duyệt nội bộ');
+    expect(progress.text).not.toMatch(/"formData"|"email"|"decisionComment"/);
+
+    await approveTask('binh', (await findTask(id, 'binh')).id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ request: { status: 'APPROVED' } });
+      });
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          status: 'APPROVED',
+          currentStepIndex: null,
+          steps: [
+            { status: 'APPROVED' },
+            { status: 'SKIPPED' },
+            { status: 'APPROVED' },
+          ],
+        });
+      });
+  });
+
+  it('serializes approval and cancellation of the same request', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await findTask(id, 'dung');
+    const [approved, cancelled] = await Promise.all([
+      approveTask('dung', task.id),
+      cancelRequest('ha', id, 'PENDING'),
+    ]);
+
+    expect([approved.status, cancelled.status].sort()).toEqual([200, 409]);
+    const outcome = approved.status === 200 ? 'APPROVED' : 'CANCELLED';
+    expect((await findTask(id, 'dung')).status).toBe(outcome);
+    expect(
+      (await database.request.findUniqueOrThrow({ where: { id } })).status,
+    ).toBe(outcome);
+    expect(
+      (
+        await database.workflowStepRun.findUniqueOrThrow({
+          where: { id: task.stepRunId },
+        })
+      ).status,
+    ).toBe(outcome);
+  });
+
+  it('ends an ALL step on rejection, preserves earlier approvals and returns the saved decision on retry', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Ba người duyệt',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: accounts.an },
+          { type: 'ASSIGNMENT', assignmentId: accounts.binh },
+        ],
+      },
+      {
+        name: 'Bước kế tiếp',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+      },
+    ]);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const dungTask = await findTask(id, 'dung');
+    const anTask = await findTask(id, 'an');
+    await approveTask('an', anTask.id).expect(200);
+    const previousApproval = await findTask(id, 'an');
+
+    const response = await rejectTask('dung', dungTask.id, {
+      reason: '  Thiếu chứng từ  ',
+    }).expect(200);
+    expect(response.body).toMatchObject({
+      task: {
+        id: dungTask.id,
+        status: 'REJECTED',
+        decisionComment: 'Thiếu chứng từ',
+        actorAssignmentId: accounts.dung,
+      },
+      step: { status: 'REJECTED' },
+      request: { id, status: 'REJECTED' },
+      canApprove: false,
+      canReject: false,
+    });
+    const decision = await findTask(id, 'dung');
+    expect(decision.decidedAt).toBeInstanceOf(Date);
+    expect(await findTask(id, 'an')).toEqual(previousApproval);
+    expect(await findTask(id, 'binh')).toMatchObject({
+      status: 'CANCELLED',
+      decidedAt: null,
+    });
+    const runs = await database.workflowStepRun.findMany({
+      where: { requestId: id },
+    });
+    expect(runs.map(({ status }) => status)).toEqual(['REJECTED']);
+    expect(runs[0].completedAt).toEqual(decision.decidedAt);
+
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          status: 'REJECTED',
+          currentStepIndex: null,
+          steps: [
+            {
+              status: 'REJECTED',
+              tasks: expect.arrayContaining([
+                {
+                  assigneeName: expect.any(String) as string,
+                  status: 'REJECTED',
+                  decidedAt: decision.decidedAt?.toISOString(),
+                  rejectionReason: 'Thiếu chứng từ',
+                },
+              ]) as unknown,
+            },
+            {
+              status: 'NOT_REACHED',
+              enteredAt: null,
+              completedAt: null,
+              tasks: [],
+            },
+          ],
+        });
+      });
+
+    const retry = await rejectTask('dung', dungTask.id, {
+      reason: 'Thiếu chứng từ',
+    }).expect(200);
+    expect(retry.body).toEqual(response.body);
+    expect(await findTask(id, 'dung')).toEqual(decision);
+    await rejectTask('dung', dungTask.id, { reason: 'Lý do khác' }).expect(409);
+  });
+
+  it.each(['APPROVED', 'REJECTED'] as const)(
+    'keeps an ANY step open after one rejection and accepts a final %s decision',
+    async (outcome) => {
+      const formTemplateId = await publishCompanyTemplate(1, editableFields);
+      await activateWorkflow(formTemplateId, 1, [
+        {
+          name: 'Một người duyệt',
+          mode: 'ANY',
+          approverRules: [
+            { type: 'DIRECT_MANAGER' },
+            { type: 'ASSIGNMENT', assignmentId: accounts.an },
+          ],
+        },
+      ]);
+      const { id, draftVersion } = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', id, draftVersion).expect(200);
+      const dungTask = await findTask(id, 'dung');
+      const anTask = await findTask(id, 'an');
+
+      await rejectTask('dung', dungTask.id, { reason: 'Cần đối chiếu lại' })
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            task: { status: 'REJECTED' },
+            step: { status: 'RUNNING' },
+            request: { status: 'PENDING', decidedAt: null },
+          });
+        });
+      const firstDecision = await findTask(id, 'dung');
+      expect((await findTask(id, 'an')).status).toBe('PENDING');
+      await getProgress('ha', id)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            status: 'PENDING',
+            currentStepIndex: 1,
+            steps: [
+              {
+                status: 'RUNNING',
+                mode: 'ANY',
+                tasks: expect.arrayContaining([
+                  expect.objectContaining({
+                    status: 'REJECTED',
+                    rejectionReason: 'Cần đối chiếu lại',
+                  }),
+                  expect.objectContaining({
+                    status: 'PENDING',
+                    rejectionReason: null,
+                  }),
+                ]) as unknown,
+              },
+            ],
+          });
+        });
+
+      const finalDecision =
+        outcome === 'APPROVED'
+          ? approveTask('an', anTask.id)
+          : rejectTask('an', anTask.id, { reason: 'Cần bổ sung thông tin' });
+      await finalDecision.expect(200).expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          task: { status: outcome },
+          step: { status: outcome },
+          request: { status: outcome },
+        });
+      });
+      expect(await findTask(id, 'dung')).toEqual(firstDecision);
+    },
+  );
+
+  it('requires a nonblank rejection reason and the separate REQUEST_REJECT permission', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await findTask(id, 'dung');
+    for (const body of [
+      {},
+      { reason: '   ' },
+      { reason: 123 },
+      { reason: 'x'.repeat(1001) },
+    ]) {
+      await rejectTask('dung', task.id, body).expect(400);
+    }
+    await rejectTask('an', task.id, { reason: 'Sai người xử lý' }).expect(404);
+    await getApprovalTask('dung', task.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ canApprove: true, canReject: true });
+      });
+
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUEST_APPROVER' },
+      select: { id: true },
+    });
+    const permission = await database.permission.findUniqueOrThrow({
+      where: { code: 'REQUEST_REJECT' },
+      select: { id: true },
+    });
+    const link = { systemRoleId: role.id, permissionId: permission.id };
+    await database.rolePermission.delete({
+      where: { systemRoleId_permissionId: link },
+    });
+    try {
+      await getApprovalTask('dung', task.id)
+        .expect(200)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({ canApprove: true, canReject: false });
+        });
+      await rejectTask('dung', task.id, { reason: 'Thiếu giấy tờ' })
+        .expect(403)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'APPROVAL_TASK_REJECT_FORBIDDEN',
+          });
+        });
+      expect(await findTask(id, 'dung')).toEqual(task);
+    } finally {
+      await database.rolePermission.create({ data: link });
+    }
+  });
+
+  it('records exactly one decision when approval and rejection race on the same task', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await findTask(id, 'dung');
+    const [approved, rejected] = await Promise.all([
+      approveTask('dung', task.id, { comment: 'Đã kiểm tra' }),
+      rejectTask('dung', task.id, { reason: 'Thiếu chứng từ' }),
+    ]);
+    expect([approved.status, rejected.status].sort()).toEqual([200, 409]);
+    const outcome = approved.status === 200 ? 'APPROVED' : 'REJECTED';
+    const recorded = await findTask(id, 'dung');
+    expect(recorded).toMatchObject({
+      status: outcome,
+      actorAssignmentId: accounts.dung,
+      decisionComment:
+        outcome === 'APPROVED' ? 'Đã kiểm tra' : 'Thiếu chứng từ',
+    });
+    expect(
+      (await database.request.findUniqueOrThrow({ where: { id } })).status,
+    ).toBe(outcome);
+    expect(
+      (
+        await database.workflowStepRun.findUniqueOrThrow({
+          where: { id: task.stepRunId },
+        })
+      ).status,
+    ).toBe(outcome);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
