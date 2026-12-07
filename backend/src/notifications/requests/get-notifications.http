@@ -1,0 +1,63 @@
+@baseUrl = http://127.0.0.1:3004
+@haAssignmentId = 20000000-0000-4000-8000-000000000105
+@dungAssignmentId = 20000000-0000-4000-8000-000000000104
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+
+# Bật cookie jar. Dùng start-workflow-on-submit.http để tạo nhiệm vụ,
+# sau đó approve-task.http hoặc reject-task.http để tạo thông báo kết quả.
+
+### Chưa đăng nhập - 401. Chạy ca này trước khi đăng nhập.
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Đăng nhập Hà
+# @prompt haPassword Mật khẩu hiện tại của ha@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "ha@example.test", "password": "{{haPassword}}" }
+
+### Thiếu header phân công - 400 ASSIGNMENT_CONTEXT_REQUIRED
+GET {{baseUrl}}/notifications
+
+### ID phân công sai định dạng - 400 ASSIGNMENT_CONTEXT_REQUIRED
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: khong-hop-le
+
+### Thông báo kết quả của Hà - 200. Chạy hai lần và so sánh readAt.
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{haAssignmentId}}
+
+### Xem danh sách phân công của Hà
+GET {{baseUrl}}/employee-assignments/me
+
+### Chọn phân công khác thuộc Hà - 200 và danh sách riêng
+# @prompt secondAssignmentId ID phân công khác đang hiệu lực của Hà, nếu có
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{secondAssignmentId}}
+
+### Đăng nhập Dũng
+# @prompt dungPassword Mật khẩu hiện tại của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Thông báo giao nhiệm vụ của Dũng - 200
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Đăng nhập Chi
+# @prompt chiPassword Mật khẩu hiện tại của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "chi@example.test", "password": "{{chiPassword}}" }
+
+### Chi gửi ID phân công của Dũng - 403 NOTIFICATION_ASSIGNMENT_UNAVAILABLE
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Chi chọn đúng phân công của mình - 200
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{chiAssignmentId}}

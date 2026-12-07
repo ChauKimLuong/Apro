@@ -25,6 +25,8 @@ model Request {
   workflow         Workflow?            @relation(fields: [workflowId, formTemplateId, templateVersion], references: [id, formTemplateId, templateVersion], onDelete: NoAction, onUpdate: NoAction, map: "fk_requests_workflow")
   requester        EmployeeAssignment   @relation(fields: [requesterAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_requests_requester")
   stepRuns         WorkflowStepRun[]
+  auditLogs        AuditLog[]
+  notifications    Notification[]
 
   @@unique([id, workflowId], map: "ux_requests_id_workflow")
   @@index([requesterAssignmentId, createdAt(sort: Desc)], map: "ix_requests_requester_created")

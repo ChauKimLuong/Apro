@@ -5,9 +5,11 @@ import {
   IsIn,
   IsInt,
   IsObject,
+  IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -40,6 +42,24 @@ class ApproverRuleDto {
   roleId?: string;
 }
 
+class WorkflowStepSlaDto {
+  @IsInt({ message: 'Thời hạn duyệt phải là số phút nguyên.' })
+  @Min(1, { message: 'Thời hạn duyệt phải từ 1 phút trở lên.' })
+  @Max(2_147_483_647, { message: 'Thời hạn duyệt vượt quá giới hạn.' })
+  slaMinutes!: number | null;
+
+  @IsOptional()
+  @IsInt({ message: 'Số phút nhắc trước phải là số nguyên.' })
+  @Min(1, { message: 'Số phút nhắc trước phải từ 1 trở lên.' })
+  remindBeforeMinutes?: number | null;
+
+  @IsOptional()
+  @IsUUID('4', {
+    message: 'Vui lòng chọn lại phân công nhận cảnh báo quá hạn.',
+  })
+  escalationAssignmentId?: string | null;
+}
+
 export class CreateWorkflowStepDto {
   @IsString({ message: 'Vui lòng nhập tên bước duyệt.' })
   @Matches(/\S/, { message: 'Vui lòng nhập tên bước duyệt.' })
@@ -55,4 +75,10 @@ export class CreateWorkflowStepDto {
   @ValidateNested({ each: true })
   @Type(() => ApproverRuleDto)
   approverRules!: ApproverRuleDto[];
+
+  @IsOptional()
+  @IsObject({ message: 'Cấu hình thời hạn duyệt không hợp lệ.' })
+  @ValidateNested()
+  @Type(() => WorkflowStepSlaDto)
+  sla?: WorkflowStepSlaDto | null;
 }

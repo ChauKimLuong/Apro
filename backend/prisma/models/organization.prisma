@@ -90,6 +90,7 @@ model EmployeeAssignment {
   requests               Request[]
   approvalTasks          ApprovalTask[]       @relation("ApprovalTaskAssignee")
   decidedApprovalTasks   ApprovalTask[]       @relation("ApprovalTaskActor")
+  notifications          Notification[]
 
   @@unique([id, userId])
   @@index([userId], map: "ix_assignments_user")

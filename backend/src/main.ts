@@ -8,6 +8,7 @@ async function bootstrap() {
 
   app.use(cookieParser());
   app.useGlobalPipes(createValidationPipe());
+  app.enableShutdownHooks();
 
   await app.listen(process.env.PORT ?? 3000);
 }

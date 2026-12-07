@@ -116,8 +116,25 @@ export class WorkflowExecutionService {
               })),
             },
       },
-      select: stepRunSummary,
+      select: {
+        ...stepRunSummary,
+        tasks: { select: { id: true, assigneeAssignmentId: true } },
+      },
     });
+    if (run.tasks.length > 0) {
+      await tx.notification.createMany({
+        data: run.tasks.map((task) => ({
+          requestId,
+          approvalTaskId: task.id,
+          recipientAssignmentId: task.assigneeAssignmentId,
+          type: 'APPROVAL_REQUIRED',
+          title: 'Có đơn cần duyệt',
+          message: `Bạn được giao duyệt ở bước “${step.name}”.`,
+          createdAt: at,
+        })),
+        skipDuplicates: true,
+      });
+    }
     return summarizeStepRun(run);
   }
 
@@ -201,10 +218,7 @@ export class WorkflowExecutionService {
       });
     }
 
-    await tx.request.update({
-      where: { id: request.id },
-      data: { status: 'APPROVED', decidedAt: at },
-    });
+    await this.finishRequest(tx, request.id, 'APPROVED', at);
   }
 
   async completeRejectedStep(
@@ -221,9 +235,42 @@ export class WorkflowExecutionService {
       where: { stepRunId, status: 'PENDING' },
       data: { status: 'CANCELLED' },
     });
-    await tx.request.update({
-      where: { id: requestId },
-      data: { status: 'REJECTED', decidedAt: at },
+    await this.finishRequest(tx, requestId, 'REJECTED', at);
+  }
+
+  private async finishRequest(
+    tx: Prisma.TransactionClient,
+    requestId: string,
+    outcome: 'APPROVED' | 'REJECTED',
+    at: Date,
+  ) {
+    const { requesterAssignmentId, templateRevision } = await tx.request.update(
+      {
+        where: { id: requestId, status: 'PENDING' },
+        data: { status: outcome, decidedAt: at },
+        select: {
+          requesterAssignmentId: true,
+          templateRevision: { select: { name: true } },
+        },
+      },
+    );
+
+    const approved = outcome === 'APPROVED';
+    const title = approved ? 'Đơn đã được duyệt' : 'Đơn đã bị từ chối';
+    await tx.notification.createMany({
+      data: [
+        {
+          requestId,
+          recipientAssignmentId: requesterAssignmentId,
+          type: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
+          title,
+          message: `Đơn “${templateRevision.name}” của bạn ${
+            approved ? 'đã được duyệt' : 'đã bị từ chối'
+          }.`,
+          createdAt: at,
+        },
+      ],
+      skipDuplicates: true,
     });
   }
 

@@ -1,0 +1,75 @@
+@baseUrl = http://127.0.0.1:3004
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@dungAssignmentId = 20000000-0000-4000-8000-000000000104
+@quangAssignmentId = 20000000-0000-4000-8000-000000000103
+@workflowId = 0b7b4ae7-2b9f-4259-82fb-13b483756ddb
+@stepId = 8c0e5a72-a196-449e-9c5b-07f36836c84f
+
+# Bật cookie jar. Thay workflowId và stepId bằng bước quản lý trực tiếp trong workflow nháp.
+# Sau khi lưu, kích hoạt workflow rồi gửi đơn của Hà như trong start-workflow-on-submit.http.
+# Backend tự quét mỗi phút. Với ví dụ dưới, kiểm tra Dũng từ phút 1 đến trước phút 3,
+# rồi kiểm tra Quang sau phút 3. Giữ task PENDING trong lúc thử cả hai mốc.
+
+### Đăng nhập An
+# @prompt anPassword Mật khẩu hiện tại của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "an@example.test", "password": "{{anPassword}}" }
+
+### Cấu hình hạn 3 phút và nhắc trước 2 phút - 200
+PATCH {{baseUrl}}/workflows/{{workflowId}}/steps/{{stepId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "sla": {
+    "slaMinutes": 3,
+    "remindBeforeMinutes": 2,
+    "escalationAssignmentId": "{{quangAssignmentId}}"
+  }
+}
+
+### Số phút nhắc trước bằng thời hạn - 400 INVALID_WORKFLOW_SLA
+PATCH {{baseUrl}}/workflows/{{workflowId}}/steps/{{stepId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "sla": { "slaMinutes": 3, "remindBeforeMinutes": 3 } }
+
+### Kích hoạt workflow - 200
+PATCH {{baseUrl}}/workflows/{{workflowId}}/activate
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### Sửa cấu hình trực tiếp trên workflow đã kích hoạt - 409 WORKFLOW_NOT_DRAFT
+PATCH {{baseUrl}}/workflows/{{workflowId}}/steps/{{stepId}}
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{ "sla": null }
+
+### Đăng nhập Dũng
+# @prompt dungPassword Mật khẩu hiện tại của dung@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "dung@example.test", "password": "{{dungPassword}}" }
+
+### Xem hạn xử lý của nhiệm vụ
+GET {{baseUrl}}/approval-tasks/inbox
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Dũng nhận APPROVAL_REMINDER
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{dungAssignmentId}}
+
+### Đăng nhập Quang
+# @prompt quangPassword Mật khẩu hiện tại của quang@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "quang@example.test", "password": "{{quangPassword}}" }
+
+### Quang nhận APPROVAL_OVERDUE nếu nhiệm vụ vẫn chờ
+GET {{baseUrl}}/notifications
+X-Employee-Assignment-Id: {{quangAssignmentId}}

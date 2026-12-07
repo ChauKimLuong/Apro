@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { FormTemplatesModule } from './form-templates/form-templates.module';
 import { WorkflowsModule } from './workflows/workflows.module';
 import { RequestsModule } from './requests/requests.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { RequestsModule } from './requests/requests.module';
     FormTemplatesModule,
     WorkflowsModule,
     RequestsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

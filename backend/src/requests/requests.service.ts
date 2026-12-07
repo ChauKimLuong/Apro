@@ -187,6 +187,29 @@ export class RequestsService {
     };
   }
 
+  async getAuditLogs(id: string, userId: string, actorAssignmentId: string) {
+    const result = await this.requests.findAuditLogs(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'REQUEST_AUDIT_VIEW_FORBIDDEN',
+        message: 'Phân công đang chọn không có quyền xem nhật ký đơn.',
+      });
+    }
+    if (result.kind === 'not_found') throw submittedRequestNotFound();
+
+    return {
+      data: result.logs.map(({ actor, ...log }) => ({
+        ...log,
+        actorName: actor.user.fullName,
+      })),
+    };
+  }
+
   async createDraft(
     input: CreateRequestDraftDto,
     userId: string,

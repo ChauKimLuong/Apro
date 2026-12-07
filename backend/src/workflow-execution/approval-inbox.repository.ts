@@ -242,7 +242,7 @@ export class ApprovalInboxRepository {
 
         const at = new Date();
         const updated = await tx.approvalTask.updateMany({
-          where: { id: taskId, status: 'PENDING' },
+          where: { id: task.id, status: 'PENDING' },
           data: {
             status: decision,
             actorAssignmentId,
@@ -251,6 +251,19 @@ export class ApprovalInboxRepository {
           },
         });
         if (updated.count !== 1) return { kind: 'conflict' } as const;
+
+        await tx.auditLog.create({
+          data: {
+            requestId: task.requestId,
+            approvalTaskId: task.id,
+            actorAssignmentId,
+            eventType:
+              decision === 'APPROVED'
+                ? 'APPROVAL_TASK_APPROVED'
+                : 'APPROVAL_TASK_REJECTED',
+            occurredAt: at,
+          },
+        });
 
         const mode = task.stepRun.step.mode;
         const completesWithOneDecision =

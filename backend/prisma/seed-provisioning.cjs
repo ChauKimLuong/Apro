@@ -48,6 +48,7 @@ async function seedSystemAdmin(tx) {
     { code: 'WORKFLOW_VIEW', name: 'Xem quy trình duyệt' },
     { code: 'WORKFLOW_UPDATE', name: 'Cấu hình quy trình duyệt' },
     { code: 'WORKFLOW_MANAGE', name: 'Kích hoạt quy trình duyệt' },
+    { code: 'AUDIT_LOG_VIEW', name: 'Xem nhật ký xử lý' },
   ]) {
     const permission = await tx.permission.upsert({
       where: { code: data.code },

@@ -9,6 +9,7 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { createValidationPipe } from '../src/common/pipes/app-validation.pipe';
 import { DatabaseService } from '../src/database/database.service';
+import { ApprovalDeadlinesService } from '../src/workflow-execution/approval-deadlines.service';
 import { WorkflowExecutionService } from '../src/workflow-execution/workflow-execution.service';
 import type { ApproverRule } from '../src/workflows/workflow-approvers';
 
@@ -19,10 +20,11 @@ const accounts = {
   chi: '20000000-0000-4000-8000-000000000106',
   dung: '20000000-0000-4000-8000-000000000104',
   binh: '20000000-0000-4000-8000-000000000102',
+  quang: '20000000-0000-4000-8000-000000000103',
 };
 const companyId = '30000000-0000-4000-8000-000000000101';
 const dungAssignmentId = accounts.dung;
-const quangAssignmentId = '20000000-0000-4000-8000-000000000103';
+const quangAssignmentId = accounts.quang;
 const binhAssignmentId = '20000000-0000-4000-8000-000000000102';
 const cfoPositionId = '40000000-0000-4000-8000-000000000102';
 const haSecondaryAssignmentId = randomUUID();
@@ -190,6 +192,16 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, assignmentId);
   }
 
+  function getRequestAuditLogs(
+    account: Account,
+    requestId: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get(`${requestsPath}/${requestId}/audit-logs`)
+      .set(assignmentHeader, assignmentId);
+  }
+
   function submitDraft(
     account: Account,
     id: string,
@@ -252,6 +264,41 @@ describe('Request drafts (local e2e)', () => {
       .send(body);
   }
 
+  function listResultNotifications(requestId: string) {
+    return database.notification.findMany({
+      where: { requestId, approvalTaskId: null },
+    });
+  }
+
+  function listDeadlineNotifications(approvalTaskId: string) {
+    return database.notification.findMany({
+      where: {
+        approvalTaskId,
+        type: { in: ['APPROVAL_REMINDER', 'APPROVAL_OVERDUE'] },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  function listNotifications(
+    account: Account,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .get('/notifications')
+      .set(assignmentHeader, assignmentId);
+  }
+
+  function markNotificationRead(
+    account: Account,
+    notificationId: string,
+    assignmentId = accounts[account],
+  ) {
+    return agent(account)
+      .patch(`/notifications/${notificationId}/read`)
+      .set(assignmentHeader, assignmentId);
+  }
+
   async function activateWorkflow(
     formTemplateId: string,
     templateVersion: number,
@@ -259,6 +306,11 @@ describe('Request drafts (local e2e)', () => {
       name: string;
       mode: 'ALL' | 'ANY';
       approverRules: ApproverRule[];
+      sla?: {
+        slaMinutes: number;
+        remindBeforeMinutes?: number;
+        escalationAssignmentId?: string;
+      };
       conditionConfig?: {
         conditionMode: 'ALL' | 'ANY';
         conditions: Array<{
@@ -385,6 +437,18 @@ describe('Request drafts (local e2e)', () => {
     try {
       await database.$transaction(async (tx) => {
         const ids = { in: templateIds };
+        await tx.notification.deleteMany({
+          where: { request: { formTemplateId: ids } },
+        });
+        await tx.auditLog.deleteMany({
+          where: {
+            OR: [
+              { formTemplateId: ids },
+              { workflow: { formTemplateId: ids } },
+              { request: { formTemplateId: ids } },
+            ],
+          },
+        });
         await tx.approvalTask.deleteMany({
           where: { stepRun: { request: { formTemplateId: ids } } },
         });
@@ -392,14 +456,6 @@ describe('Request drafts (local e2e)', () => {
           where: { request: { formTemplateId: ids } },
         });
         await tx.request.deleteMany({ where: { formTemplateId: ids } });
-        await tx.auditLog.deleteMany({
-          where: {
-            OR: [
-              { formTemplateId: ids },
-              { workflow: { formTemplateId: ids } },
-            ],
-          },
-        });
         await tx.workflowStep.deleteMany({
           where: { workflow: { formTemplateId: ids } },
         });
@@ -426,6 +482,544 @@ describe('Request drafts (local e2e)', () => {
       await app.close();
     }
   });
+
+  it('requires a session and an active assignment owned by the notification reader', async () => {
+    await request(app.getHttpServer())
+      .get('/notifications')
+      .set(assignmentHeader, accounts.ha)
+      .expect(401);
+    for (const call of [
+      agent('ha').get('/notifications'),
+      listNotifications('ha', 'khong-hop-le'),
+    ]) {
+      await call.expect(400).expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'ASSIGNMENT_CONTEXT_REQUIRED' });
+      });
+    }
+
+    await listNotifications('chi', accounts.dung)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'NOTIFICATION_ASSIGNMENT_UNAVAILABLE',
+        });
+      });
+    await database.employeeAssignment.update({
+      where: { id: haSecondaryAssignmentId },
+      data: { endedAt: new Date() },
+    });
+    try {
+      await listNotifications('ha', haSecondaryAssignmentId).expect(403);
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: haSecondaryAssignmentId },
+        data: { endedAt: null },
+      });
+    }
+  });
+
+  it('lists the selected assignment notifications newest first and preserves readAt on repeated reads', async () => {
+    const current = await listNotifications('ha').expect(200);
+    const { unreadCount } = current.body as { unreadCount: number };
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const first = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', first.id, first.draftVersion).expect(200);
+    await approveTask('dung', (await findTask(first.id, 'dung')).id).expect(
+      200,
+    );
+    const [firstNotice] = await listResultNotifications(first.id);
+    const readAt = new Date();
+    await database.notification.update({
+      where: { id: firstNotice.id },
+      data: { readAt },
+    });
+
+    const second = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', second.id, second.draftVersion).expect(200);
+    const secondTask = await findTask(second.id, 'dung');
+    await rejectTask('dung', secondTask.id, {
+      reason: 'Thiếu chứng từ',
+    }).expect(200);
+    const [secondNotice] = await listResultNotifications(second.id);
+
+    const inbox = await listNotifications('ha')
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    const body = inbox.body as {
+      data: Array<{ requestId: string }>;
+      unreadCount: number;
+    };
+    const testRequestIds = new Set([first.id, second.id]);
+    expect(body.unreadCount).toBe(unreadCount + 1);
+    expect(
+      body.data.filter(({ requestId }) => testRequestIds.has(requestId)),
+    ).toMatchObject([
+      {
+        id: secondNotice.id,
+        requestId: second.id,
+        approvalTaskId: null,
+        type: 'REQUEST_REJECTED',
+        readAt: null,
+      },
+      {
+        id: firstNotice.id,
+        requestId: first.id,
+        approvalTaskId: null,
+        type: 'REQUEST_APPROVED',
+        readAt: readAt.toISOString(),
+      },
+    ]);
+    await listNotifications('ha', haSecondaryAssignmentId).expect(200, {
+      data: [],
+      unreadCount: 0,
+    });
+    const dung = await listNotifications('dung').expect(200);
+    const dungItems = (dung.body as { data: Array<{ requestId: string }> })
+      .data;
+    expect(
+      dungItems.filter(({ requestId }) => requestId === second.id),
+    ).toMatchObject([
+      { approvalTaskId: secondTask.id, type: 'APPROVAL_REQUIRED' },
+    ]);
+
+    const reread = await listNotifications('ha').expect(200);
+    expect(reread.body).toEqual(body);
+    const saved = await database.notification.findUniqueOrThrow({
+      where: { id: secondNotice.id },
+      select: { readAt: true },
+    });
+    expect(saved.readAt).toBeNull();
+  });
+
+  it('requires a session, valid identifiers and an active assignment to mark a notification read', async () => {
+    const id = randomUUID();
+    const path = `/notifications/${id}/read`;
+    await request(app.getHttpServer())
+      .patch(path)
+      .set(assignmentHeader, accounts.ha)
+      .expect(401);
+    await agent('ha')
+      .patch(path)
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'ASSIGNMENT_CONTEXT_REQUIRED' });
+      });
+    await markNotificationRead('ha', 'khong-hop-le')
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_NOTIFICATION_ID' });
+      });
+    await markNotificationRead('chi', id, accounts.ha)
+      .expect(403)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'NOTIFICATION_ASSIGNMENT_UNAVAILABLE',
+        });
+      });
+
+    await database.employeeAssignment.update({
+      where: { id: haSecondaryAssignmentId },
+      data: { endedAt: new Date() },
+    });
+    try {
+      await markNotificationRead('ha', id, haSecondaryAssignmentId).expect(403);
+    } finally {
+      await database.employeeAssignment.update({
+        where: { id: haSecondaryAssignmentId },
+        data: { endedAt: null },
+      });
+    }
+  });
+
+  it('uses the receiving assignment and preserves the first readAt across concurrent requests', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    await approveTask('dung', (await findTask(id, 'dung')).id).expect(200);
+    const [notice] = await listResultNotifications(id);
+    expect(notice.readAt).toBeNull();
+
+    for (const call of [
+      markNotificationRead('ha', notice.id, haSecondaryAssignmentId),
+      markNotificationRead('chi', notice.id),
+      markNotificationRead('ha', randomUUID()),
+    ]) {
+      await call.expect(404).expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'NOTIFICATION_NOT_FOUND' });
+      });
+    }
+    const before = await listNotifications('ha').expect(200);
+    const { unreadCount } = before.body as { unreadCount: number };
+    const [first, concurrent] = await Promise.all([
+      markNotificationRead('ha', notice.id)
+        .expect(200)
+        .expect('Cache-Control', 'no-store'),
+      markNotificationRead('ha', notice.id).expect(200),
+    ]);
+    expect(concurrent.body).toEqual(first.body);
+    const marked = await database.notification.findUniqueOrThrow({
+      where: { id: notice.id },
+    });
+    expect(marked.readAt).toBeInstanceOf(Date);
+    expect(first.body).toMatchObject({
+      data: { id: notice.id, readAt: marked.readAt?.toISOString() },
+    });
+    const retry = await markNotificationRead('ha', notice.id).expect(200);
+    expect(retry.body).toEqual(first.body);
+    const refreshed = await listNotifications('ha').expect(200);
+    const inbox = refreshed.body as {
+      unreadCount: number;
+      data: { id: string; readAt: string | null }[];
+    };
+    expect(inbox.unreadCount).toBe(unreadCount - 1);
+    expect(inbox.data.find(({ id }) => id === notice.id)?.readAt).toBe(
+      marked.readAt?.toISOString(),
+    );
+  });
+
+  it('requires a session and valid request and assignment identifiers to view audit logs', async () => {
+    const path = `${requestsPath}/${randomUUID()}/audit-logs`;
+    await request(app.getHttpServer())
+      .get(path)
+      .set(assignmentHeader, accounts.an)
+      .expect(401);
+    await agent('an')
+      .get(path)
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'ASSIGNMENT_CONTEXT_REQUIRED' });
+      });
+    await getRequestAuditLogs('an', 'khong-hop-le')
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_REQUEST_ID' });
+      });
+  });
+
+  it('lets An read company-wide, Quang read child-unit audit logs, and blocks Chi', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Xác nhận đơn',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: accounts.binh },
+        ],
+      },
+    ]);
+    const haRequest = await openReadyDraft(formTemplateId);
+    await getRequestAuditLogs('an', haRequest.id).expect(404);
+    await submitDraft('ha', haRequest.id, haRequest.draftVersion).expect(200);
+    await getRequestAuditLogs('an', haRequest.id).expect(200, { data: [] });
+
+    const dungTask = await findTask(haRequest.id, 'dung');
+    const binhTask = await findTask(haRequest.id, 'binh');
+    await approveTask('dung', dungTask.id).expect(200);
+    await approveTask('binh', binhTask.id).expect(200);
+    const anLog = await getRequestAuditLogs('an', haRequest.id)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    expect(anLog.body).toMatchObject({
+      data: [
+        {
+          approvalTaskId: binhTask.id,
+          actorAssignmentId: accounts.binh,
+          actorName: 'Bình',
+          eventType: 'APPROVAL_TASK_APPROVED',
+          occurredAt: (
+            await findTask(haRequest.id, 'binh')
+          ).decidedAt?.toISOString(),
+        },
+        {
+          approvalTaskId: dungTask.id,
+          actorAssignmentId: accounts.dung,
+          actorName: 'Dũng',
+          eventType: 'APPROVAL_TASK_APPROVED',
+          occurredAt: (
+            await findTask(haRequest.id, 'dung')
+          ).decidedAt?.toISOString(),
+        },
+      ],
+    });
+
+    const companyRequestId = randomUUID();
+    await agent('an')
+      .post(`${requestsPath}/submit`)
+      .set(assignmentHeader, accounts.an)
+      .send({
+        requestId: companyRequestId,
+        formTemplateId,
+        templateVersion: 1,
+        values: readyValues,
+      })
+      .expect(201);
+    await getRequestAuditLogs('an', companyRequestId).expect(200, { data: [] });
+
+    const permission = await database.permission.findUniqueOrThrow({
+      where: { code: 'AUDIT_LOG_VIEW' },
+      select: { id: true },
+    });
+    const auditor = await database.systemRole.create({
+      data: {
+        code: 'AUDITOR',
+        name: 'Kiểm toán viên',
+        rolePermissions: { create: { permissionId: permission.id } },
+        roleAssignments: {
+          create: {
+            employeeAssignmentId: accounts.quang,
+            scopeType: 'ORGANIZATIONAL_UNIT',
+            validFrom: new Date(),
+          },
+        },
+      },
+      select: { id: true },
+    });
+    try {
+      const quangLog = await getRequestAuditLogs('quang', haRequest.id).expect(
+        200,
+      );
+      expect(quangLog.body).toEqual(anLog.body);
+      const outOfScope = await getRequestAuditLogs(
+        'quang',
+        companyRequestId,
+      ).expect(404);
+      const missing = await getRequestAuditLogs('quang', randomUUID()).expect(
+        404,
+      );
+      expect(outOfScope.body).toEqual(missing.body);
+      for (const assignmentId of [accounts.chi, accounts.quang]) {
+        await getRequestAuditLogs('chi', haRequest.id, assignmentId)
+          .expect(403)
+          .expect(({ body }: { body: unknown }) => {
+            expect(body).toMatchObject({
+              code: 'REQUEST_AUDIT_VIEW_FORBIDDEN',
+            });
+          });
+      }
+    } finally {
+      await database.$transaction([
+        database.roleAssignment.deleteMany({
+          where: { systemRoleId: auditor.id },
+        }),
+        database.rolePermission.deleteMany({
+          where: { systemRoleId: auditor.id },
+        }),
+        database.systemRole.delete({ where: { id: auditor.id } }),
+      ]);
+    }
+  });
+
+  it('validates, saves and clears deadline settings on draft workflow steps', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    const created = await agent('an')
+      .post(workflowsPath)
+      .set(assignmentHeader, accounts.an)
+      .send({ formTemplateId, templateVersion: 1 })
+      .expect(201);
+    const workflowId = (created.body as CreatedTemplate).data.id;
+    const sla = {
+      slaMinutes: 60,
+      remindBeforeMinutes: 15,
+      escalationAssignmentId: accounts.quang,
+    };
+    const step = await agent('an')
+      .post(`${workflowsPath}/${workflowId}/steps`)
+      .set(assignmentHeader, accounts.an)
+      .send({
+        name: 'Quản lý duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+        sla,
+      })
+      .expect(201);
+    expect(step.body).toMatchObject({ data: sla });
+
+    const stepId = (step.body as CreatedTemplate).data.id;
+    const update = (changes: Record<string, unknown>) =>
+      agent('an')
+        .patch(`${workflowsPath}/${workflowId}/steps/${stepId}`)
+        .set(assignmentHeader, accounts.an)
+        .send(changes);
+    const renamed = await update({ name: 'Quản lý xác nhận' }).expect(200);
+    expect(renamed.body).toMatchObject({ data: sla });
+    await update({ sla: { ...sla, remindBeforeMinutes: 60 } })
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({ code: 'INVALID_WORKFLOW_SLA' });
+      });
+    await update({ sla: { ...sla, escalationAssignmentId: randomUUID() } })
+      .expect(400)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          code: 'INVALID_WORKFLOW_ESCALATION_ASSIGNMENT',
+        });
+      });
+    await update({ sla: { slaMinutes: true } }).expect(400);
+    const cleared = await update({ sla: null }).expect(200);
+    expect(cleared.body).toMatchObject({
+      data: {
+        slaMinutes: null,
+        remindBeforeMinutes: null,
+        escalationAssignmentId: null,
+      },
+    });
+    await update({ sla }).expect(200);
+    await agent('an')
+      .patch(`${workflowsPath}/${workflowId}/activate`)
+      .set(assignmentHeader, accounts.an)
+      .expect(200);
+    await update({ sla: null }).expect(409);
+  });
+
+  it('sends reminder and overdue notices at their boundaries once to their intended recipients', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Quản lý duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+        sla: {
+          slaMinutes: 60,
+          remindBeforeMinutes: 15,
+          escalationAssignmentId: accounts.quang,
+        },
+      },
+    ]);
+    const draft = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', draft.id, draft.draftVersion).expect(200);
+    const task = await findTask(draft.id, 'dung');
+    const { remindAt, dueAt } = task;
+    if (!remindAt || !dueAt) throw new Error('Missing approval task deadline');
+    expect(dueAt.getTime() - task.createdAt.getTime()).toBe(60 * 60_000);
+    expect(dueAt.getTime() - remindAt.getTime()).toBe(15 * 60_000);
+
+    const deadlines = app.get(ApprovalDeadlinesService);
+    await deadlines.run(() => new Date(remindAt.getTime() - 1));
+    expect(await listDeadlineNotifications(task.id)).toEqual([]);
+    await Promise.all([
+      deadlines.run(() => remindAt),
+      deadlines.run(() => remindAt),
+    ]);
+    const reminders = await listDeadlineNotifications(task.id);
+    expect(reminders).toMatchObject([
+      {
+        requestId: draft.id,
+        approvalTaskId: task.id,
+        recipientAssignmentId: accounts.dung,
+        type: 'APPROVAL_REMINDER',
+        createdAt: remindAt,
+        readAt: null,
+      },
+    ]);
+    await markNotificationRead('dung', reminders[0].id).expect(200);
+    const [readReminder] = await listDeadlineNotifications(task.id);
+    await deadlines.run(() => new Date(dueAt.getTime() - 1));
+    expect(await listDeadlineNotifications(task.id)).toEqual([readReminder]);
+
+    await Promise.all([deadlines.run(() => dueAt), deadlines.run(() => dueAt)]);
+    const notices = await listDeadlineNotifications(task.id);
+    expect(notices).toMatchObject([
+      readReminder,
+      {
+        requestId: draft.id,
+        approvalTaskId: task.id,
+        recipientAssignmentId: accounts.quang,
+        type: 'APPROVAL_OVERDUE',
+        createdAt: dueAt,
+      },
+    ]);
+    await deadlines.run(() => new Date(dueAt.getTime() + 1));
+    expect(await listDeadlineNotifications(task.id)).toEqual(notices);
+    const quang = await listNotifications('quang').expect(200);
+    const inbox = quang.body as {
+      data: Array<{ approvalTaskId: string | null }>;
+    };
+    expect(
+      inbox.data.filter(({ approvalTaskId }) => approvalTaskId === task.id),
+    ).toMatchObject([{ id: notices[1].id, type: 'APPROVAL_OVERDUE' }]);
+    expect(await findTask(draft.id, 'dung')).toMatchObject({
+      status: 'PENDING',
+    });
+
+    const late = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', late.id, late.draftVersion).expect(200);
+    const lateTask = await findTask(late.id, 'dung');
+    if (!lateTask.dueAt) throw new Error('Missing deadline on second task');
+    const lateAt = new Date(lateTask.dueAt.getTime() + 1);
+    await deadlines.run(() => lateAt);
+    expect(await listDeadlineNotifications(lateTask.id)).toMatchObject([
+      { type: 'APPROVAL_OVERDUE', recipientAssignmentId: accounts.quang },
+    ]);
+  });
+
+  it('skips reminder and overdue notices for approved, rejected and cancelled tasks', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1, [
+      {
+        name: 'Quản lý duyệt',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+        sla: {
+          slaMinutes: 60,
+          remindBeforeMinutes: 15,
+          escalationAssignmentId: accounts.quang,
+        },
+      },
+    ]);
+    const tasks: { id: string; dueAt: Date }[] = [];
+    for (const outcome of ['APPROVED', 'REJECTED', 'CANCELLED']) {
+      const draft = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', draft.id, draft.draftVersion).expect(200);
+      const task = await findTask(draft.id, 'dung');
+      if (!task.dueAt) throw new Error('Missing approval task deadline');
+      if (outcome === 'APPROVED')
+        await approveTask('dung', task.id).expect(200);
+      else if (outcome === 'REJECTED')
+        await rejectTask('dung', task.id, { reason: 'Cần bổ sung' }).expect(
+          200,
+        );
+      else await cancelRequest('ha', draft.id, 'PENDING').expect(200);
+      expect(await findTask(draft.id, 'dung')).toMatchObject({
+        status: outcome,
+      });
+      tasks.push({ id: task.id, dueAt: task.dueAt });
+    }
+    const deadlines = app.get(ApprovalDeadlinesService);
+    for (const task of tasks) {
+      await deadlines.run(() => new Date(task.dueAt.getTime() - 1));
+      await deadlines.run(() => task.dueAt);
+      expect(await listDeadlineNotifications(task.id)).toEqual([]);
+    }
+  });
+
+  it.each([undefined, accounts.chi])(
+    'skips overdue notices when the escalation recipient %s is missing or lacks scope',
+    async (escalationAssignmentId) => {
+      const formTemplateId = await publishCompanyTemplate(1, editableFields);
+      await activateWorkflow(formTemplateId, 1, [
+        {
+          name: 'Quản lý duyệt',
+          mode: 'ALL',
+          approverRules: [{ type: 'DIRECT_MANAGER' }],
+          sla: {
+            slaMinutes: 60,
+            remindBeforeMinutes: 15,
+            escalationAssignmentId,
+          },
+        },
+      ]);
+      const draft = await openReadyDraft(formTemplateId);
+      await submitDraft('ha', draft.id, draft.draftVersion).expect(200);
+      const task = await findTask(draft.id, 'dung');
+      const { dueAt } = task;
+      if (!dueAt) throw new Error('Missing approval task deadline');
+      await app.get(ApprovalDeadlinesService).run(() => dueAt);
+      expect(await listDeadlineNotifications(task.id)).toEqual([]);
+    },
+  );
 
   it('returns 401 without a session', async () => {
     await request(app.getHttpServer())
@@ -978,6 +1572,18 @@ describe('Request drafts (local e2e)', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0].tasks).toHaveLength(1);
     expect(runs[0].enteredAt).toEqual(requests[0].submittedAt);
+    expect(
+      await database.notification.findMany({ where: { requestId } }),
+    ).toMatchObject([
+      {
+        requestId,
+        approvalTaskId: runs[0].tasks[0].id,
+        recipientAssignmentId: dungAssignmentId,
+        type: 'APPROVAL_REQUIRED',
+        createdAt: runs[0].enteredAt,
+        readAt: null,
+      },
+    ]);
     await send({ ...readyValues, amount: 1 })
       .expect(409)
       .expect(({ body }: { body: unknown }) => {
@@ -1064,6 +1670,9 @@ describe('Request drafts (local e2e)', () => {
         tasks.map(({ assigneeAssignmentId }) => assigneeAssignmentId),
       ).toEqual(taskCount ? [dungAssignmentId] : []);
       if (expected === 'BLOCKED') {
+        expect(
+          await database.notification.count({ where: { requestId: id } }),
+        ).toBe(0);
         await getProgress('ha', id)
           .expect(200)
           .expect(({ body }: { body: unknown }) => {
@@ -1133,7 +1742,7 @@ describe('Request drafts (local e2e)', () => {
     }
   });
 
-  it('rolls back new and draft submissions when opening the step fails after writing tasks', async () => {
+  it('rolls back tasks and notifications when opening the first step fails', async () => {
     const formTemplateId = await publishCompanyTemplate(1, editableFields);
     await activateWorkflow(formTemplateId, 1);
     const { id, draftVersion } = await openReadyDraft(formTemplateId);
@@ -1142,11 +1751,17 @@ describe('Request drafts (local e2e)', () => {
 
     const execution = app.get(WorkflowExecutionService);
     const original = execution.startFirstStep.bind(execution);
+    const notificationCounts: number[] = [];
     const start = jest
       .spyOn(execution, 'startFirstStep')
       .mockImplementation(async (tx, input) => {
         await original(tx, input);
-        throw new Error('Rollback after creating the step run and tasks');
+        notificationCounts.push(
+          await tx.notification.count({
+            where: { requestId: input.requestId },
+          }),
+        );
+        throw new Error('Rollback after creating tasks and notifications');
       });
     try {
       await submitDraft('ha', id, draftVersion).expect(500);
@@ -1164,6 +1779,7 @@ describe('Request drafts (local e2e)', () => {
       start.mockRestore();
     }
 
+    expect(notificationCounts).toEqual([1, 1]);
     expect(await database.request.findUniqueOrThrow({ where: { id } })).toEqual(
       draft,
     );
@@ -1173,6 +1789,7 @@ describe('Request drafts (local e2e)', () => {
     const related = { requestId: { in: [id, requestId] } };
     expect(await database.workflowStepRun.count({ where: related })).toBe(0);
     expect(await database.approvalTask.count({ where: related })).toBe(0);
+    expect(await database.notification.count({ where: related })).toBe(0);
   });
 
   it('saves partial data explicitly and sends the latest draft edits in one operation', async () => {
@@ -2078,6 +2695,7 @@ describe('Request drafts (local e2e)', () => {
     await approveTask('dung', dungTask.id, {
       comment: 'x'.repeat(1001),
     }).expect(400);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
     const first = await approveTask('dung', dungTask.id, {
       comment: '  Đủ hồ sơ  ',
     }).expect(200);
@@ -2095,7 +2713,17 @@ describe('Request drafts (local e2e)', () => {
     });
     const recorded = await findTask(id, 'dung');
     expect(recorded.decidedAt).toBeInstanceOf(Date);
+    const log = await database.auditLog.findUniqueOrThrow({
+      where: { approvalTaskId: dungTask.id },
+    });
+    expect(log).toMatchObject({
+      requestId: id,
+      actorAssignmentId: accounts.dung,
+      eventType: 'APPROVAL_TASK_APPROVED',
+      occurredAt: recorded.decidedAt,
+    });
     expect((await findTask(id, 'an')).status).toBe('PENDING');
+    expect(await listResultNotifications(id)).toEqual([]);
     await approveTask('dung', dungTask.id, { comment: 'Khác' }).expect(409);
 
     await approveTask('an', anTask.id)
@@ -2106,6 +2734,32 @@ describe('Request drafts (local e2e)', () => {
           request: { status: 'APPROVED' },
         });
       });
+    const approvedTask = await findTask(id, 'an');
+    const notices = await listResultNotifications(id);
+    expect(notices).toMatchObject([
+      {
+        requestId: id,
+        approvalTaskId: null,
+        recipientAssignmentId: accounts.ha,
+        type: 'REQUEST_APPROVED',
+        message: `Đơn “${firstName}” của bạn đã được duyệt.`,
+        createdAt: approvedTask.decidedAt,
+        readAt: null,
+      },
+    ]);
+    const { id: noticeId, ...noticeData } = notices[0];
+    const readNotice = await database.notification.update({
+      where: { id: noticeId },
+      data: { readAt: new Date() },
+    });
+    await approveTask('an', anTask.id).expect(200);
+    expect(
+      await database.notification.createMany({
+        data: [noticeData],
+        skipDuplicates: true,
+      }),
+    ).toEqual({ count: 0 });
+    expect(await listResultNotifications(id)).toEqual([readNotice]);
     await approveTask('dung', dungTask.id, { comment: 'Đủ hồ sơ' })
       .expect(200)
       .expect(({ body }: { body: unknown }) => {
@@ -2118,6 +2772,12 @@ describe('Request drafts (local e2e)', () => {
         });
       });
     expect(await findTask(id, 'dung')).toEqual(recorded);
+    expect(
+      await database.auditLog.findUnique({
+        where: { approvalTaskId: dungTask.id },
+      }),
+    ).toEqual(log);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
     expect(
       await database.workflowStepRun.count({ where: { requestId: id } }),
     ).toBe(1);
@@ -2238,6 +2898,25 @@ describe('Request drafts (local e2e)', () => {
       },
     ]);
     expect(runs[1].enteredAt).toEqual(runs[1].completedAt);
+    expect(
+      await database.notification.findMany({
+        where: { requestId: id },
+        orderBy: { task: { stepRun: { step: { stepIndex: 'asc' } } } },
+      }),
+    ).toMatchObject([
+      {
+        approvalTaskId: runs[0].tasks[0].id,
+        recipientAssignmentId: accounts.dung,
+        type: 'APPROVAL_REQUIRED',
+        createdAt: runs[0].enteredAt,
+      },
+      {
+        approvalTaskId: runs[2].tasks[0].id,
+        recipientAssignmentId: accounts.binh,
+        type: 'APPROVAL_REQUIRED',
+        createdAt: runs[2].enteredAt,
+      },
+    ]);
     const progress = await getProgress('ha', id).expect(200);
     expect(progress.body).toMatchObject({
       status: 'PENDING',
@@ -2360,6 +3039,27 @@ describe('Request drafts (local e2e)', () => {
     });
     const decision = await findTask(id, 'dung');
     expect(decision.decidedAt).toBeInstanceOf(Date);
+    const notices = await listResultNotifications(id);
+    expect(notices).toMatchObject([
+      {
+        requestId: id,
+        approvalTaskId: null,
+        recipientAssignmentId: accounts.ha,
+        type: 'REQUEST_REJECTED',
+        message: `Đơn “${firstName}” của bạn đã bị từ chối.`,
+        createdAt: decision.decidedAt,
+        readAt: null,
+      },
+    ]);
+    const log = await database.auditLog.findUniqueOrThrow({
+      where: { approvalTaskId: dungTask.id },
+    });
+    expect(log).toMatchObject({
+      requestId: id,
+      actorAssignmentId: accounts.dung,
+      eventType: 'APPROVAL_TASK_REJECTED',
+      occurredAt: decision.decidedAt,
+    });
     expect(await findTask(id, 'an')).toEqual(previousApproval);
     expect(await findTask(id, 'binh')).toMatchObject({
       status: 'CANCELLED',
@@ -2404,7 +3104,14 @@ describe('Request drafts (local e2e)', () => {
     }).expect(200);
     expect(retry.body).toEqual(response.body);
     expect(await findTask(id, 'dung')).toEqual(decision);
+    expect(await listResultNotifications(id)).toEqual(notices);
     await rejectTask('dung', dungTask.id, { reason: 'Lý do khác' }).expect(409);
+    expect(
+      await database.auditLog.findUnique({
+        where: { approvalTaskId: dungTask.id },
+      }),
+    ).toEqual(log);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
@@ -2437,6 +3144,17 @@ describe('Request drafts (local e2e)', () => {
         });
       const firstDecision = await findTask(id, 'dung');
       expect((await findTask(id, 'an')).status).toBe('PENDING');
+      expect(await listResultNotifications(id)).toEqual([]);
+      expect(
+        await database.auditLog.findUnique({
+          where: { approvalTaskId: dungTask.id },
+        }),
+      ).toMatchObject({
+        requestId: id,
+        actorAssignmentId: accounts.dung,
+        eventType: 'APPROVAL_TASK_REJECTED',
+        occurredAt: firstDecision.decidedAt,
+      });
       await getProgress('ha', id)
         .expect(200)
         .expect(({ body }: { body: unknown }) => {
@@ -2473,6 +3191,18 @@ describe('Request drafts (local e2e)', () => {
           request: { status: outcome },
         });
       });
+      const decidedRequest = await database.request.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(await listResultNotifications(id)).toMatchObject([
+        {
+          recipientAssignmentId: accounts.ha,
+          type:
+            outcome === 'APPROVED' ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
+          createdAt: decidedRequest.decidedAt,
+          readAt: null,
+        },
+      ]);
       expect(await findTask(id, 'dung')).toEqual(firstDecision);
     },
   );
@@ -2549,6 +3279,20 @@ describe('Request drafts (local e2e)', () => {
         outcome === 'APPROVED' ? 'Đã kiểm tra' : 'Thiếu chứng từ',
     });
     expect(
+      await database.auditLog.findMany({ where: { requestId: id } }),
+    ).toMatchObject([
+      {
+        requestId: id,
+        approvalTaskId: task.id,
+        actorAssignmentId: accounts.dung,
+        eventType:
+          outcome === 'APPROVED'
+            ? 'APPROVAL_TASK_APPROVED'
+            : 'APPROVAL_TASK_REJECTED',
+        occurredAt: recorded.decidedAt,
+      },
+    ]);
+    expect(
       (await database.request.findUniqueOrThrow({ where: { id } })).status,
     ).toBe(outcome);
     expect(
@@ -2558,6 +3302,46 @@ describe('Request drafts (local e2e)', () => {
         })
       ).status,
     ).toBe(outcome);
+  });
+
+  it('rolls back the decision, audit log and result notification when finishing fails', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const { id, draftVersion } = await openReadyDraft(formTemplateId);
+    await submitDraft('ha', id, draftVersion).expect(200);
+    const task = await findTask(id, 'dung');
+
+    const execution = app.get(WorkflowExecutionService);
+    const original = execution.completeApprovedStep.bind(execution);
+    let createdNotices = 0;
+    const completeStep = jest
+      .spyOn(execution, 'completeApprovedStep')
+      .mockImplementationOnce(async (tx, stepRunId, at) => {
+        await original(tx, stepRunId, at);
+        createdNotices = await tx.notification.count({
+          where: { requestId: id, approvalTaskId: null },
+        });
+        throw new Error('Rollback after finishing the request');
+      });
+    try {
+      await approveTask('dung', task.id).expect(500);
+    } finally {
+      completeStep.mockRestore();
+    }
+
+    expect(createdNotices).toBe(1);
+    expect(await findTask(id, 'dung')).toEqual(task);
+    expect(
+      await database.request.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({ status: 'PENDING', decidedAt: null });
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
+    expect(await listResultNotifications(id)).toEqual([]);
+
+    await approveTask('dung', task.id).expect(200);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
+    expect(await listResultNotifications(id)).toMatchObject([
+      { recipientAssignmentId: accounts.ha, type: 'REQUEST_APPROVED' },
+    ]);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
