@@ -1,4 +1,4 @@
-@baseUrl = http://localhost:3003
+@baseUrl = http://127.0.0.1:3005
 @anAssignmentId = 20000000-0000-4000-8000-000000000101
 @chiAssignmentId = 20000000-0000-4000-8000-000000000106
 # Dùng seed Công ty A và chạy seed-provisioning.cjs --permissions-only nếu cần bổ sung ROLE_ASSIGN.
@@ -35,7 +35,9 @@ Content-Type: application/json
   "password": "{{anPassword}}"
 }
 
-### An xem danh mục - 200, có SYSTEM_ADMIN
+### An xem vai trò và quyền đi kèm - 200
+# SYSTEM_ADMIN có ROLE_ASSIGN. REQUEST_APPROVER có đúng REQUEST_APPROVE và REQUEST_REJECT.
+# Mỗi quyền có code và name. Vai trò chưa gắn quyền trả permissions: [].
 GET {{baseUrl}}/system-roles
 X-Employee-Assignment-Id: {{anAssignmentId}}
 

@@ -15,6 +15,22 @@ const systemRoleFields = {
   isActive: true,
 } satisfies Prisma.SystemRoleSelect;
 
+const systemRoleWithPermissionsFields = {
+  ...systemRoleFields,
+  rolePermissions: {
+    orderBy: { permission: { code: 'asc' } },
+    select: {
+      permission: {
+        select: { code: true, name: true },
+      },
+    },
+  },
+} satisfies Prisma.SystemRoleSelect;
+
+export type SystemRoleWithPermissions = Prisma.SystemRoleGetPayload<{
+  select: typeof systemRoleWithPermissionsFields;
+}>;
+
 const roleAssignmentFields = {
   id: true,
   scopeType: true,
@@ -86,9 +102,87 @@ export class AuthorizationRepository {
 
   listSystemRoles() {
     return this.database.systemRole.findMany({
-      select: systemRoleFields,
+      select: systemRoleWithPermissionsFields,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
+  }
+
+  listAssignablePermissions(codes?: PermissionCode[]) {
+    return this.database.permission.findMany({
+      where: {
+        code: { not: 'ROLE_ASSIGN', ...(codes && { in: codes }) },
+      },
+      select: { code: true, name: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  createSystemRole(input: {
+    code: string;
+    name: string;
+    description: string | null;
+    permissionCodes: PermissionCode[];
+  }) {
+    const { permissionCodes, ...role } = input;
+
+    return this.database.systemRole.create({
+      data: {
+        ...role,
+        rolePermissions: {
+          create: permissionCodes.map((code) => ({
+            permission: { connect: { code } },
+          })),
+        },
+      },
+      select: systemRoleWithPermissionsFields,
+    });
+  }
+
+  updateSystemRole(
+    id: string,
+    input: {
+      name?: string;
+      description?: string | null;
+      permissionCodes?: PermissionCode[];
+      isActive?: boolean;
+    },
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const current = await tx.systemRole.findUnique({
+          where: { id },
+          select: { code: true },
+        });
+
+        if (!current) return { kind: 'not-found' } as const;
+        if (!current.code.startsWith('CUSTOM_')) {
+          return { kind: 'protected' } as const;
+        }
+
+        const { permissionCodes, ...fields } = input;
+        if (permissionCodes !== undefined) {
+          await tx.rolePermission.deleteMany({ where: { systemRoleId: id } });
+        }
+
+        const role = await tx.systemRole.update({
+          where: { id },
+          data: {
+            ...fields,
+            ...(permissionCodes !== undefined && {
+              rolePermissions: {
+                create: permissionCodes.map((code) => ({
+                  permission: { connect: { code } },
+                })),
+              },
+            }),
+          },
+          select: systemRoleWithPermissionsFields,
+        });
+
+        return { kind: 'updated', role } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   findRoleAssignments(employeeAssignmentId: string) {

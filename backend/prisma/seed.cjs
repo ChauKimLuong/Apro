@@ -1,6 +1,10 @@
 const { hash } = require('bcrypt');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { PrismaClient } = require('../dist/generated/prisma/client.js');
+const {
+  permissionCatalog,
+  seedPermissionCatalog,
+} = require('./seed-permissions.cjs');
 
 const accounts = [
   {
@@ -18,13 +22,21 @@ const accounts = [
 async function main() {
   const connectionString = process.env.DATABASE_URL;
   const password = process.env.SEED_USER_PASSWORD;
+  const catalogOnly = process.argv.includes('--permission-catalog-only');
 
   if (!connectionString) {
     throw new Error('Missing DATABASE_URL');
   }
 
-  if (!password || password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) {
-    throw new Error('SEED_USER_PASSWORD must have at least 12 characters and at most 72 bytes');
+  if (
+    !catalogOnly &&
+    (!password ||
+      password.length < 12 ||
+      Buffer.byteLength(password, 'utf8') > 72)
+  ) {
+    throw new Error(
+      'SEED_USER_PASSWORD must have at least 12 characters and at most 72 bytes',
+    );
   }
 
   const prisma = new PrismaClient({
@@ -32,6 +44,14 @@ async function main() {
   });
 
   try {
+    if (catalogOnly) {
+      const { count } = await seedPermissionCatalog(prisma);
+      console.log(
+        `Danh mục có ${permissionCatalog.length} quyền đã triển khai, thêm mới ${count} quyền.`,
+      );
+      return;
+    }
+
     const users = await Promise.all(
       accounts.map(async (account) => ({
         ...account,
@@ -39,15 +59,16 @@ async function main() {
       })),
     );
 
-    await prisma.$transaction(
-      users.map((user) =>
+    await prisma.$transaction([
+      seedPermissionCatalog(prisma),
+      ...users.map((user) =>
         prisma.user.upsert({
           where: { email: user.email },
           update: { passwordHash: user.passwordHash },
           create: user,
         }),
       ),
-    );
+    ]);
 
     console.log(`Prepared ${users.length} test accounts.`);
   } finally {

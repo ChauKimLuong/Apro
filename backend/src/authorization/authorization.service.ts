@@ -5,9 +5,25 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { PermissionCode, Prisma } from '../generated/prisma/client';
-import { AuthorizationRepository } from './authorization.repository';
+import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
+import { Prisma, type PermissionCode } from '../generated/prisma/client';
+import {
+  AuthorizationRepository,
+  type SystemRoleWithPermissions,
+} from './authorization.repository';
 import type { CreateRoleAssignmentDto } from './dto/create-role-assignment.dto';
+import type { CreateSystemRoleDto } from './dto/create-system-role.dto';
+import type { UpdateSystemRoleDto } from './dto/update-system-role.dto';
+
+function toRoleResponse({
+  rolePermissions,
+  ...role
+}: SystemRoleWithPermissions) {
+  return {
+    ...role,
+    permissions: rolePermissions.map(({ permission }) => permission),
+  };
+}
 
 @Injectable()
 export class AuthorizationService {
@@ -38,7 +54,135 @@ export class AuthorizationService {
   }
 
   async listSystemRoles() {
-    return { data: await this.authorization.listSystemRoles() };
+    const roles = await this.authorization.listSystemRoles();
+
+    return { data: roles.map(toRoleResponse) };
+  }
+
+  async listAssignablePermissions() {
+    return { data: await this.authorization.listAssignablePermissions() };
+  }
+
+  private async assertAssignablePermissions(permissionCodes: PermissionCode[]) {
+    const permissions =
+      await this.authorization.listAssignablePermissions(permissionCodes);
+
+    if (permissions.length !== permissionCodes.length) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'ROLE_PERMISSION_NOT_ASSIGNABLE',
+        message:
+          'Có quyền không tồn tại hoặc không được phép cấp cho vai trò tùy chỉnh.',
+      });
+    }
+  }
+
+  async createSystemRole(dto: CreateSystemRoleDto) {
+    await this.assertAssignablePermissions(dto.permissionCodes);
+    try {
+      const role = await this.authorization.createSystemRole({
+        code: `CUSTOM_${dto.code}`,
+        name: dto.name,
+        description: dto.description?.trim() || null,
+        permissionCodes: dto.permissionCodes,
+      });
+
+      return {
+        code: 'SYSTEM_ROLE_CREATED',
+        message: 'Đã tạo vai trò.',
+        data: toRoleResponse(role),
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'SYSTEM_ROLE_CODE_EXISTS',
+          message: 'Mã vai trò đã được sử dụng.',
+        });
+      }
+      throw error;
+    }
+  }
+
+  async updateSystemRole(id: string, dto: UpdateSystemRoleDto) {
+    const { name, description, permissionCodes } = dto;
+    if (
+      name === undefined &&
+      description === undefined &&
+      permissionCodes === undefined
+    ) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'SYSTEM_ROLE_UPDATE_EMPTY',
+        message: 'Vui lòng nhập thông tin cần cập nhật.',
+      });
+    }
+    if (permissionCodes !== undefined) {
+      await this.assertAssignablePermissions(permissionCodes);
+    }
+
+    const role = await this.writeCustomSystemRole(id, {
+      name,
+      permissionCodes,
+      description:
+        description === undefined ? undefined : description?.trim() || null,
+    });
+
+    return {
+      code: 'SYSTEM_ROLE_UPDATED',
+      message: 'Đã cập nhật vai trò.',
+      data: toRoleResponse(role),
+    };
+  }
+
+  async updateSystemRoleStatus(id: string, isActive: boolean) {
+    const role = await this.writeCustomSystemRole(id, { isActive });
+
+    return {
+      code: 'SYSTEM_ROLE_STATUS_UPDATED',
+      message: isActive
+        ? 'Đã kích hoạt lại vai trò.'
+        : 'Đã ngừng sử dụng vai trò.',
+      data: toRoleResponse(role),
+    };
+  }
+
+  private async writeCustomSystemRole(
+    id: string,
+    changes: Parameters<AuthorizationRepository['updateSystemRole']>[1],
+  ) {
+    try {
+      const result = await this.authorization.updateSystemRole(id, changes);
+
+      if (result.kind === 'not-found') {
+        throw new NotFoundException({
+          statusCode: 404,
+          code: 'SYSTEM_ROLE_NOT_FOUND',
+          message: 'Không tìm thấy vai trò.',
+        });
+      }
+      if (result.kind === 'protected') {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'SYSTEM_ROLE_PROTECTED',
+          message: 'Vai trò hệ thống được bảo vệ.',
+        });
+      }
+
+      return result.role;
+    } catch (error) {
+      if (isTransactionWriteConflict(error)) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'SYSTEM_ROLE_CHANGED',
+          message: 'Vai trò vừa được cập nhật. Vui lòng tải lại và thử lại.',
+        });
+      }
+      throw error;
+    }
   }
 
   async listRoleAssignments(employeeAssignmentId: string) {

@@ -24,17 +24,6 @@ enum PermissionCode {
   @@map("permission_code")
 }
 
-enum SystemRoleCode {
-  SYSTEM_ADMIN
-  WORKFLOW_MANAGER
-  REQUESTER
-  APPROVER
-  AUDITOR
-  REQUEST_APPROVER
-
-  @@map("system_role_code")
-}
-
 enum RoleScopeType {
   GLOBAL
   ORGANIZATIONAL_UNIT
@@ -53,11 +42,11 @@ model Permission {
 }
 
 model SystemRole {
-  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String
   description String?
-  code        SystemRoleCode @unique
-  isActive    Boolean        @default(true) @map("is_active")
+  code        String  @unique
+  isActive    Boolean @default(true) @map("is_active")
 
   rolePermissions RolePermission[]
   roleAssignments RoleAssignment[]

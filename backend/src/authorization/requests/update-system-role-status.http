@@ -1,0 +1,132 @@
+@baseUrl = http://127.0.0.1:3005
+@anAssignmentId = 20000000-0000-4000-8000-000000000101
+@chiAssignmentId = 20000000-0000-4000-8000-000000000106
+@missingRoleId = f4ca2ab8-a166-4beb-878d-9ee8f48faca7
+# Đổi roleCode nếu đã từng tạo vai trò thử này.
+@roleCode = WORKFLOW_VIEW_STATUS_TEST
+
+### Khách đổi trạng thái - 401
+# @no-cookie-jar
+PATCH {{baseUrl}}/system-roles/{{missingRoleId}}/status
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### Đăng nhập Chi - 200
+# @prompt chiPassword Nhập mật khẩu của chi@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "chi@example.test",
+  "password": "{{chiPassword}}"
+}
+
+### Chi thiếu quyền đổi trạng thái - 403
+PATCH {{baseUrl}}/system-roles/{{missingRoleId}}/status
+X-Employee-Assignment-Id: {{chiAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### Đăng xuất Chi - 200
+POST {{baseUrl}}/auth/logout
+
+### Đăng nhập An - 200
+# @prompt anPassword Nhập mật khẩu của an@example.test
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "an@example.test",
+  "password": "{{anPassword}}"
+}
+
+### Tạo vai trò thử - 201
+# @name statusTestRole
+POST {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "code": "{{roleCode}}",
+  "name": "Người xem quy trình thử",
+  "permissionCodes": ["WORKFLOW_VIEW"]
+}
+
+### An ngừng vai trò - 200, isActive false
+PATCH {{baseUrl}}/system-roles/{{statusTestRole.response.body.$.data.id}}/status
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### An gửi lại trạng thái ngừng - 200, isActive vẫn false
+PATCH {{baseUrl}}/system-roles/{{statusTestRole.response.body.$.data.id}}/status
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### Vai trò đã ngừng không được cấp mới - 400 INVALID_SYSTEM_ROLE
+POST {{baseUrl}}/employee-assignments/{{chiAssignmentId}}/role-assignments
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "systemRoleId": "{{statusTestRole.response.body.$.data.id}}",
+  "scopeType": "ORGANIZATIONAL_UNIT"
+}
+
+### An kích hoạt lại vai trò - 200, isActive true
+PATCH {{baseUrl}}/system-roles/{{statusTestRole.response.body.$.data.id}}/status
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": true
+}
+
+### An xem danh mục để kiểm tra trạng thái và lấy ID SYSTEM_ADMIN - 200
+GET {{baseUrl}}/system-roles
+X-Employee-Assignment-Id: {{anAssignmentId}}
+
+### An ngừng SYSTEM_ADMIN - 409 SYSTEM_ROLE_PROTECTED
+# @prompt systemAdminId Nhập ID của SYSTEM_ADMIN từ danh mục vai trò
+PATCH {{baseUrl}}/system-roles/{{systemAdminId}}/status
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### ID vai trò không tồn tại - 404 SYSTEM_ROLE_NOT_FOUND
+PATCH {{baseUrl}}/system-roles/{{missingRoleId}}/status
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### Giá trị isActive dạng chuỗi - 400 VALIDATION_ERROR
+PATCH {{baseUrl}}/system-roles/{{statusTestRole.response.body.$.data.id}}/status
+X-Employee-Assignment-Id: {{anAssignmentId}}
+Content-Type: application/json
+
+{
+  "isActive": "false"
+}
+
+### Đăng xuất An - 200
+POST {{baseUrl}}/auth/logout
