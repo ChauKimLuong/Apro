@@ -8,6 +8,7 @@ import {
 import type { PreparedAttachment } from '../common/files/request-attachment';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import { Prisma } from '../generated/prisma/client';
+import { formatApprovalAssignee } from '../workflow-execution/approval-assignee';
 import type { CancelRequestDto } from './dto/cancel-request.dto';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
@@ -207,7 +208,7 @@ export class RequestsService {
             enteredAt: run?.enteredAt ?? null,
             completedAt: run?.completedAt ?? null,
             tasks: (run?.tasks ?? []).map((task) => ({
-              assigneeName: task.assignee.user.fullName,
+              ...formatApprovalAssignee(task.assignee),
               status: task.status,
               decidedAt: task.decidedAt,
               rejectionReason:

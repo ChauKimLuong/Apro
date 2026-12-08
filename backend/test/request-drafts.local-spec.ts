@@ -2884,7 +2884,27 @@ describe('Request drafts (local e2e)', () => {
       },
     ]);
     const { id, draftVersion } = await openReadyDraft(formTemplateId);
-    await submitDraft('ha', id, draftVersion).expect(200);
+    const sent = await submitDraft('ha', id, draftVersion).expect(200);
+    const dung = {
+      assigneeName: 'Dũng',
+      assigneePositionName: 'Trưởng phòng',
+      assigneeUnitName: 'Phòng Công nghệ thông tin',
+    };
+    const an = {
+      assigneeName: 'An',
+      assigneePositionName: 'CEO',
+      assigneeUnitName: 'Công ty A',
+    };
+    const pendingAssignees = [
+      { ...dung, status: 'PENDING', decidedAt: null },
+      { ...an, status: 'PENDING', decidedAt: null },
+    ];
+    expect(sent.body).toMatchObject({
+      stepRun: {
+        taskCount: 2,
+        assignees: expect.arrayContaining(pendingAssignees) as unknown,
+      },
+    });
     const dungTask = await findTask(id, 'dung');
     const anTask = await findTask(id, 'an');
 
@@ -2922,6 +2942,39 @@ describe('Request drafts (local e2e)', () => {
       occurredAt: recorded.decidedAt,
     });
     expect((await findTask(id, 'an')).status).toBe('PENDING');
+    const partiallyApproved = [
+      {
+        ...dung,
+        status: 'APPROVED',
+        decidedAt: recorded.decidedAt?.toISOString(),
+      },
+      pendingAssignees[1],
+    ];
+    await getSubmitted('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          stepRun: {
+            status: 'RUNNING',
+            assignees: expect.arrayContaining(partiallyApproved) as unknown,
+          },
+        });
+      });
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          steps: [
+            {
+              tasks: expect.arrayContaining(
+                partiallyApproved.map(
+                  (task) => expect.objectContaining(task) as unknown,
+                ),
+              ) as unknown,
+            },
+          ],
+        });
+      });
     expect(await listResultNotifications(id)).toEqual([]);
     await approveTask('dung', dungTask.id, { comment: 'Khác' }).expect(409);
 
@@ -3528,10 +3581,10 @@ describe('Request drafts (local e2e)', () => {
         expect(body).toMatchObject({ code: 'INVALID_LEAVE_DAYS_FIELDS' });
       });
 
-    const templateIds = await Promise.all([
-      publishCompanyTemplate(1, requiredDates, config),
-      publishCompanyTemplate(1, requiredDates),
-    ]);
+    const templateIds = [
+      await publishCompanyTemplate(1, requiredDates, config),
+      await publishCompanyTemplate(1, requiredDates),
+    ];
     for (const [index, formTemplateId] of templateIds.entries()) {
       const id = await activateWorkflow(formTemplateId, 1);
       const copied = await agent('an')
@@ -3851,7 +3904,9 @@ describe('Request drafts (local e2e)', () => {
               status: 'REJECTED',
               tasks: expect.arrayContaining([
                 {
-                  assigneeName: expect.any(String) as string,
+                  assigneeName: 'Dũng',
+                  assigneePositionName: 'Trưởng phòng',
+                  assigneeUnitName: 'Phòng Công nghệ thông tin',
                   status: 'REJECTED',
                   decidedAt: decision.decidedAt?.toISOString(),
                   rejectionReason: 'Thiếu chứng từ',

@@ -16,6 +16,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
+import { approvalAssigneeSelect } from '../workflow-execution/approval-assignee';
 import { WorkflowExecutionService } from '../workflow-execution/workflow-execution.service';
 import type { CancelRequestDto } from './dto/cancel-request.dto';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
@@ -517,9 +518,7 @@ export class RequestsRepository {
                     status: true,
                     decidedAt: true,
                     decisionComment: true,
-                    assignee: {
-                      select: { user: { select: { fullName: true } } },
-                    },
+                    assignee: { select: approvalAssigneeSelect },
                   },
                 },
               },
