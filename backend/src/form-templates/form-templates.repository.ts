@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import {
   collectBranchIds,
   collectOrganizationalBranchIds,
 } from '../authorization/organizational-branch';
+import { readLeaveDaysConfig } from '../common/forms/leave-days';
 import { DatabaseService } from '../database/database.service';
 import type { Prisma } from '../generated/prisma/client';
 import type { CreateFormTemplateDto } from './dto/create-form-template.dto';
@@ -52,6 +53,7 @@ const waitingForReview = {
 
 const revisionDetailSelect = {
   name: true,
+  leaveDaysConfig: true,
   fields: { orderBy: { sortOrder: 'asc' }, select: formFieldSelect },
 } satisfies Prisma.FormTemplateRevisionSelect;
 
@@ -422,7 +424,17 @@ export class FormTemplatesRepository {
           return { kind: 'version-limit' } as const;
 
         const version = latest.version + 1;
-        await this.createRevision(tx, { id, version }, input);
+        await this.createRevision(
+          tx,
+          { id, version },
+          {
+            ...input,
+            leaveDaysConfig:
+              input.leaveDaysConfig === undefined
+                ? readLeaveDaysConfig(draft.revision.leaveDaysConfig)
+                : input.leaveDaysConfig,
+          },
+        );
         const saved = await tx.formTemplateWorkingDraft.update({
           where: { formTemplateId: id },
           data: { version, status: 'DRAFT', submittedAt: null },
@@ -1378,13 +1390,32 @@ export class FormTemplatesRepository {
   private createRevision(
     tx: Prisma.TransactionClient,
     template: { id: string; version: number },
-    draft: Pick<CreateFormTemplateDto, 'name' | 'fields'>,
+    draft: Pick<CreateFormTemplateDto, 'name' | 'fields' | 'leaveDaysConfig'>,
   ) {
+    const config = readLeaveDaysConfig(draft.leaveDaysConfig);
+    if (
+      draft.leaveDaysConfig &&
+      (!config ||
+        ![config.startFieldKey, config.endFieldKey].every((key) =>
+          draft.fields.some(
+            (field) =>
+              field.key === key && field.type === 'DATE' && field.isRequired,
+          ),
+        ))
+    ) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'INVALID_LEAVE_DAYS_FIELDS',
+        message:
+          'Chọn hai trường ngày khác nhau và đặt cả hai là bắt buộc để tính số ngày nghỉ.',
+      });
+    }
     return tx.formTemplateRevision.create({
       data: {
         formTemplateId: template.id,
         version: template.version,
         name: draft.name,
+        leaveDaysConfig: config,
         fields: {
           create: draft.fields.map((field, index) => ({
             key: field.key,
@@ -1396,13 +1427,7 @@ export class FormTemplatesRepository {
           })),
         },
       },
-      select: {
-        name: true,
-        fields: {
-          orderBy: { sortOrder: 'asc' },
-          select: formFieldSelect,
-        },
-      },
+      select: revisionDetailSelect,
     });
   }
 
@@ -1501,7 +1526,24 @@ export class FormTemplatesRepository {
             : ({ kind: 'not-found' } as const);
         }
 
-        const revision = await this.createRevision(tx, template, draft);
+        const previous =
+          draft.leaveDaysConfig === undefined
+            ? await tx.formTemplateRevision.findUniqueOrThrow({
+                where: {
+                  formTemplateId_version: {
+                    formTemplateId: id,
+                    version: draft.expectedVersion,
+                  },
+                },
+                select: { leaveDaysConfig: true },
+              })
+            : null;
+        const revision = await this.createRevision(tx, template, {
+          ...draft,
+          leaveDaysConfig: previous
+            ? readLeaveDaysConfig(previous.leaveDaysConfig)
+            : draft.leaveDaysConfig,
+        });
         const canPublish = await this.canPublish(
           tx,
           userId,

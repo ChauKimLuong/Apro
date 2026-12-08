@@ -101,6 +101,8 @@ export class RequestsService {
       canEdit: result.canEdit,
       canSubmit: result.canSubmit,
       canCancel: result.canCancel,
+      revisionReason: result.revisionReason,
+      dateRanges: result.dateRanges,
     };
   }
 
@@ -130,7 +132,29 @@ export class RequestsService {
       request: result.request,
       canCancel: result.canCancel,
       stepRun: result.stepRun,
+      canRevise: result.canRevise,
+      revisionReason: result.revisionReason,
+      ...(result.dateRangeErrors.length > 0 && {
+        dateRangeErrors: result.dateRangeErrors,
+      }),
     };
+  }
+
+  async getSubmission(
+    id: string,
+    round: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.requests.findSubmission(
+      id,
+      round,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
+    if (result.kind === 'not_found') throw submittedRequestNotFound();
+    return result.submission;
   }
 
   async getProgress(id: string, userId: string, actorAssignmentId: string) {
@@ -142,34 +166,62 @@ export class RequestsService {
     if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
     if (result.kind === 'not_found') throw submittedRequestNotFound();
 
-    const { status, submittedAt, decidedAt, workflow, stepRuns } =
-      result.request;
-    const hasExecution = stepRuns.length > 0;
-    const runsByStep = new Map(
-      stepRuns.map((run) => [run.workflowStepId, run]),
-    );
-    const unreachedStatus =
-      status === 'PENDING' ? 'NOT_STARTED' : 'NOT_REACHED';
-    // Requests submitted before workflow execution have no step history.
-    const configuredSteps = hasExecution ? (workflow?.steps ?? []) : [];
-    const steps = configuredSteps.map(({ id: stepId, ...step }) => {
-      const run = runsByStep.get(stepId);
+    const {
+      status,
+      submittedAt,
+      decidedAt,
+      workflow,
+      stepRuns,
+      submissions,
+      currentRound,
+    } = result.request;
+    const runsByRound = new Map<
+      number,
+      Map<string, (typeof stepRuns)[number]>
+    >();
+    for (const run of stepRuns) {
+      let round = runsByRound.get(run.round);
+      if (!round) {
+        round = new Map();
+        runsByRound.set(run.round, round);
+      }
+      round.set(run.workflowStepId, run);
+    }
+    const rounds = submissions.map((submission) => {
+      const runs = runsByRound.get(submission.round);
+      const configuredSteps = runs ? (workflow?.steps ?? []) : [];
+      const unreachedStatus =
+        submission.round === currentRound && status === 'PENDING'
+          ? 'NOT_STARTED'
+          : 'NOT_REACHED';
       return {
-        ...step,
-        status: run?.status ?? unreachedStatus,
-        conditionMatched: run?.conditionMatched ?? null,
-        blockedReason: run?.blockedReason ?? null,
-        enteredAt: run?.enteredAt ?? null,
-        completedAt: run?.completedAt ?? null,
-        tasks: (run?.tasks ?? []).map((task) => ({
-          assigneeName: task.assignee.user.fullName,
-          status: task.status,
-          decidedAt: task.decidedAt,
-          rejectionReason:
-            task.status === 'REJECTED' ? task.decisionComment : null,
-        })),
+        ...submission,
+        steps: configuredSteps.map(({ id: stepId, ...step }) => {
+          const run = runs?.get(stepId);
+          return {
+            ...step,
+            status: run?.status ?? unreachedStatus,
+            conditionMatched: run?.conditionMatched ?? null,
+            blockedReason: run?.blockedReason ?? null,
+            enteredAt: run?.enteredAt ?? null,
+            completedAt: run?.completedAt ?? null,
+            tasks: (run?.tasks ?? []).map((task) => ({
+              assigneeName: task.assignee.user.fullName,
+              status: task.status,
+              decidedAt: task.decidedAt,
+              rejectionReason:
+                task.status === 'REJECTED' ? task.decisionComment : null,
+              ...(task.status === 'REVISION_REQUESTED'
+                ? { revisionReason: task.decisionComment }
+                : {}),
+            })),
+          };
+        }),
       };
     });
+    const steps =
+      rounds.find(({ round }) => round === currentRound)?.steps ?? [];
+    const hasExecution = stepRuns.length > 0;
     const currentStep = steps.find(
       (step) => step.status === 'RUNNING' || step.status === 'BLOCKED',
     );
@@ -181,6 +233,8 @@ export class RequestsService {
       decidedAt,
       workflowVersion: workflow?.version ?? null,
       hasExecution,
+      currentRound,
+      rounds,
       currentStepIndex:
         status === 'PENDING' ? (currentStep?.stepIndex ?? null) : null,
       steps,
@@ -203,6 +257,7 @@ export class RequestsService {
     if (result.kind === 'not_found') throw submittedRequestNotFound();
 
     return {
+      request: result.request,
       data: result.logs.map(({ actor, ...log }) => ({
         ...log,
         actorName: actor.user.fullName,
@@ -289,14 +344,20 @@ export class RequestsService {
         throw new ConflictException({
           statusCode: 409,
           code: 'REQUEST_DRAFT_NOT_EDITABLE',
-          message: 'Đơn này đã rời trạng thái nháp và không thể lưu thêm.',
+          message: 'Đơn hiện không ở trạng thái có thể chỉnh sửa.',
         });
       case 'stale':
         throw draftChanged();
       case 'invalid_values':
         throw invalidDraftValues(result.errors);
       case 'saved':
-        return { message: 'Đã lưu đơn nháp.', request: result.request };
+        return {
+          message:
+            result.request.status === 'NEEDS_REVISION'
+              ? 'Đã lưu nội dung bổ sung.'
+              : 'Đã lưu đơn nháp.',
+          request: result.request,
+        };
     }
   }
 
@@ -403,8 +464,7 @@ export class RequestsService {
         throw new ConflictException({
           statusCode: 409,
           code: 'REQUEST_DRAFT_NOT_EDITABLE',
-          message:
-            'Đơn này đã rời trạng thái nháp. Vui lòng kiểm tra lại danh sách.',
+          message: 'Đơn hiện không ở trạng thái có thể gửi. Vui lòng tải lại.',
         });
       case 'stale':
         throw draftChanged();
@@ -440,7 +500,10 @@ export class RequestsService {
         });
       case 'submitted':
         return {
-          message: 'Đã gửi đơn.',
+          message:
+            result.request.currentRound > 1
+              ? 'Đã gửi lại đơn để duyệt.'
+              : 'Đã gửi đơn.',
           request: result.request,
           stepRun: result.stepRun,
         };

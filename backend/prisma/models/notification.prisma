@@ -4,6 +4,7 @@ enum NotificationType {
   APPROVAL_OVERDUE
   REQUEST_APPROVED
   REQUEST_REJECTED
+  REQUEST_REVISION_REQUESTED
 
   @@map("notification_type")
 }

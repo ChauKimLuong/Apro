@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
+import { validateSubmittedFormDateRanges } from '../common/forms/form-date-ranges';
+import {
+  formDateRanges,
+  readLeaveDaysConfig,
+  submittedLeaveDays,
+} from '../common/forms/leave-days';
 import { DatabaseService } from '../database/database.service';
 import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
@@ -31,6 +37,7 @@ const requestTemplateSelect = {
   currentRevision: {
     select: {
       name: true,
+      leaveDaysConfig: true,
       fields: {
         orderBy: { sortOrder: 'asc' },
         select: {
@@ -53,11 +60,15 @@ function requestFormData(
   }>,
   values: Prisma.InputJsonObject,
 ) {
+  const leaveDaysConfig = readLeaveDaysConfig(
+    template.currentRevision.leaveDaysConfig,
+  );
   return {
     template: {
       id: template.id,
       version: template.version,
       name: template.currentRevision.name,
+      ...(leaveDaysConfig && { leaveDaysConfig }),
       fields: template.currentRevision.fields.map(
         ({ sortOrder, ...field }) => ({ ...field, order: sortOrder }),
       ),
@@ -197,22 +208,33 @@ export class RequestsRepository {
         );
         if (!canRead) return { kind: 'forbidden' } as const;
 
-        const draft = await tx.request.findFirst({
+        const match = await tx.request.findFirst({
           where: {
             id,
             requesterAssignmentId: actorAssignmentId,
-            status: 'DRAFT',
+            status: { in: ['DRAFT', 'NEEDS_REVISION'] },
           },
           select: {
             id: true,
             status: true,
             templateVersion: true,
             draftVersion: true,
+            currentRound: true,
             formData: true,
             createdAt: true,
+            templateRevision: {
+              select: {
+                leaveDaysConfig: true,
+                fields: {
+                  where: { type: 'DATE' },
+                  select: { key: true, label: true, type: true },
+                },
+              },
+            },
           },
         });
-        if (!draft) return { kind: 'not_found' } as const;
+        if (!match) return { kind: 'not_found' } as const;
+        const { templateRevision, ...draft } = match;
 
         const grants = await this.authorization.findAssignmentPermissionScopes(
           userId,
@@ -236,7 +258,12 @@ export class RequestsRepository {
           draft,
           canEdit: grants.length > 0,
           canSubmit,
-          canCancel,
+          canCancel: draft.status === 'DRAFT' && canCancel,
+          revisionReason: await this.findRevisionReason(tx, draft),
+          dateRanges: formDateRanges(
+            templateRevision.fields,
+            readLeaveDaysConfig(templateRevision.leaveDaysConfig),
+          ),
         } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -284,7 +311,7 @@ export class RequestsRepository {
         );
         if (!canRead) return { kind: 'forbidden' } as const;
 
-        const request = await tx.request.findFirst({
+        const match = await tx.request.findFirst({
           where: {
             id,
             requesterAssignmentId: actorAssignmentId,
@@ -296,17 +323,120 @@ export class RequestsRepository {
             templateVersion: true,
             submittedAt: true,
             decidedAt: true,
+            currentRound: true,
             formData: true,
             workflow: { select: { id: true, version: true } },
+            templateRevision: {
+              select: {
+                leaveDaysConfig: true,
+                fields: {
+                  where: { type: 'DATE' },
+                  select: { key: true, label: true, type: true },
+                },
+              },
+            },
           },
         });
 
-        if (!request) return { kind: 'not_found' } as const;
+        if (!match) return { kind: 'not_found' } as const;
+        const { templateRevision, ...request } = match;
         const canCancel =
           request.status === 'PENDING' &&
           (await this.canCancelRequest(userId, actorAssignmentId, tx));
         const stepRun = await this.execution.findLatestStep(tx, request.id);
-        return { kind: 'found', request, canCancel, stepRun } as const;
+        const needsRevision = request.status === 'NEEDS_REVISION';
+        const formData = needsRevision
+          ? (
+              await tx.requestSubmission.findUniqueOrThrow({
+                where: {
+                  requestId_round: {
+                    requestId: id,
+                    round: request.currentRound,
+                  },
+                },
+                select: { formData: true },
+              })
+            ).formData
+          : request.formData;
+        const canRevise =
+          needsRevision &&
+          ((
+            await this.authorization.findAssignmentPermissionScopes(
+              userId,
+              actorAssignmentId,
+              'REQUEST_CREATE',
+              tx,
+            )
+          ).length > 0 ||
+            (await this.canSubmitDraft(userId, actorAssignmentId, tx)));
+        return {
+          kind: 'found',
+          request: { ...request, formData },
+          dateRangeErrors: validateSubmittedFormDateRanges(
+            templateRevision.fields,
+            formData,
+            formDateRanges(
+              templateRevision.fields,
+              readLeaveDaysConfig(templateRevision.leaveDaysConfig),
+            ),
+          ),
+          canCancel,
+          stepRun,
+          canRevise,
+          revisionReason: await this.findRevisionReason(tx, request),
+        } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  private async findRevisionReason(
+    tx: Prisma.TransactionClient,
+    {
+      id,
+      status,
+      currentRound,
+    }: { id: string; status: string; currentRound: number },
+  ) {
+    if (status !== 'NEEDS_REVISION') return null;
+    const task = await tx.approvalTask.findFirst({
+      where: {
+        requestId: id,
+        status: 'REVISION_REQUESTED',
+        stepRun: { round: currentRound },
+      },
+      select: { decisionComment: true },
+    });
+    return task?.decisionComment ?? null;
+  }
+
+  findSubmission(
+    id: string,
+    round: number,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        if (
+          !(await this.authorization.isActiveAssignmentForUser(
+            userId,
+            actorAssignmentId,
+            tx,
+          ))
+        )
+          return { kind: 'forbidden' } as const;
+        const submission = await tx.requestSubmission.findFirst({
+          where: {
+            requestId: id,
+            round,
+            request: { requesterAssignmentId: actorAssignmentId },
+          },
+          select: { round: true, submittedAt: true, formData: true },
+        });
+        return submission
+          ? ({ kind: 'found', submission } as const)
+          : ({ kind: 'not_found' } as const);
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -333,6 +463,11 @@ export class RequestsRepository {
             status: true,
             submittedAt: true,
             decidedAt: true,
+            currentRound: true,
+            submissions: {
+              orderBy: { round: 'desc' },
+              select: { round: true, submittedAt: true },
+            },
             workflow: {
               select: {
                 version: true,
@@ -345,6 +480,7 @@ export class RequestsRepository {
             stepRuns: {
               select: {
                 workflowStepId: true,
+                round: true,
                 status: true,
                 conditionMatched: true,
                 blockedReason: true,
@@ -386,7 +522,13 @@ export class RequestsRepository {
 
         const request = await tx.request.findFirst({
           where: { id, submittedAt: { not: null } },
-          select: { id: true, requesterAssignmentId: true },
+          select: {
+            id: true,
+            requesterAssignmentId: true,
+            templateVersion: true,
+            templateRevision: { select: { name: true } },
+            workflow: { select: { version: true } },
+          },
         });
         if (!request) return { kind: 'not_found' } as const;
 
@@ -418,7 +560,15 @@ export class RequestsRepository {
           },
         });
 
-        return { kind: 'found', logs } as const;
+        return {
+          kind: 'found',
+          logs,
+          request: {
+            templateName: request.templateRevision.name,
+            templateVersion: request.templateVersion,
+            workflowVersion: request.workflow?.version ?? null,
+          },
+        } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -517,6 +667,7 @@ export class RequestsRepository {
             formData: true,
             templateRevision: {
               select: {
+                leaveDaysConfig: true,
                 fields: {
                   select: { key: true, label: true, type: true, options: true },
                 },
@@ -525,7 +676,8 @@ export class RequestsRepository {
           },
         });
         if (!draft) return { kind: 'not_found' } as const;
-        if (draft.status !== 'DRAFT') return { kind: 'not_editable' } as const;
+        if (draft.status !== 'DRAFT' && draft.status !== 'NEEDS_REVISION')
+          return { kind: 'not_editable' } as const;
         if (draft.draftVersion !== input.expectedDraftVersion) {
           return { kind: 'stale' } as const;
         }
@@ -533,6 +685,7 @@ export class RequestsRepository {
         const { values, errors } = validateDraftValues(
           draft.templateRevision.fields,
           input.values,
+          readLeaveDaysConfig(draft.templateRevision.leaveDaysConfig),
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
@@ -544,7 +697,7 @@ export class RequestsRepository {
         const [saved] = await tx.request.updateManyAndReturn({
           where: {
             ...owner,
-            status: 'DRAFT',
+            status: draft.status,
             draftVersion: input.expectedDraftVersion,
           },
           data: {
@@ -584,10 +737,13 @@ export class RequestsRepository {
             status: true,
             draftVersion: true,
             formData: true,
+            workflowId: true,
+            currentRound: true,
             formTemplateId: true,
             templateVersion: true,
             templateRevision: {
               select: {
+                leaveDaysConfig: true,
                 fields: {
                   select: {
                     key: true,
@@ -602,7 +758,8 @@ export class RequestsRepository {
           },
         });
         if (!draft) return { kind: 'not_found' } as const;
-        if (draft.status !== 'DRAFT') return { kind: 'not_editable' } as const;
+        if (draft.status !== 'DRAFT' && draft.status !== 'NEEDS_REVISION')
+          return { kind: 'not_editable' } as const;
         if (draft.draftVersion !== expectedDraftVersion)
           return { kind: 'stale' } as const;
 
@@ -610,51 +767,105 @@ export class RequestsRepository {
         if (!isJsonObject(formData) || !isJsonObject(formData.values)) {
           throw new Error('Invalid stored request values');
         }
+        const leaveDaysConfig = readLeaveDaysConfig(
+          draft.templateRevision.leaveDaysConfig,
+        );
         const { values, errors } = validateSubmissionValues(
           draft.templateRevision.fields,
           input.values ?? formData.values,
+          leaveDaysConfig,
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
-        const template = await lockFormTemplate(tx, draft.formTemplateId);
-        const templateError = await this.submissionTemplateError(
-          template,
-          draft,
-          userId,
-          actorAssignmentId,
-          tx,
-        );
-        if (templateError) return { kind: templateError };
-
-        const workflow = await this.findSubmissionWorkflow(tx, draft);
-        if (!workflow) return { kind: 'workflow_unavailable' } as const;
+        const resubmitting = draft.status === 'NEEDS_REVISION';
+        let workflowId = draft.workflowId;
+        if (!resubmitting) {
+          const template = await lockFormTemplate(tx, draft.formTemplateId);
+          const templateError = await this.submissionTemplateError(
+            template,
+            draft,
+            userId,
+            actorAssignmentId,
+            tx,
+          );
+          if (templateError) return { kind: templateError };
+          workflowId =
+            (await this.findSubmissionWorkflow(tx, draft))?.id ?? null;
+        }
+        if (!workflowId) return { kind: 'workflow_unavailable' } as const;
 
         const submittedAt = new Date();
         const [submitted] = await tx.request.updateManyAndReturn({
           where: {
             ...owner,
-            status: 'DRAFT',
+            status: draft.status,
             draftVersion: expectedDraftVersion,
           },
           data: {
             status: 'PENDING',
-            workflowId: workflow.id,
+            workflowId,
+            currentRound: { increment: 1 },
             submittedAt,
-            formData: { ...formData, values },
+            formData: {
+              ...formData,
+              values,
+              ...submittedLeaveDays(leaveDaysConfig, values),
+            },
           },
         });
 
         if (!submitted) return { kind: 'stale' } as const;
-        const stepRun = await this.execution.startFirstStep(tx, {
-          requestId: submitted.id,
-          workflowId: workflow.id,
-          requesterAssignmentId: actorAssignmentId,
-          at: submittedAt,
-        });
+        const stepRun = await this.startSubmissionRound(
+          tx,
+          submitted,
+          workflowId,
+          submittedAt,
+        );
+        if (resubmitting) {
+          await tx.auditLog.create({
+            data: {
+              requestId: submitted.id,
+              actorAssignmentId,
+              eventType: 'REQUEST_RESUBMITTED',
+              details: { round: submitted.currentRound },
+              occurredAt: submittedAt,
+            },
+          });
+        }
         return { kind: 'submitted', request: submitted, stepRun } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
+  }
+
+  private async startSubmissionRound(
+    tx: Prisma.TransactionClient,
+    request: {
+      id: string;
+      currentRound: number;
+      requesterAssignmentId: string;
+      formData: Prisma.JsonValue;
+    },
+    workflowId: string,
+    submittedAt: Date,
+  ) {
+    if (!isJsonObject(request.formData))
+      throw new Error('Invalid submitted form snapshot');
+    await tx.requestSubmission.create({
+      data: {
+        requestId: request.id,
+        round: request.currentRound,
+        submittedAt,
+        formData: request.formData,
+      },
+    });
+    return this.execution.startFirstStep(tx, {
+      requestId: request.id,
+      workflowId,
+      round: request.currentRound,
+      requesterAssignmentId: request.requesterAssignmentId,
+      at: submittedAt,
+    });
   }
 
   cancelRequest(
@@ -724,6 +935,7 @@ export class RequestsRepository {
             const { formData } = existing;
             if (
               existing.status === 'PENDING' &&
+              existing.currentRound === 1 &&
               existing.formTemplateId === input.formTemplateId.toLowerCase() &&
               existing.templateVersion === input.templateVersion &&
               isJsonObject(formData) &&
@@ -753,9 +965,13 @@ export class RequestsRepository {
           where: { id: input.formTemplateId },
           select: requestTemplateSelect,
         });
+        const leaveDaysConfig = readLeaveDaysConfig(
+          publication.currentRevision.leaveDaysConfig,
+        );
         const { values, errors } = validateSubmissionValues(
           publication.currentRevision.fields,
           input.values,
+          leaveDaysConfig,
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
@@ -771,17 +987,21 @@ export class RequestsRepository {
             requesterAssignmentId: actorAssignmentId,
             status: 'PENDING',
             workflowId: workflow.id,
+            currentRound: 1,
             createdAt: submittedAt,
             submittedAt,
-            formData: requestFormData(publication, values),
+            formData: {
+              ...requestFormData(publication, values),
+              ...submittedLeaveDays(leaveDaysConfig, values),
+            },
           },
         });
-        const stepRun = await this.execution.startFirstStep(tx, {
-          requestId: request.id,
-          workflowId: workflow.id,
-          requesterAssignmentId: actorAssignmentId,
-          at: submittedAt,
-        });
+        const stepRun = await this.startSubmissionRound(
+          tx,
+          request,
+          workflow.id,
+          submittedAt,
+        );
         return { kind: 'submitted', request, stepRun } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },

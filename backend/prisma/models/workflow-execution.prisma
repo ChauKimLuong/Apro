@@ -3,6 +3,7 @@ enum StepRunStatus {
   BLOCKED
   SKIPPED
   APPROVED
+  REVISION_REQUESTED
   REJECTED
   CANCELLED
 
@@ -11,6 +12,7 @@ enum StepRunStatus {
 
 enum ApprovalTaskStatus {
   PENDING
+  REVISION_REQUESTED
   APPROVED
   REJECTED
   CANCELLED
@@ -21,6 +23,7 @@ enum ApprovalTaskStatus {
 model WorkflowStepRun {
   id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   requestId        String        @map("request_id") @db.Uuid
+  round            Int
   workflowId       String        @map("workflow_id") @db.Uuid
   workflowStepId   String        @map("workflow_step_id") @db.Uuid
   status           StepRunStatus
@@ -29,11 +32,12 @@ model WorkflowStepRun {
   enteredAt        DateTime      @map("entered_at") @db.Timestamptz(6)
   completedAt      DateTime?     @map("completed_at") @db.Timestamptz(6)
 
-  request Request        @relation(fields: [requestId, workflowId], references: [id, workflowId], onDelete: NoAction, onUpdate: NoAction, map: "fk_step_runs_request_workflow")
-  step    WorkflowStep   @relation(fields: [workflowStepId, workflowId], references: [id, workflowId], onDelete: NoAction, onUpdate: NoAction, map: "fk_step_runs_workflow_step")
-  tasks   ApprovalTask[]
+  submission RequestSubmission @relation(fields: [requestId, round], references: [requestId, round], onDelete: NoAction, onUpdate: NoAction, map: "fk_step_runs_submission")
+  request    Request           @relation(fields: [requestId, workflowId], references: [id, workflowId], onDelete: NoAction, onUpdate: NoAction, map: "fk_step_runs_request_workflow")
+  step       WorkflowStep      @relation(fields: [workflowStepId, workflowId], references: [id, workflowId], onDelete: NoAction, onUpdate: NoAction, map: "fk_step_runs_workflow_step")
+  tasks      ApprovalTask[]
 
-  @@unique([requestId, workflowStepId], map: "ux_step_runs_request_step")
+  @@unique([requestId, round, workflowStepId], map: "ux_step_runs_request_round_step")
   @@unique([id, requestId], map: "ux_step_runs_id_request")
   @@map("workflow_step_runs")
 }
@@ -52,10 +56,10 @@ model ApprovalTask {
   decisionComment      String?            @map("decision_comment") @db.Text
   decidedAt            DateTime?          @map("decided_at") @db.Timestamptz(6)
 
-  stepRun  WorkflowStepRun    @relation(fields: [stepRunId, requestId], references: [id, requestId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_step_run")
-  assignee EmployeeAssignment  @relation("ApprovalTaskAssignee", fields: [assigneeAssignmentId, assigneeUserId], references: [id, userId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_assignee")
-  actor    EmployeeAssignment? @relation("ApprovalTaskActor", fields: [actorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_actor")
-  auditLog AuditLog?
+  stepRun       WorkflowStepRun     @relation(fields: [stepRunId, requestId], references: [id, requestId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_step_run")
+  assignee      EmployeeAssignment  @relation("ApprovalTaskAssignee", fields: [assigneeAssignmentId, assigneeUserId], references: [id, userId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_assignee")
+  actor         EmployeeAssignment? @relation("ApprovalTaskActor", fields: [actorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_actor")
+  auditLog      AuditLog?
   notifications Notification[]
 
   @@unique([stepRunId, assigneeUserId], map: "ux_approval_tasks_step_user")

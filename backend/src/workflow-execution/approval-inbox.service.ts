@@ -7,10 +7,12 @@ import {
 import {
   ApprovalInboxRepository,
   isPendingApproval,
+  submittedDateRangeErrors,
   type ApprovalTaskDetailRecord,
 } from './approval-inbox.repository';
 import type { ApproveTaskDto } from './dto/approve-task.dto';
 import type { RejectTaskDto } from './dto/reject-task.dto';
+import type { RequestRevisionDto } from './dto/request-revision.dto';
 
 function approvalInboxForbidden() {
   return new ForbiddenException({
@@ -33,18 +35,29 @@ function formatApprovalDetail(
   canReject: boolean,
 ) {
   const { stepRun, ...task } = record;
-  const { step, request } = stepRun;
-  const { requester, ...requestData } = request;
+  const { step, request, round, submission } = stepRun;
+  const {
+    requester,
+    currentRound,
+    templateRevision: _templateRevision,
+    ...requestData
+  } = request;
+  const dateRangeErrors = submittedDateRangeErrors(record);
   return {
     task,
     step: { ...step, status: stepRun.status },
+    round,
     request: {
       ...requestData,
+      ...submission,
+      currentRound,
       requesterName: requester.user.fullName,
       requesterUnitName: requester.organizationalUnit.name,
     },
-    canApprove: isPendingApproval(record),
+    canApprove: isPendingApproval(record) && dateRangeErrors.length === 0,
+    ...(dateRangeErrors.length > 0 && { dateRangeErrors }),
     canReject,
+    canRequestRevision: canReject,
   };
 }
 
@@ -116,6 +129,22 @@ export class ApprovalInboxService {
     return this.formatDecision(result, 'Đã ghi nhận từ chối nhiệm vụ.');
   }
 
+  async requestRevision(
+    taskId: string,
+    input: RequestRevisionDto,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.inbox.decideTask(
+      taskId,
+      'REVISION_REQUESTED',
+      input.reason,
+      userId,
+      actorAssignmentId,
+    );
+    return this.formatDecision(result, 'Đã gửi yêu cầu bổ sung cho người nộp.');
+  }
+
   private formatDecision(
     result: Awaited<ReturnType<ApprovalInboxRepository['decideTask']>>,
     message: string,
@@ -123,10 +152,27 @@ export class ApprovalInboxService {
     if (result.kind === 'forbidden') throw approvalInboxForbidden();
     if (result.kind === 'not_found') throw approvalTaskNotFound();
     if (result.kind === 'reject_forbidden') {
+      if (result.decision === 'REVISION_REQUESTED') {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'APPROVAL_TASK_REVISION_FORBIDDEN',
+          message:
+            'Phân công đang chọn không có quyền yêu cầu bổ sung cho đơn này.',
+        });
+      }
       throw new ForbiddenException({
         statusCode: 403,
         code: 'APPROVAL_TASK_REJECT_FORBIDDEN',
         message: 'Phân công đang chọn không có quyền từ chối nhiệm vụ này.',
+      });
+    }
+    if (result.kind === 'invalid_date_range') {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'REQUEST_DATE_RANGE_INVALID',
+        message:
+          'Đơn có khoảng ngày không hợp lệ. Vui lòng yêu cầu người nộp bổ sung.',
+        errors: result.errors,
       });
     }
     if (result.kind === 'conflict') {

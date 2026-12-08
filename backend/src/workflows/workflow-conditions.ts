@@ -1,3 +1,4 @@
+import { leaveDaysKey, readLeaveDaysConfig } from '../common/forms/leave-days';
 import type { FieldType } from '../generated/prisma/client';
 
 export const conditionOperators = [
@@ -8,6 +9,7 @@ export const conditionOperators = [
   'LT',
   'LTE',
   'IN',
+  'BETWEEN',
 ] as const;
 type ConditionOperator = (typeof conditionOperators)[number];
 type Scalar = string | number | boolean;
@@ -17,6 +19,15 @@ type WorkflowCondition = {
   operator: ConditionOperator;
   value: Scalar | Scalar[];
 };
+
+export function workflowConditionFields(revision: {
+  fields: ConditionField[];
+  leaveDaysConfig: unknown;
+}): ConditionField[] {
+  return readLeaveDaysConfig(revision.leaveDaysConfig)
+    ? [...revision.fields, { key: leaveDaysKey, type: 'NUMBER', options: [] }]
+    : revision.fields;
+}
 
 function validScalar(value: unknown, field: ConditionField): value is Scalar {
   switch (field.type) {
@@ -68,6 +79,24 @@ function readCondition(
         return { fieldKey, operator, value };
       }
       break;
+    case 'BETWEEN':
+      if (
+        field.type === 'NUMBER' &&
+        Array.isArray(value) &&
+        value.length === 2
+      ) {
+        const [min, max] = value as unknown[];
+        if (
+          typeof min === 'number' &&
+          Number.isFinite(min) &&
+          typeof max === 'number' &&
+          Number.isFinite(max) &&
+          min <= max
+        ) {
+          return { fieldKey, operator, value: [min, max] };
+        }
+      }
+      break;
     case 'IN':
       if (
         field.type !== 'CHECKBOX' &&
@@ -108,6 +137,16 @@ function matchesCondition(
       return actual !== value;
     case 'IN':
       return Array.isArray(value) && value.includes(actual);
+    case 'BETWEEN': {
+      if (!Array.isArray(value) || typeof actual !== 'number') return false;
+      const [min, max] = value;
+      return (
+        typeof min === 'number' &&
+        typeof max === 'number' &&
+        min <= actual &&
+        actual <= max
+      );
+    }
   }
 
   let order: number;
@@ -141,6 +180,15 @@ export function evaluateWorkflowConditions(
 
   const parsed = readWorkflowConditions(inputs, fields);
   if (parsed.kind === 'invalid') return parsed;
+
+  const missingComputed = parsed.conditions.findIndex(
+    ({ fieldKey }) =>
+      fieldKey === leaveDaysKey &&
+      (!Number.isSafeInteger(values[leaveDaysKey]) ||
+        Number(values[leaveDaysKey]) < 0),
+  );
+  if (missingComputed >= 0)
+    return { kind: 'invalid', index: missingComputed } as const;
 
   const matches = (condition: WorkflowCondition) => {
     const field = fields.find(({ key }) => key === condition.fieldKey);

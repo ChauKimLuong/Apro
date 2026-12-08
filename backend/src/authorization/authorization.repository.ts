@@ -54,6 +54,21 @@ function activeAssignmentWhere(
   };
 }
 
+function effectiveRoleAssignmentWhere(
+  now: Date,
+  code?: PermissionCode,
+): Prisma.RoleAssignmentWhereInput {
+  return {
+    revokedAt: null,
+    validFrom: { lte: now },
+    OR: [{ validUntil: null }, { validUntil: { gt: now } }],
+    systemRole: {
+      isActive: true,
+      ...(code && { rolePermissions: { some: { permission: { code } } } }),
+    },
+  };
+}
+
 function activeGrantWhere(
   userId: string,
   actorAssignmentId: string,
@@ -61,15 +76,9 @@ function activeGrantWhere(
   now: Date,
 ): Prisma.RoleAssignmentWhereInput {
   return {
+    ...effectiveRoleAssignmentWhere(now, code),
     employeeAssignmentId: actorAssignmentId,
-    revokedAt: null,
-    validFrom: { lte: now },
-    OR: [{ validUntil: null }, { validUntil: { gt: now } }],
     employeeAssignment: activeAssignmentWhere(userId, now),
-    systemRole: {
-      isActive: true,
-      rolePermissions: { some: { permission: { code } } },
-    },
   };
 }
 
@@ -100,10 +109,39 @@ async function findUnitPath(
 export class AuthorizationRepository {
   constructor(private readonly database: DatabaseService) {}
 
+  findOwnAssignmentAccess(userId: string, now: Date) {
+    return this.database.employeeAssignment.findMany({
+      where: activeAssignmentWhere(userId, now),
+      orderBy: [{ isPrimary: 'desc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        organizationalUnit: { select: { id: true, name: true } },
+        roleAssignments: {
+          where: effectiveRoleAssignmentWhere(now),
+          orderBy: [{ systemRole: { name: 'asc' } }, { id: 'asc' }],
+          select: {
+            id: true,
+            scopeType: true,
+            validFrom: true,
+            validUntil: true,
+            systemRole: { select: systemRoleWithPermissionsFields },
+          },
+        },
+      },
+    });
+  }
+
   listSystemRoles() {
     return this.database.systemRole.findMany({
       select: systemRoleWithPermissionsFields,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  listPermissionCatalog() {
+    return this.database.permission.findMany({
+      select: { code: true, name: true },
+      orderBy: { code: 'asc' },
     });
   }
 

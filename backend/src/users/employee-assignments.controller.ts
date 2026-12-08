@@ -40,6 +40,11 @@ export class EmployeeAssignmentsController {
     return this.users.getMyAssignments(request.authUser.id);
   }
 
+  @Get('me/access')
+  getMyAssignmentAccess(@Req() request: AuthenticatedRequest) {
+    return this.authorization.listOwnAssignmentAccess(request.authUser.id);
+  }
+
   @Get('options')
   @UseGuards(UserUpdateGuard)
   getOptions() {

@@ -1,10 +1,8 @@
 const { hash } = require('bcrypt');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { PrismaClient } = require('../dist/generated/prisma/client.js');
-const {
-  seedPermissionCatalog,
-  seedRolePermissions,
-} = require('./seed-permissions.cjs');
+const { permissionCatalog } = require('./seed-permissions.cjs');
+const { seedDefaultRoleCatalog } = require('./seed-roles.cjs');
 const {
   prepareOrganizationExample,
   seedOrganizationExample,
@@ -31,31 +29,6 @@ const unitId = '30000000-0000-4000-8000-000000000001';
 const positionId = '40000000-0000-4000-8000-000000000001';
 const warehousePositionId = '40000000-0000-4000-8000-000000000002';
 const adminGrantId = '50000000-0000-4000-8000-000000000001';
-
-async function seedSystemAdmin(tx) {
-  const role = await tx.systemRole.upsert({
-    where: { code: 'SYSTEM_ADMIN' },
-    update: {},
-    create: { code: 'SYSTEM_ADMIN', name: 'Quản trị hệ thống' },
-  });
-  await seedRolePermissions(tx, role.id, [
-    'USER_CREATE',
-    'USER_VIEW',
-    'USER_UPDATE',
-    'ORGANIZATION_VIEW',
-    'ORGANIZATION_MANAGE',
-    'ROLE_ASSIGN',
-    'FORM_CREATE',
-    'FORM_UPDATE',
-    'FORM_REVIEW',
-    'FORM_MANAGE',
-    'WORKFLOW_VIEW',
-    'WORKFLOW_UPDATE',
-    'WORKFLOW_MANAGE',
-    'AUDIT_LOG_VIEW',
-  ]);
-  return role;
-}
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -90,8 +63,10 @@ async function main() {
     }
 
     if (process.argv.includes('--permissions-only')) {
-      await prisma.$transaction(seedSystemAdmin);
-      console.log('Đã cập nhật quyền cho SYSTEM_ADMIN.');
+      const roles = await prisma.$transaction(seedDefaultRoleCatalog);
+      console.log(
+        `Đã seed ${permissionCatalog.length} quyền và ${Object.keys(roles).length} vai trò hệ thống.`,
+      );
       return;
     }
 
@@ -117,7 +92,7 @@ async function main() {
     const effectiveFrom = new Date();
 
     await prisma.$transaction(async (tx) => {
-      await seedPermissionCatalog(tx);
+      const { SYSTEM_ADMIN: role } = await seedDefaultRoleCatalog(tx);
       await tx.organizationalUnit.upsert({
         where: { id: unitId },
         update: {},
@@ -159,7 +134,6 @@ async function main() {
         });
       }
 
-      const role = await seedSystemAdmin(tx);
       await tx.roleAssignment.upsert({
         where: { id: adminGrantId },
         update: {},

@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { collectOrganizationalBranchIds } from '../authorization/organizational-branch';
+import { validateSubmittedFormDateRanges } from '../common/forms/form-date-ranges';
+import {
+  formDateRanges,
+  readLeaveDaysConfig,
+} from '../common/forms/leave-days';
 import { DatabaseService } from '../database/database.service';
 import { lockRequest } from '../database/lock-request';
 import type { Prisma } from '../generated/prisma/client';
@@ -42,15 +47,25 @@ const approvalTaskDetailSelect = {
   stepRun: {
     select: {
       status: true,
+      round: true,
+      submission: { select: { formData: true, submittedAt: true } },
       step: { select: { id: true, stepIndex: true, name: true, mode: true } },
       request: {
         select: {
           id: true,
           status: true,
           templateVersion: true,
-          submittedAt: true,
+          currentRound: true,
           decidedAt: true,
-          formData: true,
+          templateRevision: {
+            select: {
+              leaveDaysConfig: true,
+              fields: {
+                where: { type: 'DATE' },
+                select: { key: true, label: true, type: true },
+              },
+            },
+          },
           requester: {
             select: { ...approvalRequesterSelect, organizationalUnitId: true },
           },
@@ -64,13 +79,32 @@ export type ApprovalTaskDetailRecord = Prisma.ApprovalTaskGetPayload<{
   select: typeof approvalTaskDetailSelect;
 }>;
 
-type TaskDecision = 'APPROVED' | 'REJECTED';
+const auditEventForDecision = {
+  APPROVED: 'APPROVAL_TASK_APPROVED',
+  REJECTED: 'APPROVAL_TASK_REJECTED',
+  REVISION_REQUESTED: 'APPROVAL_TASK_REVISION_REQUESTED',
+} as const;
+
+type TaskDecision = keyof typeof auditEventForDecision;
 
 export function isPendingApproval(task: ApprovalTaskDetailRecord) {
   return (
     task.status === 'PENDING' &&
     task.stepRun.status === 'RUNNING' &&
-    task.stepRun.request.status === 'PENDING'
+    task.stepRun.request.status === 'PENDING' &&
+    task.stepRun.round === task.stepRun.request.currentRound
+  );
+}
+
+export function submittedDateRangeErrors(task: ApprovalTaskDetailRecord) {
+  const { submission, request } = task.stepRun;
+  return validateSubmittedFormDateRanges(
+    request.templateRevision.fields,
+    submission.formData,
+    formDateRanges(
+      request.templateRevision.fields,
+      readLeaveDaysConfig(request.templateRevision.leaveDaysConfig),
+    ),
   );
 }
 
@@ -221,13 +255,14 @@ export class ApprovalInboxRepository {
         });
         if (!task) return { kind: 'not_found' } as const;
         if (
-          decision === 'REJECTED' &&
+          decision !== 'APPROVED' &&
           !(await this.hasRejectPermission(tx, task, userId, actorAssignmentId))
         ) {
-          return { kind: 'reject_forbidden' } as const;
+          return { kind: 'reject_forbidden', decision } as const;
         }
 
         if (
+          task.stepRun.round === task.stepRun.request.currentRound &&
           task.status === decision &&
           task.actorAssignmentId === actorAssignmentId &&
           task.decisionComment === comment
@@ -239,6 +274,11 @@ export class ApprovalInboxRepository {
           return { kind: 'decided', task, currentStep } as const;
         }
         if (!isPendingApproval(task)) return { kind: 'conflict' } as const;
+        if (decision === 'APPROVED') {
+          const errors = submittedDateRangeErrors(task);
+          if (errors.length)
+            return { kind: 'invalid_date_range', errors } as const;
+        }
 
         const at = new Date();
         const updated = await tx.approvalTask.updateMany({
@@ -257,32 +297,33 @@ export class ApprovalInboxRepository {
             requestId: task.requestId,
             approvalTaskId: task.id,
             actorAssignmentId,
-            eventType:
-              decision === 'APPROVED'
-                ? 'APPROVAL_TASK_APPROVED'
-                : 'APPROVAL_TASK_REJECTED',
+            eventType: auditEventForDecision[decision],
             occurredAt: at,
           },
         });
 
-        const mode = task.stepRun.step.mode;
-        const completesWithOneDecision =
-          decision === 'APPROVED' ? mode === 'ANY' : mode === 'ALL';
-        const stepFinished =
-          completesWithOneDecision ||
-          (await tx.approvalTask.count({
-            where: { stepRunId: task.stepRunId, status: { not: decision } },
-          })) === 0;
-        if (stepFinished) {
-          if (decision === 'APPROVED') {
-            await this.execution.completeApprovedStep(tx, task.stepRunId, at);
-          } else {
-            await this.execution.completeRejectedStep(
-              tx,
-              task.stepRunId,
-              task.requestId,
-              at,
-            );
+        if (decision === 'REVISION_REQUESTED') {
+          await this.execution.requestRevision(tx, task, at);
+        } else {
+          const mode = task.stepRun.step.mode;
+          const completesWithOneDecision =
+            decision === 'APPROVED' ? mode === 'ANY' : mode === 'ALL';
+          const stepFinished =
+            completesWithOneDecision ||
+            (await tx.approvalTask.count({
+              where: { stepRunId: task.stepRunId, status: { not: decision } },
+            })) === 0;
+          if (stepFinished) {
+            if (decision === 'APPROVED') {
+              await this.execution.completeApprovedStep(tx, task.stepRunId, at);
+            } else {
+              await this.execution.completeRejectedStep(
+                tx,
+                task.stepRunId,
+                task.requestId,
+                at,
+              );
+            }
           }
         }
 

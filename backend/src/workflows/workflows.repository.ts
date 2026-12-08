@@ -6,7 +6,10 @@ import { Prisma } from '../generated/prisma/client';
 import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { readApproverRules, type ApproverRule } from './workflow-approvers';
 import type { UpdateWorkflowConditionsDto } from './dto/update-workflow-conditions.dto';
-import { readWorkflowConditions } from './workflow-conditions';
+import {
+  readWorkflowConditions,
+  workflowConditionFields,
+} from './workflow-conditions';
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 
@@ -22,6 +25,7 @@ const workflowWithConditionFields = {
   templateRevision: {
     select: {
       ...stepWorkflowSelect.templateRevision.select,
+      leaveDaysConfig: true,
       fields: { select: { key: true, type: true, options: true } },
     },
   },
@@ -195,6 +199,7 @@ export class WorkflowsRepository {
             templateRevision: {
               select: {
                 name: true,
+                leaveDaysConfig: true,
                 template: {
                   select: {
                     code: true,
@@ -385,7 +390,7 @@ export class WorkflowsRepository {
             return { kind: 'conditional-first' } as const;
           const parsed = readWorkflowConditions(
             input.conditions,
-            step.workflow.templateRevision.fields,
+            workflowConditionFields(step.workflow.templateRevision),
           );
           if (parsed.kind === 'invalid') return parsed;
           changes = {
@@ -485,6 +490,7 @@ export class WorkflowsRepository {
         if (!workflow) return { kind: 'not-found' } as const;
 
         const { steps, templateRevision, ...data } = workflow;
+        const conditionFields = workflowConditionFields(templateRevision);
         const allowed = await this.authorization.hasPermissionForUnit(
           userId,
           actorAssignmentId,
@@ -514,8 +520,8 @@ export class WorkflowsRepository {
             (index === 0 && step.conditions !== null) ||
             approvers.kind !== 'valid' ||
             (step.conditions !== null &&
-              readWorkflowConditions(step.conditions, templateRevision.fields)
-                .kind !== 'valid')
+              readWorkflowConditions(step.conditions, conditionFields).kind !==
+                'valid')
           ) {
             return { kind: 'invalid-step', stepIndex: step.stepIndex } as const;
           }

@@ -6,6 +6,7 @@ import {
   Header,
   HttpCode,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -76,6 +77,24 @@ export class RequestsController {
   ) {
     return this.requests.getSubmitted(
       requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get(':requestId/submissions/:round')
+  @Header('Cache-Control', 'no-store')
+  getSubmission(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Param('round', ParseIntPipe) round: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    if (!Number.isSafeInteger(round) || round < 1 || round > 2147483647) {
+      throw new BadRequestException('Vui lòng chọn lại lần gửi cần xem.');
+    }
+    return this.requests.getSubmission(
+      requestId,
+      round,
       request.authUser.id,
       readActorAssignmentId(request),
     );
