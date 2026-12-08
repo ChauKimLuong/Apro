@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { collectOrganizationalBranchIds } from '../authorization/organizational-branch';
+import {
+  attachmentDownloadSelect,
+  submissionAttachmentSelection,
+} from '../common/files/request-attachment';
 import { validateSubmittedFormDateRanges } from '../common/forms/form-date-ranges';
 import {
   formDateRanges,
@@ -48,7 +52,13 @@ const approvalTaskDetailSelect = {
     select: {
       status: true,
       round: true,
-      submission: { select: { formData: true, submittedAt: true } },
+      submission: {
+        select: {
+          formData: true,
+          submittedAt: true,
+          attachments: submissionAttachmentSelection,
+        },
+      },
       step: { select: { id: true, stepIndex: true, name: true, mode: true } },
       request: {
         select: {
@@ -216,6 +226,48 @@ export class ApprovalInboxRepository {
           isPendingApproval(task) &&
           (await this.hasRejectPermission(tx, task, userId, actorAssignmentId));
         return { kind: 'found', task, canReject } as const;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  findAttachment(
+    taskId: string,
+    attachmentId: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const scope = await this.assignedTaskScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!scope) return { kind: 'forbidden' } as const;
+        const task = await tx.approvalTask.findFirst({
+          where: { ...scope, id: taskId },
+          select: {
+            stepRun: {
+              select: {
+                submission: {
+                  select: {
+                    attachments: {
+                      where: { attachmentId },
+                      select: {
+                        attachment: { select: attachmentDownloadSelect },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+        const file = task?.stepRun.submission.attachments[0]?.attachment;
+        return file
+          ? ({ kind: 'found', file } as const)
+          : ({ kind: 'not_found' } as const);
       },
       { isolationLevel: 'RepeatableRead' },
     );
