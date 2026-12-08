@@ -97,7 +97,7 @@ function snapshot(request: RequestRecord, actor: Actor, owned: boolean): Request
     form_data: values, fields: template.fields.map(toField),
     leaveDaysConfig: template.leaveDaysConfig, computedLeaveDays: computed?.leaveDays,
     decided_at: request.decidedAt ?? null, decision_comment: null, instance: null,
-    steps: [], tasks: [], submissions: [], logs: [],
+    steps: [], tasks: [], submissions: [], logs: [], attachments: request.attachments ?? [],
     submissionRound: request.currentRound,
   };
 }
@@ -107,7 +107,7 @@ function progressTasks(round: number, step: ProgressStep): ApprovalTask[] {
     id: [round, step.stepIndex, index].join('-'),
     status: task.status === 'REVISION_REQUESTED' ? 'RETURNED' : task.status,
     step_index: step.stepIndex, round, step_name: step.name, assignee_assignment_id: '',
-    assignee_snapshot: { name: task.assigneeName },
+    assignee_snapshot: { name: task.assigneeName, position: task.assigneePositionName, unit: task.assigneeUnitName },
     decided_at: task.decidedAt, comment: task.rejectionReason,
   }));
 }
@@ -129,6 +129,7 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
     form_data_snapshot: item.formData.values,
     requester_snapshot: { name: actor.fullName, position: actor.positionName, unit: actor.unitName },
   }));
+  const latest = rounds.find((item) => item.round === progress.currentRound);
   const steps = progress.steps.map((item) => ({
     id: String(item.stepIndex), name: item.name, mode: item.mode, assignees: [],
   }));
@@ -140,6 +141,7 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
   }));
   return {
     ...request, canCancel: detail.canCancel, submissions, steps: runs,
+    attachments: latest?.attachments ?? request.attachments,
     tasks: progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step) => progressTasks(round, step))),
     instance: progress.workflowVersion ? {
       id: detail.request.workflow?.id ?? id, current_round: progress.currentRound,
@@ -168,8 +170,17 @@ export async function loadTask(id: string, actor: Actor, signal?: AbortSignal) {
   } satisfies RequestDetail;
 }
 
+export function multipart(payload: object, files: File[]) {
+  const form = new FormData();
+  form.set('payload', JSON.stringify(payload));
+  for (const file of files) form.append('files', file);
+  return form;
+}
+
 export function saveNewRequest(payload: { formTemplateId: string; templateVersion: number; values: FormData }, submit: boolean, files: File[], requestId?: string) {
   const body = submit && requestId ? { ...payload, requestId } : payload;
-  if (files.length) throw new Error('Tệp đính kèm chưa khả dụng.');
-  return api<RequestResponse>(submit ? 'requests/submit' : 'requests', 'POST', body);
+  const path = files.length
+    ? (submit ? 'requests/submit-with-attachments' : 'requests/drafts-with-attachments')
+    : (submit ? 'requests/submit' : 'requests');
+  return api<RequestResponse>(path, 'POST', files.length ? multipart(body, files) : body);
 }

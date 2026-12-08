@@ -93,6 +93,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     [localSaved, setLocalSaved] = useState(false),
     [recoveredRequestId, setRecoveredRequestId] = useState<string | null>(null),
     [recentIds, setRecentIds] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   const selection = useRef(0);
   const [previewDate] = useState(() => new Date().toISOString());
   const dirty = useRef(false),
@@ -142,6 +143,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     const form = await loadActiveTemplate(summary.id);
     if (version !== selection.current) return;
     setSelected(form);
+    setFiles([]);
     setErrors({});
     action.setError('');
     setRecoveredRequestId(null);
@@ -211,7 +213,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
       async () => {
         const { id } = await saveOperation.save({
           templateId: selected?.id, templateVersion: selected?.version,
-          formData: values, submit,
+          formData: values, submit, files,
         });
         reconcileRequestDraft(localKey, values, values);
         dirty.current = false;
@@ -355,6 +357,20 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   errors={{ ...action.errors, ...errors }}
                 />
                 {leaveDays !== null && Number.isFinite(leaveDays) && <p role="status">{leaveDays} ngày làm việc</p>}
+                <label className="field-label">
+                  Tệp đính kèm (PDF, PNG, JPEG)
+                  <input type="file" multiple accept="application/pdf,image/png,image/jpeg" onChange={(event) => {
+                    const selectedFiles = Array.from(event.currentTarget.files ?? []);
+                    if (selectedFiles.length + (draft?.attachments?.length ?? 0) > 5 || selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) {
+                      action.setError('Tối đa 5 tệp, mỗi tệp không quá 2 MiB.');
+                      event.currentTarget.value = '';
+                      setFiles([]);
+                    } else {
+                      action.setError('');
+                      setFiles(selectedFiles);
+                    }
+                  }} />
+                </label>
               </fieldset>
             </section>
           </div>

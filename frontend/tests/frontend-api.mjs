@@ -76,6 +76,15 @@ await assert.rejects(saveNewRequest(payload, true, [], 'stable'));
 assert.equal((await saveNewRequest(payload, true, [], 'stable')).request.id, 'stable');
 assert.deepEqual(attempts, [{ ...payload, requestId: 'stable' }, { ...payload, requestId: 'stable' }]);
 
+globalThis.fetch = async (url, options) => {
+  assert.equal(url, '/api/requests/drafts-with-attachments');
+  assert.equal(options.headers.has('content-type'), false, 'Fetch supplies the multipart boundary');
+  assert.deepEqual(JSON.parse(options.body.get('payload')), payload);
+  assert.equal(options.body.get('files').name, 'proof.pdf');
+  return json({ request: { id: 'draft', status: 'DRAFT' } });
+};
+await saveNewRequest(payload, false, [new File(['test'], 'proof.pdf', { type: 'application/pdf' })]);
+
 writeRequestDraft('draft-a', { reason: 'Changed after send' });
 assert.equal(reconcileRequestDraft('draft-a', { reason: 'Older' }, payload.values), false);
 assert.deepEqual(readRequestDraft('draft-a'), { reason: 'Changed after send' });
@@ -109,4 +118,4 @@ const oldRequest = api('notifications');
 setApiAssignment('another-assignment');
 finish(json({ data: [], unreadCount: 0 }));
 await assert.rejects(oldRequest, { name: 'AbortError' });
-console.log('Frontend API checks passed: request payloads, task identity, dashboard, and assignment changes.');
+console.log('Frontend API checks passed: request payloads, multipart, task identity, dashboard, and assignment changes.');

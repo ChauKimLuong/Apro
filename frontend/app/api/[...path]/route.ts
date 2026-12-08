@@ -21,7 +21,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     if (!['GET', 'HEAD'].includes(req.method) && req.body) {
       const reader = req.body.getReader(),
         chunks: Uint8Array[] = [],
-        limit = 3 * 1024 * 1024;
+        limit = 11 * 1024 * 1024;
       let total = 0;
       for (;;) {
         const { done, value } = await reader.read();

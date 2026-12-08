@@ -12,6 +12,7 @@ import { useAction } from '@/components/shared/use-action';
 import { useSession } from '@/features/auth/hooks/use-session';
 
 import { can } from '@/features/permissions/can';
+import { useRequestAttachments } from './request-attachments';
 import {
   SubmissionHistory,
   WorkflowProgress,
@@ -43,6 +44,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
   const load = useCallback((key: string, signal: AbortSignal) =>
     (source === 'inbox' ? loadTask : loadOwnRequest)(key, actor, signal), [actor, source]);
   const resource = useResource<RequestItem>(id, load),
+    attachments = useRequestAttachments(),
     action = useAction(),
     router = useRouter(),
     searchParams = useSearchParams();
@@ -240,6 +242,11 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                   />
                 </div>
               ),
+            },
+            {
+              id: 'collaboration',
+              label: 'Tệp đính kèm',
+              content: attachments.render(r, resource.reload),
             },
             {
               id: 'activity',

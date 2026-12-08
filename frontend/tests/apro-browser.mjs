@@ -219,10 +219,18 @@ try {
   const draftId = (await draft.json()).request.id;
   await ha.waitForURL('**/requests/' + draftId);
   await ha.getByRole('button', { name: 'Tiếp tục soạn' }).click();
+  const pdf = Buffer.from('%PDF-1.4\n% Apro browser fixture\n%%EOF\n');
+  await ha.locator('input[type="file"]').setInputFiles({ name: 'lich-nghi.pdf', mimeType: 'application/pdf', buffer: pdf });
+  const uploaded = ha.waitForResponse(requestTo('POST', '/requests/' + draftId + '/attachments'));
   const draftSubmission = ha.waitForResponse(requestTo('POST', '/requests/' + draftId + '/submit'));
   await ha.getByRole('button', { name: 'Gửi phê duyệt', exact: true }).click();
   await ha.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+  assert.equal((await uploaded).status(), 201);
   assert.equal((await draftSubmission).status(), 200);
+  await ha.getByRole('tab', { name: 'Tệp đính kèm', exact: true }).click();
+  const downloaded = ha.waitForEvent('download');
+  await ha.getByRole('button', { name: 'lich-nghi.pdf', exact: true }).click();
+  assert.equal((await downloaded).suggestedFilename(), 'lich-nghi.pdf');
   console.log('PASS', JSON.stringify({ requestId, taskId, notificationId, toasts: 1, status: final.body.request.status }));
 } catch (error) {
   for (const [name, page] of [['ha', ha], ['dung', dung]]) {

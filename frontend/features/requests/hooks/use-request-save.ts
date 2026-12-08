@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { uncertainOutcome } from '@/lib/api/errors';
-import { saveNewRequest } from '../api';
+import { multipart, saveNewRequest, type Attachment } from '../api';
 import type { FormData, RequestDetail } from '../types';
 
 type SaveInput = { templateId?: string; templateVersion?: number; formData: FormData; submit: boolean; files?: File[] };
@@ -57,6 +57,12 @@ export function useRequestSave(localKey: string, draft?: RequestDetail) {
         }
       }
       const path = 'requests/' + encodeURIComponent(attempt.id);
+      if (files.length) {
+        const result = await api<{ draftVersion: number; attachments: Attachment[] }>(
+          path + '/attachments', 'POST', multipart({ expectedDraftVersion: attempt.version }, files),
+        );
+        attempt.version = result.draftVersion;
+      }
       await api(path + (submit ? '/submit' : '/draft'), submit ? 'POST' : 'PATCH', {
         expectedDraftVersion: attempt.version, values,
       });
