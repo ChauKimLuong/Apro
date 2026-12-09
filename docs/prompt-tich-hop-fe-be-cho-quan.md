@@ -354,31 +354,37 @@ Ví dụ chạy bộ Supertest luồng đơn từ `backend/` sau khi cấu hình
 npm run test:e2e -- --runInBand --testRegex 'request-drafts[.]local-spec[.]ts$'
 ```
 
-## Commit theo timeline bằng Git Bash
+## Commit FE theo ngày giờ lịch sử của timeline
 
-Backend đã có lịch riêng và được giữ nguyên. Các mốc tham chiếu giúp biết một commit FE phụ thuộc phần BE nào. Dùng ngày giờ FE do nhóm chốt nếu lịch có ghi. Khi nhóm chưa chốt lịch FE, dùng ngày giờ thực hiện với múi giờ `+0700`. Chọn mốc tăng dần cho từng commit trong cùng đợt. Ngày author và committer dùng cùng mốc. Ngày merge PR do GitHub ghi riêng.
+Đặt ngày giờ cho **các commit FE mới** về mốc lịch sử của module tương ứng. Dùng timeline tháng 10–12/2026 đã ghi trong lịch sử Apro. Ví dụ phần chuông thuộc M07 ngày **23/11/2026**. Ngày thực hiện tích hợp có thể được ghi riêng trong báo cáo kiểm thử.
 
-| Hạng mục | Mốc BE tham chiếu trên main | Tiêu đề FE gợi ý |
+1. Ưu tiên mốc cụ thể nhóm đã giao. Khi chỉ có mốc module, dùng bảng dưới đây và đối chiếu commit BE tương ứng trên `origin/main`. Chọn giờ sau mốc BE của chức năng cùng ngày và giờ tăng dần cho các commit cùng module. Ghi lại giờ đã chọn trong bàn giao.
+2. Nếu một nhóm thay đổi gồm các tính năng thuộc nhiều ngày, tách commit theo chức năng để mỗi nhóm có đúng mốc. Ví dụ gửi đơn M05 và tệp đính kèm theo vòng có hai mốc riêng.
+3. Đặt **cả** `GIT_AUTHOR_DATE` và `GIT_COMMITTER_DATE` cùng một thời điểm với múi giờ `+0700`. Kiểm tra hai giá trị sau commit. Lịch sử và ngày giờ đã có trên `main` được giữ nguyên. Ngày GitHub merge PR do GitHub ghi riêng.
+
+| Hạng mục FE | Mốc lịch sử tham chiếu (+07) | Tiêu đề commit gợi ý |
 | --- | --- | --- |
-| Phiên, chọn phân công, hiển thị quyền | M01–M02, tháng 10/2026 | `feat: connect session and assignment context` |
-| Mẫu đã công bố và quy trình | M03 ngày 28/10, M04 đầu tháng 11/2026 | `feat: connect form templates and workflows` |
-| Gửi đơn, nháp, đơn đã gửi, tệp theo vòng | M05 ngày 09/11 và tệp đính kèm ngày 08/12/2026 | `feat: connect request forms and attachments` |
-| Hàng chờ, duyệt/từ chối, tiến trình | M06 ngày 16/11/2026 | `feat: connect approval tasks and request progress` |
-| Chuông và kiểm thử xuyên suốt | M07 ngày 23/11/2026 và tích hợp FE sau nhánh bàn giao | `feat: connect approval notifications` · `test: cover the request approval flow` |
+| Đăng nhập, kiểm tra phiên, đăng xuất | M01 từ 12/10/2026. Đăng xuất BE ở `278d114` lúc 17:30. | `feat: connect account session` |
+| Chọn phân công, tổ chức và quản lý vai trò | M02, dùng mốc của từng chức năng trong tháng 10/2026. Nhóm tạo/sửa vai trò dùng ngày 20/10, đối chiếu `5384b95` lúc 09:40. | `feat: connect assignment context and roles` |
+| Mẫu đã công bố và quản lý mẫu | M03 ngày 28/10/2026, đối chiếu `04c7db8` lúc 21:05 cho luồng phiên bản. | `feat: connect published form templates` |
+| Tạo, quản lý và kích hoạt quy trình | M04 ngày 02–04/11/2026, đối chiếu `909966e` ngày 04/11 lúc 10:10 nếu có tạo nháp từ quy trình đang dùng. | `feat: connect approval workflows` |
+| Nháp, gửi, xem và hủy đơn | M05 ngày 09/11/2026, đối chiếu `58f0596` lúc 16:30 nếu gom cả hủy đơn. | `feat: connect request drafts and submissions` |
+| Hàng chờ, duyệt/từ chối, tiến trình và quyền cá nhân theo phân công | M06 ngày 16/11/2026. Tiến trình ở `1b412eb` lúc 13:15, API xem quyền từng phân công ở `9d88029` lúc 14:45. | `feat: connect approval tasks and request progress` |
+| Chuông và ca Hà gửi → Dũng duyệt | M07 ngày 23/11/2026, đối chiếu `a985aa8` lúc 16:00. | `feat: connect approval notifications` · `test: cover the request approval flow` |
+| Tệp theo vòng gửi và thông tin người duyệt đã bổ sung | Ngày 08/12/2026, tệp ở `b847503` lúc 23:30 và thông tin người duyệt ở `59468d6` lúc 23:50. | `feat: connect attachments and approval assignees` |
 
-Ví dụ một commit với mốc nhóm chốt. Thay thời gian minh họa và các đường dẫn bằng file có thật của phần đang làm. Đừng nhập một mốc lùi chỉ vì ví dụ có sẵn.
+Ví dụ đặt commit tích hợp chuông về **23/11/2026 lúc 16:15 +07**. Dùng giờ nhóm đã chốt nếu có, hoặc chọn giờ phù hợp theo các mốc ở trên.
 
 ```bash
 git status --short
-# Ví dụ chọn từng phần thay đổi trong thư mục FE đã có trong Git.
-# Nếu thêm file mới, chạy git add -- với những đường dẫn file đã rà.
+# Chọn các thay đổi thuộc phần chuông. Stage riêng các file mới đã rà.
 git add -p -- frontend/
 git diff --cached --stat
 git diff --cached --check
 
-APRO_COMMIT_TIME='2026-12-10 09:10:00 +0700'
+APRO_COMMIT_TIME='2026-11-23 16:15:00 +0700'
 GIT_AUTHOR_DATE="$APRO_COMMIT_TIME" GIT_COMMITTER_DATE="$APRO_COMMIT_TIME" \
-  git commit -m "feat: connect session and assignment context"
+  git commit -m "feat: connect approval notifications"
 
 git log -1 --format='%h%nAuthor:    %aI%nCommitter: %cI%n%s'
 ```
