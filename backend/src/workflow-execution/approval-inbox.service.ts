@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { streamAttachment } from '../common/files/request-attachment';
 import {
   ApprovalInboxRepository,
   isPendingApproval,
@@ -36,20 +37,22 @@ function formatApprovalDetail(
 ) {
   const { stepRun, ...task } = record;
   const { step, request, round, submission } = stepRun;
-  const {
-    requester,
-    currentRound,
-    templateRevision: _templateRevision,
-    ...requestData
-  } = request;
+  const { attachments, ...submittedSnapshot } = submission;
+  const { requester, currentRound } = request;
   const dateRangeErrors = submittedDateRangeErrors(record);
   return {
     task,
     step: { ...step, status: stepRun.status },
     round,
     request: {
-      ...requestData,
-      ...submission,
+      id: request.id,
+      status: request.status,
+      templateVersion: request.templateVersion,
+      decidedAt: request.decidedAt,
+      ...submittedSnapshot,
+      ...(attachments.length && {
+        attachments: attachments.map(({ attachment }) => attachment),
+      }),
       currentRound,
       requesterName: requester.user.fullName,
       requesterUnitName: requester.organizationalUnit.name,
@@ -95,6 +98,29 @@ export class ApprovalInboxService {
     if (result.kind === 'forbidden') throw approvalInboxForbidden();
     if (result.kind === 'not_found') throw approvalTaskNotFound();
     return formatApprovalDetail(result.task, result.canReject);
+  }
+
+  async downloadAttachment(
+    taskId: string,
+    attachmentId: string,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    const result = await this.inbox.findAttachment(
+      taskId,
+      attachmentId,
+      userId,
+      actorAssignmentId,
+    );
+    if (result.kind === 'forbidden') throw approvalInboxForbidden();
+    if (result.kind === 'not_found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'REQUEST_ATTACHMENT_NOT_FOUND',
+        message: 'Không tìm thấy tệp đính kèm trong nhiệm vụ duyệt này.',
+      });
+    }
+    return streamAttachment(result.file);
   }
 
   async approve(

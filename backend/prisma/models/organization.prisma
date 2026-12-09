@@ -88,6 +88,7 @@ model EmployeeAssignment {
   workingFormDrafts     FormTemplateWorkingDraft[] @relation("FormWorkingAuthor")
   escalatedWorkflowSteps WorkflowStep[]
   requests               Request[]
+  uploadedRequestAttachments RequestAttachment[]
   approvalTasks          ApprovalTask[]       @relation("ApprovalTaskAssignee")
   decidedApprovalTasks   ApprovalTask[]       @relation("ApprovalTaskActor")
   notifications          Notification[]

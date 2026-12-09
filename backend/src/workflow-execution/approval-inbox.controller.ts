@@ -53,6 +53,22 @@ export class ApprovalInboxController {
     );
   }
 
+  @Get(':taskId/attachments/:attachmentId')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  downloadAttachment(
+    @Param('taskId', taskIdPipe) taskId: string,
+    @Param('attachmentId', taskIdPipe) attachmentId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inbox.downloadAttachment(
+      taskId,
+      attachmentId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Post(':taskId/approve')
   @HttpCode(200)
   approve(

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -66,6 +67,16 @@ type Account = keyof typeof accounts;
 type Agent = ReturnType<typeof request.agent>;
 type CreatedTemplate = { data: { id: string } };
 type DraftResponse = { request: { id: string; draftVersion: number } };
+
+function readBinary(
+  response: IncomingMessage,
+  callback: (error: Error | null, body?: Buffer) => void,
+) {
+  const chunks: Buffer[] = [];
+  response.on('data', (chunk: Buffer) => chunks.push(chunk));
+  response.once('end', () => callback(null, Buffer.concat(chunks)));
+  response.once('error', callback);
+}
 
 // Run after migrate deploy and seed-provisioning.cjs on a separate local DB.
 // npm run test:e2e -- --runInBand --testRegex=request-drafts.local-spec.ts
@@ -459,6 +470,12 @@ describe('Request drafts (local e2e)', () => {
           where: { stepRun: { request: { formTemplateId: ids } } },
         });
         await tx.workflowStepRun.deleteMany({
+          where: { request: { formTemplateId: ids } },
+        });
+        await tx.submissionAttachment.deleteMany({
+          where: { submission: { request: { formTemplateId: ids } } },
+        });
+        await tx.requestAttachment.deleteMany({
           where: { request: { formTemplateId: ids } },
         });
         await tx.request.deleteMany({ where: { formTemplateId: ids } });
@@ -2867,7 +2884,27 @@ describe('Request drafts (local e2e)', () => {
       },
     ]);
     const { id, draftVersion } = await openReadyDraft(formTemplateId);
-    await submitDraft('ha', id, draftVersion).expect(200);
+    const sent = await submitDraft('ha', id, draftVersion).expect(200);
+    const dung = {
+      assigneeName: 'Dũng',
+      assigneePositionName: 'Trưởng phòng',
+      assigneeUnitName: 'Phòng Công nghệ thông tin',
+    };
+    const an = {
+      assigneeName: 'An',
+      assigneePositionName: 'CEO',
+      assigneeUnitName: 'Công ty A',
+    };
+    const pendingAssignees = [
+      { ...dung, status: 'PENDING', decidedAt: null },
+      { ...an, status: 'PENDING', decidedAt: null },
+    ];
+    expect(sent.body).toMatchObject({
+      stepRun: {
+        taskCount: 2,
+        assignees: expect.arrayContaining(pendingAssignees) as unknown,
+      },
+    });
     const dungTask = await findTask(id, 'dung');
     const anTask = await findTask(id, 'an');
 
@@ -2905,6 +2942,39 @@ describe('Request drafts (local e2e)', () => {
       occurredAt: recorded.decidedAt,
     });
     expect((await findTask(id, 'an')).status).toBe('PENDING');
+    const partiallyApproved = [
+      {
+        ...dung,
+        status: 'APPROVED',
+        decidedAt: recorded.decidedAt?.toISOString(),
+      },
+      pendingAssignees[1],
+    ];
+    await getSubmitted('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          stepRun: {
+            status: 'RUNNING',
+            assignees: expect.arrayContaining(partiallyApproved) as unknown,
+          },
+        });
+      });
+    await getProgress('ha', id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          steps: [
+            {
+              tasks: expect.arrayContaining(
+                partiallyApproved.map(
+                  (task) => expect.objectContaining(task) as unknown,
+                ),
+              ) as unknown,
+            },
+          ],
+        });
+      });
     expect(await listResultNotifications(id)).toEqual([]);
     await approveTask('dung', dungTask.id, { comment: 'Khác' }).expect(409);
 
@@ -3179,6 +3249,160 @@ describe('Request drafts (local e2e)', () => {
     ).toBe(outcome);
   });
 
+  it('pins attachments to each submission round and checks owner and task access', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const requestId = randomUUID();
+    const oldFile = Buffer.from('%PDF-1.4\nold quote\n%%EOF');
+    const newFile = Buffer.from('%PDF-1.4\nnew quote\n%%EOF');
+    const firstInput = {
+      requestId,
+      formTemplateId,
+      templateVersion: 1,
+      values: readyValues,
+    };
+    const send = (file: Buffer) =>
+      agent('ha')
+        .post('/requests/submit-with-attachments')
+        .set(assignmentHeader, accounts.ha)
+        .field('payload', JSON.stringify(firstInput))
+        .attach('files', file, 'bao-gia-cu.pdf');
+
+    await send(oldFile).expect(201);
+    await send(oldFile).expect(201);
+    await send(newFile).expect(409);
+    expect(
+      await database.requestAttachment.count({ where: { requestId } }),
+    ).toBe(1);
+    const a = await database.requestAttachment.findFirstOrThrow({
+      where: { requestId },
+    });
+    const firstTask = await findTask(requestId, 'dung');
+
+    const ownerRound = (round: number) =>
+      `/requests/${requestId}/submissions/${round}`;
+    const ownerFile = (round: number, id: string) =>
+      ownerRound(round) + '/attachments/' + id;
+    const taskFile = (taskId: string, id: string) =>
+      `/approval-tasks/${taskId}/attachments/${id}`;
+    const download = (
+      account: Account,
+      path: string,
+      assignment = accounts[account],
+    ) => agent(account).get(path).set(assignmentHeader, assignment);
+
+    const first = await download('ha', ownerRound(1)).expect(200);
+    expect(first.body).toMatchObject({
+      attachments: [
+        { id: a.id, fileName: 'bao-gia-cu.pdf', sizeBytes: oldFile.length },
+      ],
+    });
+    expect(first.text).not.toContain('"content"');
+    const bytes = await download('dung', taskFile(firstTask.id, a.id))
+      .buffer(true)
+      .parse(readBinary)
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/)
+      .expect('X-Content-Type-Options', 'nosniff')
+      .expect('Content-Disposition', /attachment.*bao-gia-cu[.]pdf/);
+    expect(bytes.body).toEqual(oldFile);
+    await download('ha', ownerFile(1, a.id), haSecondaryAssignmentId).expect(
+      404,
+    );
+    await download('an', taskFile(firstTask.id, a.id)).expect(404);
+
+    await agent('dung')
+      .post(`/approval-tasks/${firstTask.id}/request-revision`)
+      .set(assignmentHeader, accounts.dung)
+      .send({ reason: 'Cập nhật báo giá.' })
+      .expect(200);
+    const draft = await getDraft('ha', requestId).expect(200);
+    const version = (draft.body as DraftResponse).request.draftVersion;
+    const draftFileBase = `/requests/${requestId}/attachments`;
+    await agent('ha')
+      .delete(draftFileBase + '/' + a.id)
+      .set(assignmentHeader, accounts.ha)
+      .send({ expectedDraftVersion: version })
+      .expect(200, { draftVersion: version + 1, attachments: [] });
+
+    const upload = (buffer: Buffer, version: number) =>
+      agent('ha')
+        .post(draftFileBase)
+        .set(assignmentHeader, accounts.ha)
+        .field('payload', JSON.stringify({ expectedDraftVersion: version }))
+        .attach('files', buffer, 'bao-gia-moi.pdf');
+    await upload(Buffer.from('fake PDF'), version + 1).expect(400);
+    await upload(newFile, version).expect(409);
+    await upload(newFile, version + 1).expect(201);
+    const b = await database.requestAttachment.findFirstOrThrow({
+      where: { requestId, archivedAt: null },
+    });
+    await submitDraft('ha', requestId, version + 2).expect(200);
+
+    const secondTask = await database.approvalTask.findFirstOrThrow({
+      where: {
+        requestId,
+        stepRun: { round: 2 },
+        assigneeAssignmentId: accounts.dung,
+      },
+    });
+    const second = await download('ha', ownerRound(2)).expect(200);
+    expect(second.body).toMatchObject({
+      attachments: [{ id: b.id, fileName: 'bao-gia-moi.pdf' }],
+    });
+    await download('ha', ownerFile(2, a.id)).expect(404);
+    await download('ha', ownerFile(1, b.id)).expect(404);
+    await download('dung', taskFile(secondTask.id, a.id)).expect(404);
+    await download('dung', taskFile(firstTask.id, b.id)).expect(404);
+    const retained = await download('dung', taskFile(firstTask.id, a.id))
+      .buffer(true)
+      .parse(readBinary)
+      .expect(200);
+    expect(retained.body).toEqual(oldFile);
+    await getApprovalTask('dung', secondTask.id)
+      .expect(200)
+      .expect(({ body }: { body: unknown }) => {
+        expect(body).toMatchObject({
+          round: 2,
+          request: { attachments: [{ id: b.id }] },
+        });
+      });
+  });
+
+  it('serializes submission with file removal on the same draft version', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const created = await agent('ha')
+      .post('/requests/drafts-with-attachments')
+      .set(assignmentHeader, accounts.ha)
+      .field(
+        'payload',
+        JSON.stringify({
+          formTemplateId,
+          templateVersion: 1,
+          values: readyValues,
+        }),
+      )
+      .attach('files', Buffer.from('%PDF-1.4\nrace\n%%EOF'), 'bao-gia.pdf')
+      .expect(201);
+    const { id, draftVersion } = (created.body as DraftResponse).request;
+    const file = await database.requestAttachment.findFirstOrThrow({
+      where: { requestId: id },
+    });
+    const [submit, remove] = await Promise.all([
+      submitDraft('ha', id, draftVersion),
+      agent('ha')
+        .delete(`/requests/${id}/attachments/${file.id}`)
+        .set(assignmentHeader, accounts.ha)
+        .send({ expectedDraftVersion: draftVersion }),
+    ]);
+    expect([submit.status, remove.status].sort()).toEqual([200, 409]);
+    const attached = await database.submissionAttachment.count({
+      where: { requestId: id, round: 1 },
+    });
+    expect(attached).toBe(submit.status === 200 ? 1 : 0);
+  });
+
   it('counts weekdays for HR, uses inclusive bounds, and keeps the result from each round', async () => {
     const leaveFields = [
       { key: 'leave_from', label: 'Từ ngày', type: 'DATE', isRequired: true },
@@ -3357,10 +3581,10 @@ describe('Request drafts (local e2e)', () => {
         expect(body).toMatchObject({ code: 'INVALID_LEAVE_DAYS_FIELDS' });
       });
 
-    const templateIds = await Promise.all([
-      publishCompanyTemplate(1, requiredDates, config),
-      publishCompanyTemplate(1, requiredDates),
-    ]);
+    const templateIds = [
+      await publishCompanyTemplate(1, requiredDates, config),
+      await publishCompanyTemplate(1, requiredDates),
+    ];
     for (const [index, formTemplateId] of templateIds.entries()) {
       const id = await activateWorkflow(formTemplateId, 1);
       const copied = await agent('an')
@@ -3680,7 +3904,9 @@ describe('Request drafts (local e2e)', () => {
               status: 'REJECTED',
               tasks: expect.arrayContaining([
                 {
-                  assigneeName: expect.any(String) as string,
+                  assigneeName: 'Dũng',
+                  assigneePositionName: 'Trưởng phòng',
+                  assigneeUnitName: 'Phòng Công nghệ thông tin',
                   status: 'REJECTED',
                   decidedAt: decision.decidedAt?.toISOString(),
                   rejectionReason: 'Thiếu chứng từ',

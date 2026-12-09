@@ -6,6 +6,10 @@ import {
   evaluateWorkflowConditions,
   workflowConditionFields,
 } from '../workflows/workflow-conditions';
+import {
+  approvalAssigneeSelect,
+  formatApprovalAssignee,
+} from './approval-assignee';
 import { WorkflowApproverResolver } from './workflow-approver-resolver';
 
 const stepRunSummary = {
@@ -13,7 +17,16 @@ const stepRunSummary = {
   status: true,
   blockedReason: true,
   step: { select: { name: true, stepIndex: true } },
-  _count: { select: { tasks: true } },
+  tasks: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      assigneeAssignmentId: true,
+      status: true,
+      decidedAt: true,
+      assignee: { select: approvalAssigneeSelect },
+    },
+  },
 } satisfies Prisma.WorkflowStepRunSelect;
 
 function summarizeStepRun(
@@ -25,7 +38,12 @@ function summarizeStepRun(
     blockedReason: run.blockedReason,
     stepIndex: run.step.stepIndex,
     stepName: run.step.name,
-    taskCount: run._count.tasks,
+    taskCount: run.tasks.length,
+    assignees: run.tasks.map(({ assignee, status, decidedAt }) => ({
+      ...formatApprovalAssignee(assignee),
+      status,
+      decidedAt,
+    })),
   };
 }
 
@@ -127,10 +145,7 @@ export class WorkflowExecutionService {
               })),
             },
       },
-      select: {
-        ...stepRunSummary,
-        tasks: { select: { id: true, assigneeAssignmentId: true } },
-      },
+      select: stepRunSummary,
     });
     if (run.tasks.length > 0) {
       await tx.notification.createMany({

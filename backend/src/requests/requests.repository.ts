@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
+import {
+  attachmentDownloadSelect,
+  draftAttachmentSelection,
+  matchesAttachments,
+  submissionAttachmentSelection,
+  type PreparedAttachment,
+} from '../common/files/request-attachment';
 import { validateSubmittedFormDateRanges } from '../common/forms/form-date-ranges';
 import {
   formDateRanges,
@@ -9,6 +16,7 @@ import {
 import { DatabaseService } from '../database/database.service';
 import { lockFormTemplate } from '../database/lock-form-template';
 import { Prisma } from '../generated/prisma/client';
+import { approvalAssigneeSelect } from '../workflow-execution/approval-assignee';
 import { WorkflowExecutionService } from '../workflow-execution/workflow-execution.service';
 import type { CancelRequestDto } from './dto/cancel-request.dto';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
@@ -222,6 +230,7 @@ export class RequestsRepository {
             currentRound: true,
             formData: true,
             createdAt: true,
+            attachments: draftAttachmentSelection,
             templateRevision: {
               select: {
                 leaveDaysConfig: true,
@@ -234,7 +243,7 @@ export class RequestsRepository {
           },
         });
         if (!match) return { kind: 'not_found' } as const;
-        const { templateRevision, ...draft } = match;
+        const { templateRevision, attachments, ...draft } = match;
 
         const grants = await this.authorization.findAssignmentPermissionScopes(
           userId,
@@ -255,7 +264,7 @@ export class RequestsRepository {
         );
         return {
           kind: 'found',
-          draft,
+          draft: { ...draft, ...(attachments.length && { attachments }) },
           canEdit: grants.length > 0,
           canSubmit,
           canCancel: draft.status === 'DRAFT' && canCancel,
@@ -345,19 +354,19 @@ export class RequestsRepository {
           (await this.canCancelRequest(userId, actorAssignmentId, tx));
         const stepRun = await this.execution.findLatestStep(tx, request.id);
         const needsRevision = request.status === 'NEEDS_REVISION';
-        const formData = needsRevision
-          ? (
-              await tx.requestSubmission.findUniqueOrThrow({
-                where: {
-                  requestId_round: {
-                    requestId: id,
-                    round: request.currentRound,
-                  },
-                },
-                select: { formData: true },
-              })
-            ).formData
-          : request.formData;
+        const submission = await tx.requestSubmission.findUniqueOrThrow({
+          where: {
+            requestId_round: { requestId: id, round: request.currentRound },
+          },
+          select: {
+            formData: true,
+            attachments: submissionAttachmentSelection,
+          },
+        });
+        const { formData } = submission;
+        const attachments = submission.attachments.map(
+          ({ attachment }) => attachment,
+        );
         const canRevise =
           needsRevision &&
           ((
@@ -371,7 +380,11 @@ export class RequestsRepository {
             (await this.canSubmitDraft(userId, actorAssignmentId, tx)));
         return {
           kind: 'found',
-          request: { ...request, formData },
+          request: {
+            ...request,
+            formData,
+            ...(attachments.length && { attachments }),
+          },
           dateRangeErrors: validateSubmittedFormDateRanges(
             templateRevision.fields,
             formData,
@@ -432,11 +445,24 @@ export class RequestsRepository {
             round,
             request: { requesterAssignmentId: actorAssignmentId },
           },
-          select: { round: true, submittedAt: true, formData: true },
+          select: {
+            round: true,
+            submittedAt: true,
+            formData: true,
+            attachments: submissionAttachmentSelection,
+          },
         });
-        return submission
-          ? ({ kind: 'found', submission } as const)
-          : ({ kind: 'not_found' } as const);
+        if (!submission) return { kind: 'not_found' } as const;
+        const { attachments, ...roundSnapshot } = submission;
+        return {
+          kind: 'found',
+          submission: {
+            ...roundSnapshot,
+            ...(attachments.length && {
+              attachments: attachments.map(({ attachment }) => attachment),
+            }),
+          },
+        } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -492,9 +518,7 @@ export class RequestsRepository {
                     status: true,
                     decidedAt: true,
                     decisionComment: true,
-                    assignee: {
-                      select: { user: { select: { fullName: true } } },
-                    },
+                    assignee: { select: approvalAssigneeSelect },
                   },
                 },
               },
@@ -578,6 +602,7 @@ export class RequestsRepository {
     input: CreateRequestDraftDto,
     userId: string,
     actorAssignmentId: string,
+    files: PreparedAttachment[] = [],
   ) {
     return this.database.$transaction(
       async (tx) => {
@@ -614,6 +639,7 @@ export class RequestsRepository {
         const { values, errors } = validateDraftValues(
           template.currentRevision.fields,
           input.values ?? {},
+          readLeaveDaysConfig(template.currentRevision.leaveDaysConfig),
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
@@ -623,7 +649,18 @@ export class RequestsRepository {
             templateVersion: template.version,
             requesterAssignmentId: actorAssignmentId,
             formData: requestFormData(template, values),
+            ...(files.length && {
+              attachments: {
+                createMany: {
+                  data: files.map((file) => ({
+                    ...file,
+                    uploadedByAssignmentId: actorAssignmentId,
+                  })),
+                },
+              },
+            }),
           },
+          include: { attachments: draftAttachmentSelection },
         });
 
         const canSubmit = await this.canSubmitDraft(
@@ -636,7 +673,13 @@ export class RequestsRepository {
           actorAssignmentId,
           tx,
         );
-        return { kind: 'created', draft, canSubmit, canCancel } as const;
+        const { attachments, ...record } = draft;
+        return {
+          kind: 'created',
+          draft: { ...record, ...(attachments.length && { attachments }) },
+          canSubmit,
+          canCancel,
+        } as const;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -859,6 +902,19 @@ export class RequestsRepository {
         formData: request.formData,
       },
     });
+    const activeFiles = await tx.requestAttachment.findMany({
+      where: { requestId: request.id, archivedAt: null },
+      select: { id: true },
+    });
+    if (activeFiles.length) {
+      await tx.submissionAttachment.createMany({
+        data: activeFiles.map(({ id }) => ({
+          requestId: request.id,
+          round: request.currentRound,
+          attachmentId: id,
+        })),
+      });
+    }
     return this.execution.startFirstStep(tx, {
       requestId: request.id,
       workflowId,
@@ -915,6 +971,7 @@ export class RequestsRepository {
     input: SubmitNewRequestDto,
     userId: string,
     actorAssignmentId: string,
+    files: PreparedAttachment[] = [],
   ) {
     return this.database.$transaction(
       async (tx) => {
@@ -942,6 +999,18 @@ export class RequestsRepository {
               isJsonObject(formData.values) &&
               matchesValues(formData.values, input.values)
             ) {
+              const links = await tx.submissionAttachment.findMany({
+                where: { requestId: existing.id, round: 1 },
+                select: { attachment: { select: attachmentDownloadSelect } },
+              });
+              if (
+                !matchesAttachments(
+                  links.map(({ attachment }) => attachment),
+                  files,
+                )
+              ) {
+                return { kind: 'submission_conflict' } as const;
+              }
               const stepRun = await this.execution.findLatestStep(
                 tx,
                 existing.id,
@@ -994,6 +1063,16 @@ export class RequestsRepository {
               ...requestFormData(publication, values),
               ...submittedLeaveDays(leaveDaysConfig, values),
             },
+            ...(files.length && {
+              attachments: {
+                createMany: {
+                  data: files.map((file) => ({
+                    ...file,
+                    uploadedByAssignmentId: actorAssignmentId,
+                  })),
+                },
+              },
+            }),
           },
         });
         const stepRun = await this.startSubmissionRound(

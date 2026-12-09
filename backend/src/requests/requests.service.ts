@@ -5,8 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { PreparedAttachment } from '../common/files/request-attachment';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
 import { Prisma } from '../generated/prisma/client';
+import { formatApprovalAssignee } from '../workflow-execution/approval-assignee';
 import type { CancelRequestDto } from './dto/cancel-request.dto';
 import type { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import type { SubmitNewRequestDto } from './dto/submit-new-request.dto';
@@ -206,7 +208,7 @@ export class RequestsService {
             enteredAt: run?.enteredAt ?? null,
             completedAt: run?.completedAt ?? null,
             tasks: (run?.tasks ?? []).map((task) => ({
-              assigneeName: task.assignee.user.fullName,
+              ...formatApprovalAssignee(task.assignee),
               status: task.status,
               decidedAt: task.decidedAt,
               rejectionReason:
@@ -269,9 +271,10 @@ export class RequestsService {
     input: CreateRequestDraftDto,
     userId: string,
     actorAssignmentId: string,
+    files: PreparedAttachment[] = [],
   ) {
     const result = await this.requests
-      .createDraft(input, userId, actorAssignmentId)
+      .createDraft(input, userId, actorAssignmentId, files)
       .catch((error: unknown) => {
         if (isTransactionWriteConflict(error)) {
           throw new ConflictException({
@@ -418,9 +421,10 @@ export class RequestsService {
     input: SubmitNewRequestDto,
     userId: string,
     actorAssignmentId: string,
+    files: PreparedAttachment[] = [],
   ) {
     const result = await this.requests
-      .submitNewRequest(input, userId, actorAssignmentId)
+      .submitNewRequest(input, userId, actorAssignmentId, files)
       .catch((error: unknown) => {
         if (
           error instanceof Prisma.PrismaClientKnownRequestError &&
