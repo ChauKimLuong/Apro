@@ -1,19 +1,32 @@
 # Prompt cho Codex tích hợp frontend Apro
 
-Quân có thể gửi toàn bộ nội dung từ mục **Nhiệm vụ** đến hết file này cho Codex trong chat đang mở repo Apro.
+**Quân dùng file này thế nào?** Mở chat Codex tại workspace có bản UI mới nhất Quân đang làm từ `PrjectDemo` (ProjectDemo), đính kèm file này và bảo Codex thực hiện từ mục **Nhiệm vụ**. Nếu UI và Apro ở hai repo, cho Codex quyền đọc cả hai checkout và nói rõ nhánh chứa UI của Quân. Dùng đường dẫn thực tế trên máy Quân vì đường dẫn và tên nhánh của mỗi người có thể khác nhau.
 
 ## Nhiệm vụ
 
-Tích hợp UI Apro mà Quân đang làm với backend NestJS của [Apro](https://github.com/ChauKimLuong/Apro) trên `origin/main`. Giữ giao diện desktop nền trắng, bố cục và thành phần Quân đã làm. Thay dữ liệu giả bằng API thật theo từng luồng, chạy ca xuyên suốt Hà gửi đơn → Dũng nhận thông báo → Dũng duyệt, rồi commit theo từng phần. Đọc `AGENTS.md` ở các thư mục liên quan trước khi sửa.
+Bạn đang làm việc cùng Quân. Hãy đưa **giao diện Quân đã xây dựng từ ProjectDemo** vào dự án **Apro** và kết nối với backend NestJS trên `origin/main` của Apro. UI Quân đang làm là bản đã được chỉnh kỹ hơn và là bản dùng để phát triển tiếp. Tên hiển thị của sản phẩm là **Apro**. Sau khi tích hợp, chạy ca Hà gửi đơn → Dũng nhận thông báo và mở đúng nhiệm vụ → Dũng duyệt → Hà thấy kết quả, rồi chia commit FE theo từng luồng.
 
-- Backend chuẩn nằm trên `origin/main`. Mốc dùng để viết tài liệu này là `ebeac66`, đã gồm tệp đính kèm theo vòng gửi và thông tin người duyệt. Sau khi fetch, dùng controller, DTO và ca test của `main` mới nhất làm căn cứ nếu hợp đồng có thay đổi.
-- [Nhánh bàn giao `feat/frontend-handoff`](https://github.com/ChauKimLuong/Apro/tree/feat/frontend-handoff) có `frontend/orva-preview` là giao diện Next.js đã chỉnh tên Apro và `frontend/auth-playground` là bản Vite để đối chiếu các luồng dùng API thật. Next preview hiện có proxy, một số dữ liệu demo và màn nhúng Vite. Dùng chúng để tra UI và hợp đồng gọi API. Khi nối một màn vào backend, chuyển màn đó sang đường gọi API thống nhất, bỏ đường đọc PostgreSQL trực tiếp và dữ liệu demo của màn đó.
-- Lấy công việc hiện có của Quân làm điểm bắt đầu. So sánh trước khi nhập thư mục từ nhánh bàn giao. Nếu bản làm việc nằm trong repo khác, đưa các component đã chọn vào checkout của Apro sau khi rà chênh lệch. Giữ các thay đổi local của Quân.
-- Tạo nhánh tích hợp riêng, ví dụ `feat/frontend-integration`. Giữ commit tích hợp tập trung vào frontend. Nếu gặp thiếu API hoặc lỗi backend thực sự, ghi method, URL, payload đã ẩn dữ liệu nhạy cảm, kết quả và cách tái hiện chức năng. Tách phần sửa BE ra để nhóm duyệt riêng. Dừng ở các commit trên nhánh tích hợp. Việc push hoặc tạo PR thực hiện theo yêu cầu của Quân.
+### Ba nguồn mã và cách dùng
 
-### Lấy mã
+| Nguồn | Cách dùng |
+| --- | --- |
+| **UI mới nhất của Quân từ `PrjectDemo`** | Giữ layout desktop, theme sáng, sidebar, điều hướng, component, form và tương tác đã có. Đọc code và chạy UI của Quân trước để hiểu luồng và biết chính xác màn nào đang dùng mock. |
+| **Apro `origin/main`** | Là căn cứ cho route, method, DTO, status, quyền theo phân công, phiên bản mẫu/quy trình và dữ liệu đã gửi. Mốc lúc soạn file là `ebeac66`. Sau khi fetch, đọc controller, DTO và bài test của `main` mới nhất nếu khác tài liệu. |
+| **Apro `origin/feat/frontend-handoff`** | Là bản đối chiếu. `frontend/auth-playground` có các luồng Vite đã gọi Nest API. `frontend/orva-preview` có ví dụ Next proxy, chuông polling và một số màn để thử. Bản này có dữ liệu demo, màn nhúng Vite và đường đọc DB local của preview. Chọn lọc cách gọi API, kiểu dữ liệu và hành vi đã kiểm thử để đưa vào component của Quân. |
 
-Chạy từ repo Apro trong Git Bash. Bảo toàn công việc đang làm trước khi đổi nhánh.
+Ưu tiên giữ cách trình bày Quân đã chốt. Nếu một màn có ở cả hai bản, sửa lớp lấy dữ liệu, trạng thái và thao tác của **màn của Quân**. Tránh phục hồi nguyên thư mục FE từ nhánh bàn giao hoặc thay màn của Quân bằng iframe preview. Khi UI chưa có một màn mà nghiệp vụ cần, xây màn đó bằng hệ thống thiết kế của Quân. Phạm vi hiện tại ưu tiên desktop. Chỉ chỉnh UI ở nơi cần hiển thị đúng trạng thái, quyền, dữ liệu hoặc phản hồi API.
+
+### Cách triển khai
+
+1. **Xác định bản UI cần nối.** Kiểm tra `git status`, nhánh, README, `AGENTS.md` nếu có, package manager, lệnh dev và build, các route và lớp gọi API. Nếu còn thay đổi local của Quân, giữ chúng và chọn checkout riêng cho Apro. Nếu chưa biết checkout hoặc nhánh nào chứa UI mới nhất, hỏi đúng thông tin đó trước khi nhập mã.
+2. **Lập bảng đối chiếu màn hiện có.** Ghi ngắn route hoặc component của Quân, dữ liệu đang lấy từ đâu, API thật cần dùng và phần còn thiếu. Phân biệt các màn quản lý mẫu/quy trình với màn nhân viên điền, gửi và theo dõi đơn. Ưu tiên hoàn thành luồng Hà–Dũng qua **chính UI của Quân** trước khi mở rộng sang các màn quản trị còn lại.
+3. **Nối nền tảng.** Dùng một lớp gọi API theo stack của Quân. Hoàn tất login, logout, kiểm tra phiên, chọn phân công và quyền trước. Ở màn đã chuyển, dùng Nest API cho dữ liệu và thao tác. Dữ liệu mock của màn giữ trong fixture test nếu vẫn cần. Dùng lỗi tiếng Việt của BE, trạng thái đang tải/rỗng và trạng thái quyền để UI phản hồi rõ ràng.
+4. **Nối luồng dọc.** Nối mẫu đang sử dụng → gửi/lưu nháp → đơn đã gửi → hàng chờ → chuông → chi tiết task → duyệt/từ chối → tiến trình. Giữ đúng cookie, header và ngữ cảnh ID ở phần dưới. Sau đó nối các màn tổ chức, phân quyền, quản lý mẫu/quy trình và nhật ký có trong UI của Quân. Nếu cần xem adapter tham chiếu, đọc mã hoặc trích phần logic phù hợp.
+5. **Kiểm thử và bàn giao.** Build chính FE của Quân. Chạy ca UI xuyên suốt với backend thật và dữ liệu test, ghi rõ màn nào đã nối và màn nào còn dùng demo hoặc thiếu API. Nếu gặp thiếu API hoặc lỗi backend, báo lại method, route, status, payload đã lược dữ liệu nhạy cảm và bước tái hiện. Giữ bản tích hợp trên nhánh riêng và tách sửa BE cần duyệt ra khỏi commit FE. Push hay mở PR theo yêu cầu của Quân.
+
+### Lấy mã và tạo nhánh tích hợp
+
+Chạy từ repo **Apro** trong Git Bash. Chỉ tạo nhánh trong checkout đã có chỗ cho công việc tích hợp. Nếu đang sửa FE trên một nhánh của Apro, giữ nhánh đó và mang commit hoặc file UI cần thiết sang nhánh tích hợp sau khi xem diff. Nếu UI nằm ở repo ProjectDemo riêng, tìm ứng dụng dưới `frontend/` hoặc theo cấu trúc hiện tại của Quân. Giữ checkout đó làm nguồn và đưa cây mã frontend của Quân vào Apro, gồm component, cấu hình, lockfile và tài nguyên mà ứng dụng thật dùng. Dùng `backend/`, Prisma, seed và các quyền từ Apro.
 
 ```bash
 git status --short --branch
@@ -22,20 +35,24 @@ git log -1 --format='%h %aI %s' origin/main
 git diff --stat origin/main...origin/feat/frontend-handoff -- frontend
 git switch -c feat/frontend-integration origin/main
 
-# Chỉ dùng nếu checkout mới cần lấy nguyên bộ FE tham chiếu.
-# Nếu Quân đã có mã ở cùng đường dẫn, đối chiếu rồi lấy từng phần.
-git restore --source=origin/feat/frontend-handoff -- frontend
+# Xem code tham chiếu ngay từ Git, không ghi đè file trong checkout.
+git show origin/feat/frontend-handoff:frontend/auth-playground/src/api.ts
+git show origin/feat/frontend-handoff:frontend/orva-preview/lib/apro/gateway.mjs
 ```
+
+Nếu muốn chạy preview để so sánh, checkout `feat/frontend-handoff` ở thư mục riêng. Trong nhánh tích hợp, đặt FE của Quân làm ứng dụng bàn giao và cập nhật lệnh chạy thật của nó để người khác thử lại được.
 
 ## Chạy local
 
-Dùng Node.js 24 và các lockfile đã có. Chạy BE, Vite và Next ở terminal riêng. Kiểm tra cổng đang dùng trước khi khởi động thêm tiến trình.
+Khởi động UI của Quân theo package manager, lockfile và script trong chính dự án đó. Backend Apro và FE tham chiếu đã được thử với Node.js 24. Chạy FE và BE ở terminal riêng, kiểm tra cổng đang dùng trước khi khởi động thêm tiến trình.
 
 ### Biến môi trường
 
 Hướng dẫn khởi động NestJS cùng database nằm ở mục [Seed dữ liệu test cho Quân](#seed-dữ-liệu-test-cho-quân). Mailpit phục vụ cấp tài khoản và quên mật khẩu tại `http://127.0.0.1:8025` với Compose mặc định. Các file `.http` cũ có thể đặt cổng riêng. Đổi `baseUrl` sang cổng Nest thực tế, ví dụ `http://127.0.0.1:3005`.
 
-### FE tham chiếu
+### Chạy FE tham chiếu để đối chiếu khi cần
+
+Các lệnh dưới đây dành cho checkout của nhánh bàn giao. Ca nghiệm thu chính chạy trên UI Quân đang tích hợp.
 
 ```bash
 # Terminal Vite, từ gốc repo
@@ -58,7 +75,7 @@ npm run dev -- --hostname 127.0.0.1 --port 3010
 
 ### Nếu Quân dùng chung backend
 
-Dùng luôn các tài khoản và dữ liệu mẫu ở backend chung. Người vận hành backend chuẩn bị dữ liệu **một lần**. Quân cấu hình proxy FE trỏ tới API đó rồi đăng nhập bằng tài khoản test được cấp. Trên hai trình duyệt, một người dùng Hà, người còn lại dùng Dũng. Dữ liệu chỉ xuất hiện ở cả hai FE khi chúng gọi cùng backend. Seed hai bản local độc lập sẽ cho cùng cơ cấu và tài khoản mẫu, mỗi máy vẫn có đơn và thông báo riêng.
+Dùng luôn các tài khoản và dữ liệu mẫu ở backend chung. Người vận hành backend chuẩn bị dữ liệu **một lần**. Đặt đích upstream của proxy FE thành địa chỉ API do người vận hành cung cấp, có thể là địa chỉ mạng riêng hoặc URL staging. Browser tiếp tục gọi proxy cùng origin của FE. Giá trị `127.0.0.1` trên máy Quân chỉ trỏ về máy Quân, trừ khi đã cấu hình đường hầm tới BE chung. Nếu tham khảo bộ Next gateway cũ, kiểm tra cấu hình upstream vì bản preview chỉ cho phép đích loopback. Proxy của Quân nên lấy đúng đích đã cấu hình ở server. Kiểm tra đường truyền bằng cách gọi `GET /auth/me` qua proxy và thấy `401` lúc chưa đăng nhập. Sau đó dùng tài khoản test được cấp. Trên hai trình duyệt, một người dùng Hà, người còn lại dùng Dũng. Dữ liệu chỉ xuất hiện ở cả hai FE khi chúng gọi cùng backend. Seed hai bản local độc lập sẽ cho cùng cơ cấu và tài khoản mẫu, mỗi máy vẫn có đơn và thông báo riêng.
 
 ### Nếu Quân chạy backend và PostgreSQL local riêng
 
@@ -250,7 +267,7 @@ Payload mẫu để tạo fixture mới. Nếu mã đã tồn tại, đổi `cod
 | 6 | Hà `POST /requests/submit` | `{ "formTemplateId": "<id mẫu>", "templateVersion": 1, "values": { "leave_from": "2026-12-04", "leave_until": "2026-12-08" } }` |
 | 7 | Dũng `POST /approval-tasks/:taskId/approve` | `{ "comment": "Đã kiểm tra lịch nghỉ" }` |
 
-Đối chiếu các ca có sẵn tại [gửi đơn và khởi tạo workflow](../backend/src/requests/requests/start-workflow-on-submit.http), [hàng chờ](../backend/src/workflow-execution/requests/approval-inbox.http), [duyệt](../backend/src/workflow-execution/requests/approve-task.http), [chuông](../backend/src/notifications/requests/get-notifications.http), [đánh dấu đã đọc](../backend/src/notifications/requests/mark-notification-read.http) và [Supertest luồng đơn](../backend/test/request-drafts.local-spec.ts). Với test có ghi DB, dùng database local riêng cho test, migrate và seed trước. Chạy `npm run build` ở FE đang tích hợp, `npm test` ở Next preview nếu tiếp tục dùng nhánh code đó, và ca browser thật trên API Nest trước khi chốt. Ghi kết quả từng ca và lỗi còn lại nếu có.
+Đối chiếu các ca có sẵn tại [gửi đơn và khởi tạo workflow](../backend/src/requests/requests/start-workflow-on-submit.http), [hàng chờ](../backend/src/workflow-execution/requests/approval-inbox.http), [duyệt](../backend/src/workflow-execution/requests/approve-task.http), [chuông](../backend/src/notifications/requests/get-notifications.http), [đánh dấu đã đọc](../backend/src/notifications/requests/mark-notification-read.http) và [Supertest luồng đơn](../backend/test/request-drafts.local-spec.ts). Với test có ghi DB, dùng database local riêng cho test, migrate và seed trước. Chạy lệnh build và test trong FE của Quân, rồi chạy ca browser thật trên UI đó với API Nest trước khi chốt. Ca chạy trên bản preview chỉ dùng đối chiếu hành vi. Ghi kết quả từng ca và lỗi còn lại nếu có.
 
 Ví dụ chạy bộ Supertest luồng đơn từ `backend/` sau khi cấu hình, migrate và seed **database test riêng**. Cấu hình Jest mặc định của lệnh `npm run test:e2e` chưa chọn các file `.local-spec.ts`, nên cần chỉ rõ regex cho ca này.
 
@@ -274,8 +291,9 @@ Ví dụ một commit với mốc nhóm chốt. Thay thời gian minh họa và 
 
 ```bash
 git status --short
-# Ví dụ khi phần vừa làm có sửa adapter này.
-git add -- frontend/orva-preview/lib/apro/gateway.mjs
+# Ví dụ chọn từng phần thay đổi trong thư mục FE đã có trong Git.
+# Nếu thêm file mới, chạy git add -- với những đường dẫn file đã rà.
+git add -p -- frontend/
 git diff --cached --stat
 git diff --cached --check
 
@@ -286,4 +304,4 @@ GIT_AUTHOR_DATE="$APRO_COMMIT_TIME" GIT_COMMITTER_DATE="$APRO_COMMIT_TIME" \
 git log -1 --format='%h%nAuthor:    %aI%nCommitter: %cI%n%s'
 ```
 
-Gom theo luồng kiểm thử được. Dùng tiêu đề ngắn theo Conventional Commits, không thêm mã task vào tiêu đề. Giữ `.env` thật, mật khẩu seed, cookie, bản build và dependency ngoài Git. Trước khi giao, báo nhánh, SHA và giờ từng commit, danh sách màn đã dùng API thật, kết quả build/test, và kết quả ca Hà → Dũng có đối chiếu đúng task. Đề xuất các phần còn thiếu kèm bằng chứng cụ thể nếu có.
+Gom theo luồng kiểm thử được. Dùng tiêu đề ngắn theo Conventional Commits, không thêm mã task vào tiêu đề. Giữ `.env` thật, mật khẩu seed, cookie, bản build và dependency ngoài Git. Trước khi giao, báo nhánh, SHA và giờ từng commit, đường dẫn FE của Quân trong Apro, lệnh chạy, danh sách màn đã dùng API thật và kết quả build/test. Báo kết quả ca Hà → Dũng trên UI của Quân, có đối chiếu đúng task. Với màn còn dùng demo hoặc thiếu API, ghi tên màn, phần còn thiếu và bằng chứng kiểm tra.
