@@ -58,9 +58,76 @@ Nếu muốn chạy preview để so sánh, checkout `feat/frontend-handoff` ở
 
 Khởi động UI của Quân theo package manager, lockfile và script trong chính dự án đó. Backend Apro và FE tham chiếu đã được thử với Node.js 24. Chạy FE và BE ở terminal riêng, kiểm tra cổng đang dùng trước khi khởi động thêm tiến trình.
 
-### Biến môi trường
+### Cấu hình môi trường
 
-Hướng dẫn khởi động NestJS cùng database nằm ở mục [Seed dữ liệu test cho Quân](#seed-dữ-liệu-test-cho-quân). Mailpit phục vụ cấp tài khoản và quên mật khẩu tại `http://127.0.0.1:8025` với Compose mặc định. Các file `.http` cũ có thể đặt cổng riêng. Đổi `baseUrl` sang cổng Nest thực tế, ví dụ `http://127.0.0.1:3005`.
+Dùng URL gốc của Nest, ví dụ `http://127.0.0.1:3005`, làm đích của proxy phía server FE. Browser gọi proxy cùng origin để cookie `apro_session` hoạt động. Các file môi trường local giữ trên máy chạy ứng dụng. Sau khi sửa, khởi động lại tiến trình đọc file đó.
+
+#### A. FE của Quân gọi chung BE đang chạy trên máy bên Apro
+
+Trong thư mục ứng dụng FE của Quân, tạo `.env.local` rồi điền ví dụ dưới đây. Đổi `192.168.1.25:3005` thành IP và cổng BE mà bên Apro cấp. Nếu dùng staging thì điền URL HTTPS của staging vào cùng biến.
+
+```dotenv
+APRO_API_URL=http://192.168.1.25:3005
+```
+
+`APRO_API_URL` là tên đề xuất cho **proxy server của FE Quân**. Codex cần nối biến này vào adapter của Quân hoặc giữ tên tương đương mà adapter đó đang đọc và ghi lại trong `.env.example` của FE. Dùng biến server và giữ URL nội bộ ở phía proxy. Máy Quân chỉ cần cấu hình đích API và tài khoản test được cấp. `DATABASE_URL`, mật khẩu seed, cấu hình SMTP và OTP nằm ở BE chung.
+
+- Hai máy cùng mạng riêng thì dùng IP LAN/VPN đã được cấp. `127.0.0.1` trên máy Quân dùng cho BE local hoặc khi Quân đã chuyển tiếp cổng từ BE chung về máy mình.
+- Thử gọi `GET /auth/me` qua proxy FE trước khi đăng nhập. Nhận `401` từ Nest là proxy đã tới đúng BE. Sau đó đăng nhập để kiểm tra cookie và `GET /employee-assignments/me`.
+
+#### B. Quân chạy FE, Nest và PostgreSQL trên máy riêng
+
+**FE của Quân** dùng cùng biến của chế độ A và đổi giá trị sang địa chỉ Nest local. Dán vào file `.env.local` ở thư mục ứng dụng FE của Quân.
+
+```dotenv
+APRO_API_URL=http://127.0.0.1:3005
+```
+
+**Backend Apro** cần `backend/.env`. Nếu chạy lần đầu với Docker Compose trên máy Quân, copy nguyên khối Git Bash sau từ thư mục gốc repo Apro. Lệnh sinh mật khẩu riêng và khóa OTP tự động. Nếu `.env` đã tồn tại, lệnh báo để Quân chỉnh file đang dùng.
+
+```bash
+cd backend && node <<'NODE'
+const fs = require('node:fs');
+const { randomBytes } = require('node:crypto');
+
+if (fs.existsSync('.env')) {
+  console.log('Đã có backend/.env. Hãy kiểm tra các biến trong file hiện tại.');
+  process.exit(0);
+}
+
+const databasePassword = randomBytes(18).toString('hex');
+const lines = [
+  'PORT=3005',
+  'POSTGRES_USER=apro',
+  'POSTGRES_DB=apro',
+  `POSTGRES_PASSWORD=${databasePassword}`,
+  `DATABASE_URL="postgresql://apro:${databasePassword}@127.0.0.1:5434/apro?schema=public"`,
+  `SEED_USER_PASSWORD=${randomBytes(18).toString('hex')}`,
+  `SEED_PROVISIONING_PASSWORD=${randomBytes(18).toString('hex')}`,
+  'SMTP_HOST=127.0.0.1',
+  'SMTP_PORT=1025',
+  'SMTP_FROM=no-reply@apro.test',
+  'APP_LOGIN_URL=http://127.0.0.1:3010/login',
+  `PASSWORD_RESET_OTP_SECRET=${randomBytes(32).toString('hex')}`,
+];
+
+fs.writeFileSync('.env', lines.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
+console.log('Đã tạo backend/.env. Đọc mật khẩu seed trong file trên máy Quân.');
+NODE
+```
+
+| Biến trong `backend/.env` | Cần điền gì |
+| --- | --- |
+| `PORT` | Cổng Nest. Ví dụ dùng `3005`, phải khớp với đích proxy FE. |
+| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` | Tài khoản, tên DB và mật khẩu dùng để khởi tạo PostgreSQL từ Compose. Ví dụ dùng user/DB `apro` và mật khẩu do lệnh sinh. |
+| `DATABASE_URL` | Chuỗi kết nối của Nest và Prisma. Với Compose trên máy Quân dùng cổng `5434`. User, mật khẩu và tên DB phải khớp với PostgreSQL đang chạy. |
+| `SEED_USER_PASSWORD` | Mật khẩu local cho `active@example.test` và `locked@example.test` khi seed auth. |
+| `SEED_PROVISIONING_PASSWORD` | Mật khẩu local của tài khoản Công ty A mới tạo, gồm An, Hà và Dũng. Cả hai mật khẩu seed cần từ 12 ký tự và tối đa 72 byte. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Ví dụ Mailpit local dùng `127.0.0.1`, `1025` và `no-reply@apro.test`. Xem thư tại `http://127.0.0.1:8025`. |
+| `APP_LOGIN_URL` | URL trang đăng nhập của FE dùng trong email cấp tài khoản. Ví dụ `http://127.0.0.1:3010/login`, chỉnh theo cổng và route thực tế của Quân. |
+| `PASSWORD_RESET_OTP_SECRET` | Chuỗi hex 64 ký tự cho luồng quên mật khẩu, do lệnh sinh. |
+
+Nếu máy đã có PostgreSQL hoặc Compose volume Apro, giữ thông tin kết nối của DB đang dùng. Đổi mật khẩu trong `.env` sau khi Compose đã khởi tạo volume sẽ không tự đổi mật khẩu trong PostgreSQL. Sau khi cấu hình, chạy [các bước migrate và seed](#nếu-quân-chạy-backend-và-postgresql-local-riêng). Cập nhật `baseUrl` trong các file `.http` về cổng Nest thực tế khi test tay.
 
 ### Chạy FE tham chiếu để đối chiếu khi cần
 
@@ -81,7 +148,14 @@ npm ci
 npm run dev -- --hostname 127.0.0.1 --port 3010
 ```
 
-Đặt `APRO_PREVIEW_API_URL=http://127.0.0.1:3005` và `NEXT_PUBLIC_APRO_WORKSPACE_URL=http://127.0.0.1:5174` trong `frontend/orva-preview/.env.local` nếu dùng cả preview và màn nhúng. Dùng nhất quán `127.0.0.1` trong các URL local.
+Biến của hai bản tham chiếu khác biến đề xuất cho FE của Quân. Vite đọc `APRO_BACKEND_URL` từ terminal khi chạy lệnh `npm run dev`. Dùng địa chỉ BE chung thay cho URL local ở lệnh Vite nếu cần. Next preview đọc hai biến dưới đây từ `frontend/orva-preview/.env.local`.
+
+```dotenv
+APRO_PREVIEW_API_URL=http://127.0.0.1:3005
+NEXT_PUBLIC_APRO_WORKSPACE_URL=http://127.0.0.1:5174
+```
+
+`NEXT_PUBLIC_APRO_WORKSPACE_URL` chỉ dành cho màn nhúng Vite của preview. Gateway Next preview hiện chỉ chấp nhận đích loopback. Nếu dùng preview với BE chung, trỏ `APRO_PREVIEW_API_URL` tới cổng loopback đã chuyển tiếp hoặc cập nhật gateway để hỗ trợ upstream từ cấu hình. FE chính tích hợp trực tiếp qua proxy của Quân.
 
 ## Seed dữ liệu test cho Quân
 
@@ -91,16 +165,9 @@ Dùng luôn các tài khoản và dữ liệu mẫu ở backend chung. Người 
 
 ### Nếu Quân chạy backend và PostgreSQL local riêng
 
-Chạy từ checkout dựa trên `origin/main`. Dùng database dev của Apro. Nếu máy đã có Compose volume của Apro, giữ thông tin kết nối đang dùng với volume đó. `.env.example` có URL mặc định cho Docker Compose với PostgreSQL ở `127.0.0.1:5434` và DB `apro`. Nếu dùng PostgreSQL riêng, chỉnh `DATABASE_URL` tương ứng.
+Chạy từ checkout dựa trên `origin/main`, dùng DB dev của Apro. Chuẩn bị `backend/.env` theo [chế độ B](#b-quân-chạy-fe-nest-và-postgresql-trên-máy-riêng) ở trên. Các lệnh dưới đây chạy trong thư mục `backend/`.
 
-**1. Tạo cấu hình local và chuẩn bị schema**
-
-```bash
-cd backend
-[ -f .env ] || cp .env.example .env
-```
-
-Mở `backend/.env` và chọn hai mật khẩu test riêng, mỗi mật khẩu tối thiểu 12 ký tự và tối đa 72 byte. `SEED_USER_PASSWORD` dùng cho hai tài khoản kiểm thử auth. `SEED_PROVISIONING_PASSWORD` dùng cho các tài khoản Công ty A mới tạo, gồm An, Hà và Dũng. Giữ mật khẩu trong `.env` local. Nếu test quên mật khẩu, đặt thêm `PASSWORD_RESET_OTP_SECRET` là 64 ký tự hex. Có thể tạo giá trị local bằng `node -p "require('node:crypto').randomBytes(32).toString('hex')"`.
+**1. Chuẩn bị schema**
 
 ```bash
 docker compose up -d
@@ -118,7 +185,7 @@ npm run build
 ```bash
 npx prisma db seed
 node --env-file=.env prisma/seed-provisioning.cjs
-PORT=3005 npm run start:dev
+npm run start:dev
 ```
 
 - `npx prisma db seed` gọi `prisma/seed.cjs`, nạp danh mục quyền và tạo `active@example.test`, `locked@example.test`. Chạy lại cập nhật mật khẩu của hai tài khoản auth này theo `SEED_USER_PASSWORD`.
