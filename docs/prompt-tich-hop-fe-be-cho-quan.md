@@ -6,6 +6,18 @@
 
 Bạn đang làm việc cùng Quân. Hãy đưa **giao diện Quân đã xây dựng từ ProjectDemo** vào dự án **Apro** và kết nối với backend NestJS trên `origin/main` của Apro. UI Quân đang làm là bản đã được chỉnh kỹ hơn và là bản dùng để phát triển tiếp. Tên hiển thị của sản phẩm là **Apro**. Sau khi tích hợp, chạy ca Hà gửi đơn → Dũng nhận thông báo và mở đúng nhiệm vụ → Dũng duyệt → Hà thấy kết quả, rồi chia commit FE theo từng luồng.
 
+### Repo GitHub và nhánh cần mở
+
+- **Apro** là repo chính. Lấy backend NestJS và tạo nhánh tích hợp từ `main`. Xem riêng nhánh `feat/frontend-handoff` để lấy prompt, adapter và FE tham chiếu. [Repo Apro](https://github.com/ChauKimLuong/Apro) · [Backend Apro trên main](https://github.com/ChauKimLuong/Apro/tree/main/backend) · [Nhánh FE bàn giao](https://github.com/ChauKimLuong/Apro/tree/feat/frontend-handoff)
+- **ProjectDemo** có repo GitHub tên `ChauKimLuong/test`. Thư mục local thường đặt tên `PrjectDemo`. Mở nhánh hoặc checkout chứa UI mới nhất của Quân, bao gồm các sửa đổi local Quân muốn tích hợp. [Repo ProjectDemo](https://github.com/ChauKimLuong/test)
+
+Nếu chưa có repo trên máy, clone repo còn thiếu vào thư mục riêng. Nếu đã có checkout của Quân thì dùng checkout đó để giữ đúng bản UI đang làm.
+
+```bash
+git clone https://github.com/ChauKimLuong/Apro.git Apro
+git clone https://github.com/ChauKimLuong/test.git PrjectDemo
+```
+
 ### Ba nguồn mã và cách dùng
 
 | Nguồn | Cách dùng |
