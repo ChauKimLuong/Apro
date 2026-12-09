@@ -1,0 +1,109 @@
+'use client';
+
+import { TbBriefcase, TbCheck, TbUser } from 'react-icons/tb';
+import { Avatar, PageHeader } from '@/components/shared';
+import { useSession } from '@/features/auth/hooks/use-session';
+import '@/components/shared/directory-page.css';
+import './settings.css';
+
+export function Profile() {
+  const { actor, session } = useSession();
+  return (
+    <section className="directory-page account-profile" aria-label="Hồ sơ cá nhân">
+      <PageHeader hideTitle title="Hồ sơ cá nhân" />
+      <div className="account-profile-sheet panel cloud-surface">
+        <div className="profile-overview">
+          <div className="account-identity">
+            <Avatar name={actor.fullName} />
+            <div>
+              <h2>{actor.fullName}</h2>
+              <p>{actor.email}</p>
+            </div>
+          </div>
+          <section className="profile-information" aria-labelledby="profile-title">
+            <div className="account-section-heading">
+              <span className="account-section-icon">
+                <TbUser size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="profile-title">Thông tin cá nhân</h2>
+              </div>
+            </div>
+            <dl className="account-profile-facts">
+              <div>
+                <dt>Đơn vị</dt>
+                <dd>{actor.unitName}</dd>
+              </div>
+              <div>
+                <dt>Chức danh</dt>
+                <dd>{actor.positionName}</dd>
+              </div>
+              <div>
+                <dt>Vai trò hiện tại</dt>
+                <dd className="tag-wrap">
+                  {actor.roles.length
+                    ? actor.roles.map((role) => (
+                        <span className="tag" key={role}>
+                          {role}
+                        </span>
+                      ))
+                    : 'Chưa được cấp vai trò'}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+        <div className="profile-details-grid">
+          <section className="account-panel" aria-labelledby="assignments-title">
+            <div className="account-section-heading">
+              <span className="account-section-icon">
+                <TbBriefcase size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="assignments-title">Phân công làm việc</h2>
+                <p>Các vị trí đang được cấp cho tài khoản của bạn</p>
+              </div>
+            </div>
+            <ul className="profile-assignments">
+              {(session?.assignments.length
+                ? session.assignments
+                : [
+                    {
+                      id: actor.assignmentId,
+                      positionName: actor.positionName,
+                      unitName: actor.unitName,
+                      isPrimary: false,
+                    },
+                  ]
+              ).map((assignment) => (
+                <li key={assignment.id} data-current={assignment.id === actor.assignmentId}>
+                  <span className="profile-assignment-icon">
+                    <TbBriefcase size={19} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong>{assignment.positionName}</strong>
+                    <span>{assignment.unitName}</span>
+                    {assignment.isPrimary && <small>Phân công chính</small>}
+                  </div>
+                  {assignment.id === actor.assignmentId && (
+                    <span className="profile-current">
+                      <TbCheck size={14} aria-hidden="true" /> Đang sử dụng
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {(session?.assignments.length ?? 0) > 1 && (
+              <p className="account-helper">
+                Để chuyển phân công, mở menu tài khoản và chọn “Chuyển phân công”.
+              </p>
+            )}
+          </section>
+        </div>
+        <p className="account-helper profile-note">
+          Liên hệ quản trị viên khi cần cập nhật họ tên, email hoặc thông tin phân công.
+        </p>
+      </div>
+    </section>
+  );
+}

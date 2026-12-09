@@ -1,0 +1,40 @@
+.column-resizer {
+  position: relative;
+  min-height: 0;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  background: white;
+}
+.column-resizer::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 3px;
+  width: 1px;
+  background: var(--border);
+}
+.column-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 4px;
+  height: 36px;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: #b5c4d8;
+}
+.column-resizer:hover,
+.column-resizer:focus-visible,
+.column-resizer[data-dragging='true'] {
+  background: #eaf2ff;
+}
+.column-resizer:hover::after,
+.column-resizer:focus-visible::after,
+.column-resizer[data-dragging='true']::after {
+  background: var(--primary);
+}
+.column-resizer:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}

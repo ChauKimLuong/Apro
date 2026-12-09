@@ -1,0 +1,56 @@
+.help-popover {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.help-popover-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.help-popover-trigger:hover,
+.help-popover-trigger[aria-expanded='true'] {
+  background: #edf3fc;
+  color: var(--primary);
+}
+.help-popover-content {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  inset-inline-start: 0;
+  width: min(170px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 6px 18px #17345318;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.modal > header:has(.help-popover) {
+  position: relative;
+}
+
+.modal .modal-header-actions .help-popover {
+  position: static;
+}
+
+.modal .modal-header-actions .help-popover-trigger {
+  width: 38px;
+  height: 38px;
+}
+
+.modal .modal-header-actions .help-popover-content {
+  inset-inline: auto 0;
+  width: min(260px, 100%);
+  font-size: 12px;
+}

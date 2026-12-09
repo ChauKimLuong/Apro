@@ -1,0 +1,144 @@
+'use client';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { TbBell, TbX } from 'react-icons/tb';
+import { api } from '@/lib/api/client';
+import { useSession } from '@/features/auth/hooks/use-session';
+import type { NotificationItem } from './types';
+
+type ApiNotification = {
+  id: string; type: string; title: string; message: string;
+  createdAt: string; readAt: string | null; requestId: string | null; approvalTaskId: string | null;
+};
+type Inbox = { data: ApiNotification[]; unreadCount: number };
+type Resource = {
+  data: NotificationItem[] | null;
+  unread: number;
+  loading: boolean;
+  error: string;
+  reload: () => void;
+  markRead: (item: NotificationItem) => Promise<void>;
+  open: (item: NotificationItem) => Promise<void>;
+};
+const NotificationsContext = createContext<Resource | null>(null);
+
+export function NotificationsProvider({ children, seen }: { children: ReactNode; seen: Map<string, Set<string>> }) {
+  const { actor } = useSession();
+  const router = useRouter();
+  const assignment = actor.assignmentId;
+  const [data, setData] = useState<NotificationItem[] | null>(null);
+  const [unread, setUnread] = useState(0);
+  const [error, setError] = useState('');
+  const [noticeError, setNoticeError] = useState('');
+  const [loading, setLoading] = useState(!!assignment);
+  const [queue, setQueue] = useState<NotificationItem[]>([]);
+  const refresh = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (!assignment) return;
+    const lifecycle = new AbortController();
+    let inFlight = false;
+    let trailing = false;
+    let lastStarted = 0;
+    const load = async (force = false) => {
+      if (lifecycle.signal.aborted) return;
+      if (inFlight) {
+        trailing ||= force;
+        return;
+      }
+      if (!force && (document.visibilityState !== 'visible' || Date.now() - lastStarted < 250)) return;
+      inFlight = true;
+      lastStarted = Date.now();
+      try {
+        const result = await api<Inbox>('notifications', 'GET', undefined, { signal: lifecycle.signal });
+        if (lifecycle.signal.aborted) return;
+        const items = result.data.map((item): NotificationItem => ({
+          id: item.id, type: item.type, title: item.title, message: item.message,
+          created_at: item.createdAt, read_at: item.readAt, request_id: item.requestId, approval_task_id: item.approvalTaskId,
+        }));
+        const known = seen.get(assignment);
+        const fresh = known ? items.filter((item) => item.type === 'APPROVAL_REQUIRED' &&
+          item.approval_task_id && !item.read_at && !known.has(item.id)).reverse() : [];
+        const ids = known ?? new Set<string>();
+        for (const item of items) ids.add(item.id);
+        seen.set(assignment, ids);
+        if (fresh.length) setQueue((previous) => [...previous, ...fresh]);
+        setData(items);
+        setUnread(result.unreadCount);
+        setError('');
+      } catch (failure) {
+        if (!lifecycle.signal.aborted) setError((failure as Error).message);
+      } finally {
+        inFlight = false;
+        if (!lifecycle.signal.aborted) setLoading(false);
+        if (trailing) {
+          trailing = false;
+          void load(true);
+        }
+      }
+    };
+    const visible = () => void load();
+    const changed = () => void load(true);
+    refresh.current = visible;
+    changed();
+    const timer = window.setInterval(visible, 5000);
+    window.addEventListener('focus', visible);
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('flowpilot:notifications-changed', changed);
+    return () => {
+      lifecycle.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', visible);
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('flowpilot:notifications-changed', changed);
+      refresh.current = () => {};
+    };
+  }, [assignment, seen]);
+
+  const reload = useCallback(() => refresh.current(), []);
+  const markRead = async (item: NotificationItem) => {
+    if (item.read_at) return;
+    const { data } = await api<{ data: ApiNotification }>('notifications/' + item.id + '/read', 'PATCH');
+    setData((previous) => previous?.map((row) => row.id === item.id ? { ...row, read_at: data.readAt } : row) ?? null);
+    window.dispatchEvent(new Event('flowpilot:notifications-changed'));
+  };
+  const open = async (item: NotificationItem) => {
+    await markRead(item);
+    if (item.approval_task_id && item.type.startsWith('APPROVAL_')) router.push('/inbox/' + item.approval_task_id);
+    else if (item.request_id) router.push('/requests/' + item.request_id);
+  };
+
+  const notice = queue[0];
+  const noticeId = notice?.id;
+  const dismiss = useCallback(() => {
+    setNoticeError('');
+    setQueue((previous) => previous.filter((item) => item.id !== noticeId));
+  }, [noticeId]);
+  useEffect(() => {
+    if (!noticeId) return;
+    const timer = setTimeout(dismiss, 8000);
+    return () => clearTimeout(timer);
+  }, [noticeId, dismiss]);
+
+  return (
+    <NotificationsContext.Provider value={{ data, unread, loading, error, reload, markRead, open }}>
+      {children}
+      {notice && (
+        <aside className="toast no-print" aria-label="Thông báo duyệt mới" data-notification-id={notice.id}>
+          <TbBell size={21} aria-hidden="true" />
+          <span role="status">{noticeError || notice.title}</span>
+          <button type="button" onClick={() => void open(notice).then(dismiss).catch((failure: Error) => setNoticeError(failure.message))}>
+            Xem nhiệm vụ
+          </button>
+          <button type="button" aria-label="Đóng thông báo duyệt" onClick={dismiss}><TbX /></button>
+        </aside>
+      )}
+    </NotificationsContext.Provider>
+  );
+}
+
+export function useNotifications() {
+  const resource = useContext(NotificationsContext);
+  if (!resource) throw new Error('NotificationsProvider is required');
+  return resource;
+}

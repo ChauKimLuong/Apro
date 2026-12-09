@@ -1,0 +1,38 @@
+import type { Field, Template } from './types';
+import { api } from '@/lib/api/client';
+
+export type LeaveDaysConfig = { startFieldKey: string; endFieldKey: string; method: 'WEEKDAYS' };
+export type ApiField = {
+  id?: string; key: string; label: string; type: string;
+  isRequired: boolean; options?: string[]; order?: number; sortOrder?: number;
+};
+type ActiveTemplate = { id: string; version: number; code?: string; name: string; leaveDaysConfig?: LeaveDaysConfig | null;
+  fields?: ApiField[]; fieldCount?: number; canCreateRequest?: boolean; canSubmitRequest?: boolean;
+};
+
+export function toField(field: ApiField): Field {
+  return {
+    id: field.id, key: field.key, label: field.label, type: field.type,
+    is_required: field.isRequired, options: field.options ?? [],
+    full_width: field.type === 'TEXTAREA', sort_order: field.sortOrder ?? field.order,
+  };
+}
+
+function toTemplate(form: ActiveTemplate): Template {
+  return {
+    id: form.id, code: form.code ?? '', name: form.name, version: form.version, status: 'ACTIVE',
+    description: '', can_edit: false, workflow_id: '', workflow_status: 'ACTIVE', approver_type: '',
+    request_count: 0, fields: (form.fields ?? []).map(toField),
+    leaveDaysConfig: form.leaveDaysConfig, canSubmitRequest: form.canSubmitRequest,
+  };
+}
+
+export async function loadActiveTemplates(_path: string, signal?: AbortSignal) {
+  const { data } = await api<{ data: ActiveTemplate[] }>('form-templates/active', 'GET', undefined, { signal });
+  return data.map(toTemplate);
+}
+
+export async function loadActiveTemplate(id: string, signal?: AbortSignal) {
+  const { data } = await api<{ data: ActiveTemplate }>('form-templates/active/' + encodeURIComponent(id), 'GET', undefined, { signal });
+  return toTemplate(data);
+}
