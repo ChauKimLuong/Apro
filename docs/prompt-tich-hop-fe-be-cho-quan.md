@@ -31,28 +31,9 @@ git restore --source=origin/feat/frontend-handoff -- frontend
 
 Dùng Node.js 24 và các lockfile đã có. Chạy BE, Vite và Next ở terminal riêng. Kiểm tra cổng đang dùng trước khi khởi động thêm tiến trình.
 
-### NestJS và dữ liệu Công ty A
+### Biến môi trường
 
-```bash
-cd backend
-[ -f .env ] || cp .env.example .env
-# Đặt DATABASE_URL trỏ đến PostgreSQL local. Đặt SEED_USER_PASSWORD và
-# SEED_PROVISIONING_PASSWORD trong .env local, mỗi mật khẩu từ 12 ký tự
-# và tối đa 72 byte. Giữ mật khẩu và .env ngoài Git.
-docker compose up -d
-npm ci
-npx prisma migrate deploy
-npx prisma generate
-npm run build
-npx prisma db seed
-node --env-file=.env prisma/seed-provisioning.cjs
-PORT=3005 npm run start:dev
-```
-
-- Chỉ chạy seed đầy đủ trên database dev được phép thêm/cập nhật dữ liệu mẫu. Với một DB mới, seed phân quyền tạo Công ty A, tài khoản và phân công ví dụ. Lấy mật khẩu seed từ cấu hình local. Nếu tài khoản đã có và đã đổi mật khẩu, dùng mật khẩu hiện tại hoặc tạo DB test riêng.
-- Các tài khoản cho ca chính là `an@example.test`, `ha@example.test` và `dung@example.test`. An chuẩn bị mẫu và quy trình, Hà gửi đơn bằng phân công Phòng Công nghệ thông tin, Dũng duyệt bằng phân công quản lý trực tiếp của Hà. Xác nhận các quan hệ và quyền qua hồ sơ/phân công trước khi chạy.
-- Mailpit phục vụ các ca cấp tài khoản và quên mật khẩu, tại `http://127.0.0.1:8025` với Compose mặc định. Thông báo duyệt là thông báo trong ứng dụng.
-- Các file `.http` cũ có thể đặt cổng riêng. Đổi `baseUrl` sang cổng Nest thực tế, ví dụ `http://127.0.0.1:3005`.
+Hướng dẫn khởi động NestJS cùng database nằm ở mục [Seed dữ liệu test cho Quân](#seed-dữ-liệu-test-cho-quân). Mailpit phục vụ cấp tài khoản và quên mật khẩu tại `http://127.0.0.1:8025` với Compose mặc định. Các file `.http` cũ có thể đặt cổng riêng. Đổi `baseUrl` sang cổng Nest thực tế, ví dụ `http://127.0.0.1:3005`.
 
 ### FE tham chiếu
 
@@ -72,6 +53,76 @@ npm run dev -- --hostname 127.0.0.1 --port 3010
 ```
 
 Đặt `APRO_PREVIEW_API_URL=http://127.0.0.1:3005` và `NEXT_PUBLIC_APRO_WORKSPACE_URL=http://127.0.0.1:5174` trong `frontend/orva-preview/.env.local` nếu dùng cả preview và màn nhúng. Dùng nhất quán `127.0.0.1` trong các URL local.
+
+## Seed dữ liệu test cho Quân
+
+### Nếu Quân dùng chung backend
+
+Dùng luôn các tài khoản và dữ liệu mẫu ở backend chung. Người vận hành backend chuẩn bị dữ liệu **một lần**. Quân cấu hình proxy FE trỏ tới API đó rồi đăng nhập bằng tài khoản test được cấp. Trên hai trình duyệt, một người dùng Hà, người còn lại dùng Dũng. Dữ liệu chỉ xuất hiện ở cả hai FE khi chúng gọi cùng backend. Seed hai bản local độc lập sẽ cho cùng cơ cấu và tài khoản mẫu, mỗi máy vẫn có đơn và thông báo riêng.
+
+### Nếu Quân chạy backend và PostgreSQL local riêng
+
+Chạy từ checkout dựa trên `origin/main`. Dùng database dev của Apro. Nếu máy đã có Compose volume của Apro, giữ thông tin kết nối đang dùng với volume đó. `.env.example` có URL mặc định cho Docker Compose với PostgreSQL ở `127.0.0.1:5434` và DB `apro`. Nếu dùng PostgreSQL riêng, chỉnh `DATABASE_URL` tương ứng.
+
+**1. Tạo cấu hình local và chuẩn bị schema**
+
+```bash
+cd backend
+[ -f .env ] || cp .env.example .env
+```
+
+Mở `backend/.env` và chọn hai mật khẩu test riêng, mỗi mật khẩu tối thiểu 12 ký tự và tối đa 72 byte. `SEED_USER_PASSWORD` dùng cho hai tài khoản kiểm thử auth. `SEED_PROVISIONING_PASSWORD` dùng cho các tài khoản Công ty A mới tạo, gồm An, Hà và Dũng. Giữ mật khẩu trong `.env` local. Nếu test quên mật khẩu, đặt thêm `PASSWORD_RESET_OTP_SECRET` là 64 ký tự hex. Có thể tạo giá trị local bằng `node -p "require('node:crypto').randomBytes(32).toString('hex')"`.
+
+```bash
+docker compose up -d
+docker compose ps
+npm ci
+npx prisma migrate deploy
+npx prisma generate
+npm run build
+```
+
+Đợi dịch vụ `db` ở trạng thái `healthy` trước khi chạy migration. Build tạo Prisma Client đã biên dịch ở `dist/generated/prisma` mà hai script seed nạp.
+
+**2. Seed tài khoản, cơ cấu và phân quyền**
+
+```bash
+npx prisma db seed
+node --env-file=.env prisma/seed-provisioning.cjs
+PORT=3005 npm run start:dev
+```
+
+- `npx prisma db seed` gọi `prisma/seed.cjs`, nạp danh mục quyền và tạo `active@example.test`, `locked@example.test`. Chạy lại cập nhật mật khẩu của hai tài khoản auth này theo `SEED_USER_PASSWORD`.
+- `prisma/seed-provisioning.cjs` tạo Công ty A, Khối Công nghệ, Phòng Công nghệ thông tin, chức danh, phân công, quan hệ quản lý và các vai trò mẫu. Script hiện yêu cầu host PostgreSQL local. Với tài khoản Công ty A đã có, lần seed lại giữ mật khẩu hiện tại. Đổi `SEED_PROVISIONING_PASSWORD` chỉ tác động tới tài khoản được tạo mới.
+- Bản seed Prisma không có mẫu nghỉ phép đã xuất bản, workflow nghỉ phép đã kích hoạt hoặc đơn đã gửi. Chuẩn bị mẫu và workflow bằng tài khoản An theo mục [Ca bắt buộc Hà gửi đơn → Dũng duyệt](#ca-bắt-buộc-hà-gửi-đơn--dũng-duyệt) ở dưới. Dùng API thật để chạy ca và tạo dữ liệu, để backend tự phát sinh task, nhật ký và thông báo. Chỉ tạo thêm mẫu khi chưa có fixture phù hợp.
+
+| Tài khoản test | Phân công seed | Dùng để kiểm tra |
+| --- | --- | --- |
+| `an@example.test` | CEO · Công ty A | `SYSTEM_ADMIN` toàn tổ chức. Chuẩn bị và xuất bản mẫu, tạo và kích hoạt workflow. |
+| `ha@example.test` | Phó phòng · Phòng Công nghệ thông tin | `REQUESTER`. Tạo và gửi đơn, xem đơn và tiến trình của mình. Quản lý trực tiếp là Dũng. |
+| `dung@example.test` | Trưởng phòng · Phòng Công nghệ thông tin | `REQUEST_APPROVER`. Nhận rồi duyệt hoặc từ chối task được giao cho phân công này. |
+| `chi@example.test` | Nhân viên · Khối Công nghệ | Ca kiểm tra không có quyền duyệt của Dũng. |
+
+**3. Kiểm tra nhanh sau seed**
+
+1. Đăng nhập từng tài khoản cần test qua `POST /auth/login`. Kiểm tra `GET /auth/me` trả đúng người, rồi lấy phân công và quyền thật qua `GET /employee-assignments/me` và `GET /employee-assignments/me/access`.
+2. Xác nhận Hà có `REQUEST_CREATE` và `REQUEST_SUBMIT` ở phân công Phòng CNTT. Dũng có `REQUEST_APPROVE` và `REQUEST_REJECT` ở phân công Trưởng phòng CNTT. An có `FORM_REVIEW` và `WORKFLOW_MANAGE`. Nếu vừa seed database test mới, dùng mật khẩu provisioning đã đặt ở bước 1.
+3. Sau khi An kích hoạt workflow một bước với `DIRECT_MANAGER`, Hà gửi đơn thử. Dùng `taskId` từ hàng chờ của Dũng đối chiếu với `approvalTaskId` của thông báo. Lấy ID từ API. Các ID trong file `.http` chỉ dùng đối chiếu fixture mẫu.
+
+Nếu dữ liệu Công ty A đã có và chỉ cần bổ sung các lượt cấp mẫu đang thiếu, script có các chế độ nhỏ hơn. Chọn lệnh theo mục đích. Hai lệnh cấp vai trò riêng cần các phân công mẫu đã tồn tại và dùng lượt cấp cố định, nên lượt đã thu hồi phải được cấp lại theo luồng quản trị.
+
+```bash
+# Danh mục quyền và vai trò mặc định
+node --env-file=.env prisma/seed-provisioning.cjs --permissions-only
+
+# Vai trò lập đơn của An và Hà
+node --env-file=.env prisma/seed-provisioning.cjs --requester-only
+
+# Vai trò duyệt đơn của An, Bình, Quang và Dũng
+node --env-file=.env prisma/seed-provisioning.cjs --approvers-only
+```
+
+Đọc mã gốc khi cần đối chiếu [seed auth](../backend/prisma/seed.cjs), [seed cấp quyền và cơ cấu](../backend/prisma/seed-provisioning.cjs) và [danh sách nhân sự Công ty A](../backend/prisma/seed-organization-example.cjs).
 
 ## Cookie đăng nhập và phân công
 
