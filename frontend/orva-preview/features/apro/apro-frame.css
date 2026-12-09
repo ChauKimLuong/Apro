@@ -1,0 +1,14 @@
+.apro-workspace-frame {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  scroll-margin-top: 24px;
+}
+
+.apro-frame-loading {
+  min-height: 120px;
+  padding-block: 12px;
+  color: var(--muted);
+}

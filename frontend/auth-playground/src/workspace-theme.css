@@ -1,0 +1,368 @@
+@font-face {
+  font-family: 'Apro Workspace';
+  src: url('../../orva-preview/app/fonts/BeVietnamPro-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Apro Workspace';
+  src: url('../../orva-preview/app/fonts/BeVietnamPro-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Apro Workspace';
+  src: url('../../orva-preview/app/fonts/BeVietnamPro-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+html[data-apro-embedded] {
+  color-scheme: light;
+  font-family: 'Apro Workspace', 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: transparent;
+  line-height: 1.55;
+  font-size: 14px;
+  overflow: hidden;
+  --ink: #172b45;
+  --muted: #63748a;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --line: #dce8f6;
+  --strong-line: #c6d2e1;
+  --surface: #fff;
+  --surface-subtle: #f5f8fc;
+  --surface-hover: #f0f6ff;
+  --accent-surface: #eaf2ff;
+  --good-ink: #16704a;
+  --good-surface: #e9f6ef;
+  --danger-ink: #a63545;
+  --danger-surface: #fff0f2;
+  --radius: 16px;
+  --workspace-shadow: 0 10px 26px -18px #2b66a75c, 0 2px 6px #17345306;
+}
+
+html[data-apro-embedded][data-apro-theme='dark'] {
+  color-scheme: dark;
+  --ink: #e6edf7;
+  --muted: #a2b1c6;
+  --accent: #8bb5ff;
+  --accent-hover: #496acb;
+  --line: #2c4059;
+  --strong-line: #425570;
+  --surface: #172334;
+  --surface-subtle: #1b283b;
+  --surface-hover: #1c2e46;
+  --accent-surface: #213956;
+  --good-ink: #77d6aa;
+  --good-surface: #1e372f;
+  --danger-ink: #ffa4a4;
+  --danger-surface: #42252f;
+  --workspace-shadow: 0 12px 32px -18px #010914b8;
+}
+
+html[data-apro-embedded] body {
+  min-width: 0;
+}
+
+.workspace-embedded .workspace-main,
+.workspace-frame-state {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 12px;
+}
+
+.workspace-frame-state {
+  padding: 16px 0;
+  color: var(--muted);
+}
+
+.workspace-embedded .page-heading {
+  margin-bottom: 19px;
+}
+
+.workspace-embedded .page-heading h1 {
+  margin: 0;
+  font-size: clamp(23px, 2.5vw, 30px);
+  line-height: 1.24;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+
+.workspace-embedded .page-heading p {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.workspace-embedded .card {
+  min-width: 0;
+  padding: clamp(14px, 2vw, 22px);
+  border-color: var(--line);
+  box-shadow: var(--workspace-shadow);
+}
+
+.workspace-embedded .card h2 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.workspace-embedded :is(.directory-toolbar, .organization-unit-actions, .template-management-actions) {
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 8px;
+}
+
+.workspace-embedded .directory-toolbar > button {
+  flex-shrink: 0;
+}
+
+.workspace-embedded :is(.primary, .secondary) {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 7px 13px;
+  border-radius: 8px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.workspace-embedded .primary {
+  width: auto;
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.workspace-embedded .primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.workspace-embedded .secondary {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--strong-line);
+}
+
+.workspace-embedded .secondary:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.workspace-embedded .status-lock-action:not(:disabled) {
+  color: var(--danger-ink);
+}
+
+.workspace-embedded .status-lock-action:hover:not(:disabled) {
+  color: var(--danger-ink);
+  background: var(--danger-surface);
+  border-color: var(--danger-ink);
+}
+
+.workspace-embedded button:disabled:not([aria-busy='true']) {
+  cursor: not-allowed;
+}
+
+.workspace-embedded :is(button, a, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.workspace-embedded .page-heading h1:focus {
+  outline: none;
+}
+
+.workspace-embedded :is(.back, .text-link, .visibility) {
+  color: var(--accent);
+}
+
+.workspace-embedded .back {
+  min-height: 33px;
+  margin-bottom: 5px;
+}
+
+.workspace-embedded .visibility:hover {
+  background: var(--surface-hover);
+}
+
+.workspace-embedded :is(.field input, .field select, .field textarea, .wf-search input) {
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid var(--strong-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.workspace-embedded .field .password-input {
+  padding-right: 64px;
+}
+
+.workspace-embedded .field :is(input[type='checkbox'], input[type='radio']) {
+  width: auto;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+
+.workspace-embedded .field [aria-invalid='true'] {
+  border-color: var(--danger-ink);
+}
+
+.workspace-embedded :is(.field-error, .notice-error) {
+  color: var(--danger-ink);
+}
+
+.workspace-embedded .notice-error {
+  background: var(--danger-surface);
+}
+
+.workspace-embedded .notice-success {
+  color: var(--good-ink);
+  background: var(--good-surface);
+}
+
+.workspace-embedded :is(.form-template-views, .organization-views, .role-catalog-tabs) {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 14px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-hover);
+}
+
+.workspace-embedded :is(.form-template-views, .organization-views, .role-catalog-tabs) button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.workspace-embedded :is(.form-template-views, .organization-views, .role-catalog-tabs) button[aria-pressed='true'] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--accent);
+  box-shadow: var(--workspace-shadow);
+}
+
+.workspace-embedded .directory-table-wrap {
+  max-width: 100%;
+  border-color: var(--line);
+  border-radius: 10px;
+}
+
+.workspace-embedded .directory-table {
+  background: var(--surface);
+}
+
+.workspace-embedded .directory-table thead {
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+
+.workspace-embedded .directory-table :is(th, td) {
+  padding: 10px 13px;
+  border-color: var(--line);
+}
+
+.workspace-embedded .directory-table tbody > tr:hover {
+  background: var(--surface-subtle);
+}
+
+.workspace-embedded .directory-status {
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: var(--surface-hover);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.workspace-embedded .directory-status[data-status='ACTIVE'] {
+  background: var(--good-surface);
+  color: var(--good-ink);
+}
+
+.workspace-embedded .directory-status[data-status='LOCKED'] {
+  background: var(--danger-surface);
+  color: var(--danger-ink);
+}
+
+.workspace-embedded :is(
+  .employee-status-confirm, .organization-unit, .organization-chart-node,
+  .organization-chart-person, .concurrent-assignment-form, .assignment-item,
+  .template-preview-field, .template-palette-item, .template-preset-card,
+  .template-sheet, .template-workbench > *, .template-inspector,
+  .request-progress-steps > li, .request-progress-tasks > li,
+  .role-create-form, .role-create-permission, .role-create-permissions,
+  .wf-panel, .wf-node, .wf-approver-input, .wf-rules
+) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.workspace-embedded :is(
+  .template-canvas, .template-palette-mark, .template-review-note,
+  .organization-chart-note, .wf-flow, .wf-number, .wf-approvers > li
+) {
+  background-color: var(--surface-hover);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.workspace-embedded :is(
+  .template-preview-field[aria-pressed='true'],
+  .wf-node[aria-pressed='true'],
+  .role-create-permission:has(input:checked)
+) {
+  background-color: var(--accent-surface);
+  border-color: var(--accent);
+}
+
+.workspace-embedded .wf-workspace {
+  --wf-navy: var(--ink);
+  --wf-blue: var(--accent);
+  --wf-bg: var(--surface-hover);
+  --wf-border: var(--line);
+  --wf-muted: var(--muted);
+}
+
+.workspace-embedded .wf-catalog-toolbar {
+  align-items: end;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--workspace-shadow);
+}
+
+.workspace-embedded .wf-empty {
+  border-color: var(--strong-line);
+  background: var(--surface-subtle);
+}
+
+.workspace-embedded .audit-directory .form {
+  width: min(100%, 540px);
+}
+
+.workspace-embedded .audit-directory .form > .primary {
+  justify-self: start;
+}
+
+.workspace-embedded .position-status-dialog:modal {
+  inset: auto;
+  top: calc(var(--apro-visible-start, 0px) + var(--apro-visible-height, 100vh) / 2);
+  left: 50%;
+  translate: -50% -50%;
+  max-height: calc(var(--apro-visible-height, 100vh) - 32px);
+  margin: 0;
+  overflow: auto;
+}

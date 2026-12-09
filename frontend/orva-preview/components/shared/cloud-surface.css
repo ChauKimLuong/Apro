@@ -1,0 +1,36 @@
+@media screen {
+  .workspace-shell :is(.cloud-surface, .cloud-card) {
+    border: 1px solid var(--cloud-border);
+    border-radius: var(--cloud-radius);
+    background: var(--cloud-panel);
+    box-shadow: var(--cloud-shadow);
+  }
+
+  .workspace-shell .cloud-card {
+    border-radius: 24px 38px 24px 32px;
+    background:
+      radial-gradient(ellipse 69% 65% at 102% 112%, var(--cloud-accent), transparent),
+      radial-gradient(ellipse 65% 82% at 75% 114%, var(--cloud-tint), transparent),
+      var(--cloud-panel);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  }
+
+  .workspace-shell .cloud-card:where(:hover, :focus-within) {
+    border-color: color-mix(in srgb, var(--primary) 28%, var(--cloud-border));
+    box-shadow: 0 17px 36px -20px color-mix(in srgb, var(--primary) 55%, transparent);
+  }
+
+  .workspace-shell .cloud-card:hover {
+    transform: translateY(-2px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .workspace-shell .cloud-card {
+      transition: none;
+    }
+
+    .workspace-shell .cloud-card:hover {
+      transform: none;
+    }
+  }
+}

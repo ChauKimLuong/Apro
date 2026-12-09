@@ -1,0 +1,23 @@
+.approval-notice {
+  bottom: 90px;
+}
+
+.approval-notice p {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+
+.approval-notice .approval-notice-open {
+  min-height: 34px;
+  margin-left: 4px;
+  padding: 5px 9px;
+  border: 1px solid #b9cce0;
+  border-radius: 6px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.approval-notice button[aria-label] {
+  margin-left: 0;
+}

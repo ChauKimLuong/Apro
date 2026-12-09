@@ -1,0 +1,138 @@
+.activity-audit .directory-toolbar .filter-select {
+  flex-basis: 280px;
+}
+.audit-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border);
+}
+.audit-results-heading h2 {
+  font-size: 14px;
+}
+.audit-results-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.audit-events {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+.audit-event {
+  display: flex;
+  align-items: start;
+  gap: 14px;
+  padding: clamp(12px, 1.6vw, 20px);
+  border: 1px solid var(--cloud-border);
+  border-radius: var(--cloud-control-radius);
+  background: color-mix(in srgb, var(--cloud-tint) 45%, var(--cloud-panel));
+}
+.audit-event-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border: 1px solid #e0e9f7;
+  border-radius: 10px;
+  background: #edf4ff;
+  color: #3264ae;
+}
+.audit-event-content {
+  flex: 1;
+  min-width: 0;
+}
+.audit-event-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.audit-event-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.audit-event-heading time {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.audit-event-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.audit-event-meta strong {
+  color: #455d7b;
+  font-weight: 500;
+}
+.audit-event-meta > span {
+  overflow-wrap: anywhere;
+}
+.audit-request-link {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #eff5ff;
+  color: var(--primary);
+  font-size: 11px;
+}
+.audit-request-link:hover {
+  background: #e0ecff;
+  text-decoration: underline;
+}
+.audit-event-details {
+  margin-top: 10px;
+  font-size: 12px;
+}
+.audit-event-details summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: #4e6d98;
+  cursor: pointer;
+}
+.audit-event-details summary:hover {
+  color: var(--primary);
+}
+.audit-event-details dl {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.audit-event-details dl > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.3fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.audit-event-details dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.audit-event-details dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.audit-event-details pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 11px;
+}
+.audit-results > .empty {
+  padding: 56px 24px;
+}

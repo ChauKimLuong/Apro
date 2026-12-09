@@ -1,0 +1,238 @@
+# Prompt cho Codex tích hợp frontend Apro
+
+Quân có thể gửi toàn bộ nội dung từ mục **Nhiệm vụ** đến hết file này cho Codex trong chat đang mở repo Apro.
+
+## Nhiệm vụ
+
+Tích hợp UI Apro mà Quân đang làm với backend NestJS của [Apro](https://github.com/ChauKimLuong/Apro) trên `origin/main`. Giữ giao diện desktop nền trắng, bố cục và thành phần Quân đã làm. Thay dữ liệu giả bằng API thật theo từng luồng, chạy ca xuyên suốt Hà gửi đơn → Dũng nhận thông báo → Dũng duyệt, rồi commit theo từng phần. Đọc `AGENTS.md` ở các thư mục liên quan trước khi sửa.
+
+- Backend chuẩn nằm trên `origin/main`. Mốc dùng để viết tài liệu này là `ebeac66`, đã gồm tệp đính kèm theo vòng gửi và thông tin người duyệt. Sau khi fetch, dùng controller, DTO và ca test của `main` mới nhất làm căn cứ nếu hợp đồng có thay đổi.
+- [Nhánh bàn giao `feat/frontend-handoff`](https://github.com/ChauKimLuong/Apro/tree/feat/frontend-handoff) có `frontend/orva-preview` là giao diện Next.js đã chỉnh tên Apro và `frontend/auth-playground` là bản Vite để đối chiếu các luồng dùng API thật. Next preview hiện có proxy, một số dữ liệu demo và màn nhúng Vite. Dùng chúng để tra UI và hợp đồng gọi API. Khi nối một màn vào backend, chuyển màn đó sang đường gọi API thống nhất, bỏ đường đọc PostgreSQL trực tiếp và dữ liệu demo của màn đó.
+- Lấy công việc hiện có của Quân làm điểm bắt đầu. So sánh trước khi nhập thư mục từ nhánh bàn giao. Nếu bản làm việc nằm trong repo khác, đưa các component đã chọn vào checkout của Apro sau khi rà chênh lệch. Giữ các thay đổi local của Quân.
+- Tạo nhánh tích hợp riêng, ví dụ `feat/frontend-integration`. Giữ commit tích hợp tập trung vào frontend. Nếu gặp thiếu API hoặc lỗi backend thực sự, ghi method, URL, payload đã ẩn dữ liệu nhạy cảm, kết quả và cách tái hiện chức năng. Tách phần sửa BE ra để nhóm duyệt riêng. Dừng ở các commit trên nhánh tích hợp. Việc push hoặc tạo PR thực hiện theo yêu cầu của Quân.
+
+### Lấy mã
+
+Chạy từ repo Apro trong Git Bash. Bảo toàn công việc đang làm trước khi đổi nhánh.
+
+```bash
+git status --short --branch
+git fetch origin main feat/frontend-handoff
+git log -1 --format='%h %aI %s' origin/main
+git diff --stat origin/main...origin/feat/frontend-handoff -- frontend
+git switch -c feat/frontend-integration origin/main
+
+# Chỉ dùng nếu checkout mới cần lấy nguyên bộ FE tham chiếu.
+# Nếu Quân đã có mã ở cùng đường dẫn, đối chiếu rồi lấy từng phần.
+git restore --source=origin/feat/frontend-handoff -- frontend
+```
+
+## Chạy local
+
+Dùng Node.js 24 và các lockfile đã có. Chạy BE, Vite và Next ở terminal riêng. Kiểm tra cổng đang dùng trước khi khởi động thêm tiến trình.
+
+### NestJS và dữ liệu Công ty A
+
+```bash
+cd backend
+[ -f .env ] || cp .env.example .env
+# Đặt DATABASE_URL trỏ đến PostgreSQL local. Đặt SEED_USER_PASSWORD và
+# SEED_PROVISIONING_PASSWORD trong .env local, mỗi mật khẩu từ 12 ký tự
+# và tối đa 72 byte. Giữ mật khẩu và .env ngoài Git.
+docker compose up -d
+npm ci
+npx prisma migrate deploy
+npx prisma generate
+npm run build
+npx prisma db seed
+node --env-file=.env prisma/seed-provisioning.cjs
+PORT=3005 npm run start:dev
+```
+
+- Chỉ chạy seed đầy đủ trên database dev được phép thêm/cập nhật dữ liệu mẫu. Với một DB mới, seed phân quyền tạo Công ty A, tài khoản và phân công ví dụ. Lấy mật khẩu seed từ cấu hình local. Nếu tài khoản đã có và đã đổi mật khẩu, dùng mật khẩu hiện tại hoặc tạo DB test riêng.
+- Các tài khoản cho ca chính là `an@example.test`, `ha@example.test` và `dung@example.test`. An chuẩn bị mẫu và quy trình, Hà gửi đơn bằng phân công Phòng Công nghệ thông tin, Dũng duyệt bằng phân công quản lý trực tiếp của Hà. Xác nhận các quan hệ và quyền qua hồ sơ/phân công trước khi chạy.
+- Mailpit phục vụ các ca cấp tài khoản và quên mật khẩu, tại `http://127.0.0.1:8025` với Compose mặc định. Thông báo duyệt là thông báo trong ứng dụng.
+- Các file `.http` cũ có thể đặt cổng riêng. Đổi `baseUrl` sang cổng Nest thực tế, ví dụ `http://127.0.0.1:3005`.
+
+### FE tham chiếu
+
+```bash
+# Terminal Vite, từ gốc repo
+cd frontend/auth-playground
+npm ci
+APRO_BACKEND_URL=http://127.0.0.1:3005 npm run dev -- --host 127.0.0.1 --port 5174
+```
+
+```bash
+# Terminal Next, từ gốc repo
+cd frontend/orva-preview
+npm ci
+[ -f .env.local ] || cp .env.example .env.local
+npm run dev -- --hostname 127.0.0.1 --port 3010
+```
+
+Đặt `APRO_PREVIEW_API_URL=http://127.0.0.1:3005` và `NEXT_PUBLIC_APRO_WORKSPACE_URL=http://127.0.0.1:5174` trong `frontend/orva-preview/.env.local` nếu dùng cả preview và màn nhúng. Dùng nhất quán `127.0.0.1` trong các URL local.
+
+## Cookie đăng nhập và phân công
+
+1. `POST /auth/login` gửi `{ email, password }`. Nest trả cookie phiên `apro_session` có `HttpOnly`, `SameSite=Strict`, `Path=/` và `Secure` trong production. Trình duyệt giữ cookie. Dùng `GET /auth/me` để khôi phục phiên khi tải trang và xử lý `mustChangePassword` nếu BE yêu cầu. `POST /auth/logout` thu hồi phiên và xóa cookie.
+2. Cho browser gọi một đường dẫn cùng origin, ví dụ `/api/apro/...`. Nếu dùng Next route handler hoặc dev proxy, chuyển `Cookie` sang Nest và chuyển từng `Set-Cookie` từ Nest về browser với thuộc tính gốc. Giữ nguyên HTTP method, status và body, kể cả phản hồi lỗi và tải tệp. Dùng `credentials: 'same-origin'` phía browser. Nếu kiến trúc của Quân thực sự cần gọi cross-origin, phải chốt CORS với nhóm BE và kiểm tra quy tắc cookie trên môi trường đó. `/api/...` ở preview là URL nội bộ FE. Các URL trong bảng dưới là route Nest, hiện dùng trực tiếp ở gốc.
+3. Sau login, lấy `GET /employee-assignments/me` và `GET /employee-assignments/me/access` để có danh sách phân công và vai trò/quyền trên từng phân công. Hai API này dùng cookie để xác định người dùng. Chọn một phân công có thể thao tác (`canAct`). Có thể tự chọn phân công chính khi hợp lệ nếu UI chưa có lựa chọn đã lưu. Dùng `employeeAssignmentId` của phân công đó cho `X-Employee-Assignment-Id` ở các API nghiệp vụ yêu cầu ngữ cảnh.
+4. `userId` nhận diện tài khoản, `employeeId` là tham số route hồ sơ, `employeeAssignmentId` là phân công đang thao tác. `requestId` nhận diện đơn còn `taskId` nhận diện nhiệm vụ duyệt. Lấy từng ID từ đúng API. Dùng quyền/phạm vi BE trả về cho UI và để guard của BE quyết định quyền ở mỗi request. Ví dụ, `REQUEST_CREATE` và `REQUEST_SUBMIT` phục vụ thao tác của Hà, `REQUEST_APPROVE` và `REQUEST_REJECT` phục vụ thao tác của người được giao nhiệm vụ. `FORM_REVIEW`, `FORM_MANAGE` và `AUDIT_LOG_VIEW` còn cần đúng phạm vi đơn vị. Cookie hoặc token phiên không được đưa vào localStorage hay log.
+5. Khi đổi phân công, hủy các lần tải cũ hoặc bỏ kết quả đến muộn, làm mới danh sách mẫu, đơn, hàng chờ và chuông bằng header mới. Kiểm tra lần nữa khi bấm hành động từ tab cũ. Khi logout hoặc hết phiên, xóa lựa chọn, dữ liệu cá nhân và timer polling. Khi BE trả `403`, báo đúng lỗi hoặc yêu cầu chọn lại phân công, tránh tự đưa người dùng về trang đăng nhập.
+
+Ví dụ browser gọi cùng origin. Đây là tiền tố ví dụ cho adapter của Quân.
+
+```ts
+const response = await fetch('/api/apro/approval-tasks/inbox', {
+  credentials: 'same-origin',
+  headers: { 'X-Employee-Assignment-Id': selectedAssignmentId },
+  cache: 'no-store',
+  signal,
+})
+```
+
+## Các API chính trên main
+
+Kiểm tra DTO và kiểu trả về trước khi gắn vào UI. Dùng một lớp API chung. Đọc cả phản hồi thành công dạng `{ data: ... }` lẫn cấu trúc riêng theo endpoint. Với lỗi, ưu tiên `message` tiếng Việt của BE và ánh xạ `errors[].field` nếu có. Thường gặp `401` hết phiên, `400` dữ liệu/header sai, `403` thiếu quyền hoặc sai phạm vi, `404` không có hoặc không được xem tài nguyên, `409` dữ liệu đã đổi hoặc thao tác xung đột. Giữ nội dung form khi gửi lỗi.
+
+### Tài khoản, cơ cấu và phân quyền
+
+| Việc cần nối | API Nest |
+| --- | --- |
+| Đăng nhập, xem phiên, đăng xuất | `POST /auth/login` · `GET /auth/me` · `POST /auth/logout` |
+| Đổi và đặt lại mật khẩu | `POST /auth/password` · `POST /auth/forgot-password` · `POST /auth/reset-password` |
+| Phân công và quyền của tôi | `GET /employee-assignments/me` · `GET /employee-assignments/me/access` |
+| Nhân viên và cấp tài khoản | `GET /employees` · `GET /employees/:employeeId` · `GET /users/provisioning-options` · `POST /users` · `PATCH /users/:userId/status` |
+| Phân công | `GET /employee-assignments/options` · `GET /employee-assignments/history?userId=…` · `POST /employee-assignments/primary` · `POST /employee-assignments/concurrent` · `PATCH /employee-assignments/:assignmentId/manager`, `/end` hoặc `/transfer` |
+| Tổ chức | `GET /organization/units` · `GET /organization/positions` · `GET /organization/chart`. Tạo, sửa và đổi trạng thái đi qua các route tương ứng của `/organization/units` và `/organization/positions`. |
+| Vai trò và quyền | `GET /system-roles` · `GET /system-roles/permissions` · `GET /system-roles/permissions/catalog` · `POST /system-roles` · `PATCH /system-roles/:systemRoleId` · `PATCH /system-roles/:systemRoleId/status` |
+| Cấp và thu hồi vai trò theo phân công | `GET` hoặc `POST /employee-assignments/:employeeAssignmentId/role-assignments` · `PATCH /employee-assignments/:employeeAssignmentId/role-assignments/:roleAssignmentId/revoke` |
+
+Cấp tài khoản đi qua `POST /users` với `USER_CREATE`. Luồng OTP có phản hồi chung để bảo vệ thông tin tài khoản. Dùng tên người, chức danh và đơn vị cho người dùng nhận biết. Các UUID dùng làm khóa và điều hướng.
+
+### Mẫu biểu và quy trình
+
+| Việc cần nối | API Nest |
+| --- | --- |
+| Danh mục mẫu để điền đơn | `GET /form-templates/active` · `GET /form-templates/active/:id` |
+| Tạo và sửa mẫu | `GET /form-templates/target-units` · `GET /form-templates/drafts` · `GET /form-templates/drafts/:id` · `POST /form-templates` · `PUT /form-templates/drafts/:id` · `DELETE /form-templates/drafts/:id` |
+| Gửi kiểm duyệt hoặc xuất bản trực tiếp | `POST /form-templates/drafts/:id/submit` · `POST /form-templates/drafts/:id/publish` |
+| Hàng chờ kiểm duyệt mẫu | `GET /form-templates/review-queue` · `GET /form-templates/review-queue/:id` · `POST /form-templates/:id/review` |
+| Quản lý, lịch sử, phiên bản mẫu | `GET /form-templates/manage` · `GET /form-templates/manage/:id/history` · `GET /form-templates/manage/:id/revisions` · `GET /form-templates/manage/:id/revisions/:version` · `PATCH /form-templates/:id/deactivate` · `PATCH /form-templates/:id/reactivate` |
+| Sửa mẫu đã công bố | `POST` để tạo, `GET` để xem, `PUT` để lưu hoặc `DELETE` để bỏ tại `/form-templates/manage/:id/working-draft`. Thêm `/submit` hoặc `/publish` bằng `POST`. |
+| Danh sách, chi tiết và tạo workflow | `GET /workflows?formTemplateId=…` · `GET /workflows/:workflowId` · `POST /workflows` |
+| Thay đổi workflow | `POST /workflows/:workflowId/steps` · `PATCH /workflows/:workflowId/steps/:stepId` · `DELETE /workflows/:workflowId/steps/:stepId` · `PATCH /workflows/:workflowId/steps/order` · `PUT /workflows/:workflowId/steps/:stepId/conditions` · `PATCH /workflows/:workflowId/activate` · `POST /workflows/:workflowId/drafts` |
+
+Đơn vị áp dụng của mẫu bao gồm đơn vị đó và các đơn vị con. Hiển thị nhà quản lý hoặc người có quyền kiểm duyệt đúng phạm vi theo BE. Workflow gắn với cặp `formTemplateId` và `templateVersion`. Khi template lên bản mới, hiển thị chính xác phiên bản mẫu của từng workflow và phiên bản hiện hành. Tách giao diện cấu hình người duyệt khỏi điều kiện chạy bước. Cho người dùng thường tập trung vào nội dung mẫu và nội dung đơn. Hiện phiên bản ở màn quản lý hoặc nhật ký có quyền xem.
+
+### Đơn và tệp theo vòng gửi
+
+| Việc cần nối | API Nest và dữ liệu chính |
+| --- | --- |
+| Mở màn điền mới | `GET /form-templates/active/:id` lấy các trường và phiên bản công bố. Mở form ở FE ngay. |
+| Tạo, xem và lưu nháp | `POST /requests` với `{ formTemplateId, templateVersion, values? }` · `GET /requests/drafts` · `GET /requests/:requestId/draft` · `PATCH /requests/:requestId/draft` với `{ expectedDraftVersion, values }` |
+| Gửi mới trực tiếp | `POST /requests/submit` với `{ formTemplateId, templateVersion, values, requestId? }`, trả `201`. Nếu sử dụng `requestId` cho lần gửi, giữ cùng khóa khi retry cùng payload. |
+| Gửi nội dung đang sửa của đơn nháp | `POST /requests/:requestId/submit` với `{ expectedDraftVersion, values? }`, trả `200`. Dùng `draftVersion` mới nhất mà màn hình đã đọc/lưu. |
+| Đơn đã gửi và tiến trình | `GET /requests/submitted` · `GET /requests/:requestId/submitted` · `GET /requests/:requestId/progress` · `GET /requests/:requestId/submissions/:round` |
+| Hủy và nhật ký | `PATCH /requests/:requestId/cancel` với `{ expectedStatus: 'DRAFT' \| 'PENDING' }` · `GET /requests/:requestId/audit-logs`, yêu cầu `AUDIT_LOG_VIEW` theo phạm vi |
+| Gửi mới hoặc tạo nháp kèm tệp | `POST /requests/submit-with-attachments` · `POST /requests/drafts-with-attachments`. Multipart có trường `payload` là JSON dạng chuỗi và trường `files`, lặp `files` cho nhiều tệp. |
+| Quản lý tệp ở nháp đã có | `POST /requests/:requestId/attachments`, multipart với `payload` chứa `expectedDraftVersion` · `DELETE /requests/:requestId/attachments/:attachmentId`, JSON có `expectedDraftVersion` |
+| Tải tệp | Nháp `GET /requests/:requestId/attachments/:attachmentId`. Người nộp xem theo vòng `GET /requests/:requestId/submissions/:round/attachments/:attachmentId`. Người duyệt dùng `GET /approval-tasks/:taskId/attachments/:attachmentId`. |
+
+Tệp hỗ trợ PDF, PNG và JPEG, tối đa 5 tệp trong bản làm việc và 2 MiB mỗi tệp. Khi dùng `FormData`, để browser tự đặt boundary; proxy phải chuyển cả request body và header multipart. Dùng đúng URL theo ngữ cảnh khi mở tệp. Sau khi gửi, hiển thị snapshot của vòng đã gửi. Số ngày nghỉ là trường tự tính theo cấu hình của mẫu, bao gồm ngày bắt đầu và kết thúc hợp lệ, bỏ thứ Bảy, Chủ nhật. FE xem trước, BE tính khi gửi và lưu kết quả theo vòng. Hiển thị lỗi ngay cạnh trường nếu ngày kết thúc trước ngày bắt đầu.
+
+Tại đơn đã bị từ chối, nút tạo từ đơn cũ mở một đơn mới điền sẵn các trường còn tương thích với mẫu đang dùng. Lịch sử đơn gốc giữ nguyên. Tại màn task, hiện hai thao tác **Duyệt** và **Từ chối** theo yêu cầu UI hiện hành. Dữ liệu vòng duyệt cũ vẫn đọc được theo trạng thái BE trả.
+
+### Hàng chờ duyệt và chuông
+
+| Hành động | API Nest và dữ liệu chính |
+| --- | --- |
+| Hàng chờ | `GET /approval-tasks/inbox` theo phân công, dùng `taskId` của mỗi hàng để mở chi tiết |
+| Chi tiết | `GET /approval-tasks/:taskId`, hiển thị dữ liệu đã gửi, người nộp, đơn vị, thời hạn và hành động được phép |
+| Duyệt | `POST /approval-tasks/:taskId/approve` với `{ comment? }` |
+| Từ chối | `POST /approval-tasks/:taskId/reject` với `{ reason }` |
+| Chuông | `GET /notifications`, trả `{ data, unreadCount }`. Mỗi mục có `id`, `type`, `title`, `message`, `requestId`, `approvalTaskId`, `createdAt` và `readAt`. |
+| Đánh dấu đã đọc | `PATCH /notifications/:notificationId/read`, trả `200`. Gọi lại giữ nguyên `data.readAt`. |
+
+- Sau khi biết phân công hiện tại, tải chuông ngay. Poll mỗi 5 giây khi tab đang hiển thị. Tải ngay khi tab trở lại, cửa sổ được focus hoặc đổi phân công. Dọn timer và event listener đúng vòng đời. Gộp hai sự kiện tải gần nhau và bỏ kết quả của phân công cũ nếu đến muộn.
+- Phản hồi đầu của mỗi phân công cập nhật danh sách/badge và đặt mốc cho toast. Với các lần sau, hiện toast khi có `APPROVAL_REQUIRED` mới, mỗi `notification.id` tối đa một lần trong phiên của tab và phân công đó. Các thông báo cũ vẫn xem được trong chuông. Mở thông báo giao việc bằng `approvalTaskId`. Thông báo kết quả có thể mở chi tiết đơn bằng `requestId`.
+- Khi mở một mục, gọi đánh dấu đã đọc theo ID thông báo, rồi đồng bộ badge từ API. Sau duyệt/từ chối, làm mới chi tiết và hàng chờ. Với quy trình nhiều bước, lấy trạng thái mới của đơn và bước đang chạy từ BE. Quyết định thành công của một người có thể mới hoàn tất task của người đó.
+- Hiển thị họ tên, chức danh, đơn vị và trạng thái của người duyệt do BE trả trong `currentStep.assignees` hoặc trong dữ liệu tiến trình tương ứng. Dùng bản chụp và thông tin của đúng vòng khi xem lịch sử.
+
+## Ca bắt buộc Hà gửi đơn → Dũng duyệt
+
+Dùng ba phiên trình duyệt tách biệt hoặc ba browser context. Hai tab cùng profile và cùng origin sẽ dùng chung cookie.
+
+1. **An chuẩn bị.** Đăng nhập, chọn phân công quản trị. Chọn mẫu nghỉ phép đã công bố trong phạm vi Hà và xác nhận có workflow active cho đúng phiên bản mẫu. Để ca kiểm thử có kết quả rõ ràng, có thể tạo mẫu riêng với đúng một bước `DIRECT_MANAGER`, chế độ `ALL`. Lấy ID của mẫu, phiên bản từ response publish và ID của workflow từ response create.
+2. **Hà gửi.** Chọn phân công Phòng CNTT. Vào Đơn từ → chọn mẫu nghỉ phép, điền 04/12/2026 đến 08/12/2026. Mẫu có cấu hình `WEEKDAYS` phải hiện **3 ngày làm việc**. Mở sẵn chuông ở phiên Dũng để lần tải đầu có mốc trước khi Hà gửi. Hà bấm **Gửi đơn** ngay, kỳ vọng `201` từ `POST /requests/submit`, chi tiết đơn ở trạng thái chờ duyệt, bước hiện tại hiển thị Dũng với chức danh và đơn vị nếu API trả dữ liệu đó.
+3. **Dũng nhận.** Giữ phiên Dũng ở phân công quản lý đúng. Khi tab đang hiển thị, kỳ vọng chuông xuất hiện thông báo mới trong một chu kỳ polling cộng độ trễ request. Chờ thêm hai chu kỳ và xác nhận chỉ hiện một toast cho thông báo đó. Thử quay lại tab để xác nhận tải ngay. So `approvalTaskId` trong chuông với `taskId` trong hàng chờ.
+4. **Dũng mở và duyệt.** Bấm thông báo, kiểm tra mở đúng task và đúng đơn của Hà. Xác nhận nội dung, 3 ngày làm việc, thời hạn và quyền duyệt. Bấm **Duyệt**, kỳ vọng `200`, task `APPROVED`, task rời hàng chờ. Với workflow một bước, đơn chuyển `APPROVED`.
+5. **Hà thấy kết quả.** Mở lại Đơn đã gửi và Tiến trình. Xác nhận tên người duyệt, trạng thái chấp thuận, snapshot và dữ liệu vòng gửi giữ đúng. Nếu quyền và dữ liệu seed sẵn sàng, mở chuông và xác nhận có `REQUEST_APPROVED` cho chính phân công đã gửi.
+6. **Ca biên.** Kiểm tra logout/mất cookie trả `401`, thiếu hoặc sai header ở API yêu cầu ngữ cảnh bị từ chối, Dũng đổi phân công thì không thấy task của phân công cũ, Chi không mở hoặc duyệt được task của Dũng. Khi bấm lại trên tab cũ, giữ thông báo đúng của BE. Với approve gửi lại cùng góp ý có thể nhận `200` idempotent, đổi góp ý sau khi đã xử lý nhận `409`. Kiểm tra `readAt` giữ nguyên khi PATCH hai lần. Thử ngày đảo ngược, lưu nháp rồi gửi, tệp đúng vòng và tải tệp dưới phân công khác.
+
+Payload mẫu để tạo fixture mới. Nếu mã đã tồn tại, đổi `code` trước khi tạo.
+
+```json
+{
+  "code": "FE_E2E_NGHI_PHEP",
+  "name": "Đơn xin nghỉ phép - kiểm thử tích hợp",
+  "fields": [
+    { "key": "leave_from", "label": "Ngày bắt đầu", "type": "DATE", "isRequired": true },
+    { "key": "leave_until", "label": "Ngày kết thúc", "type": "DATE", "isRequired": true }
+  ],
+  "leaveDaysConfig": {
+    "startFieldKey": "leave_from",
+    "endFieldKey": "leave_until",
+    "method": "WEEKDAYS"
+  }
+}
+```
+
+| Thứ tự | Request | Body mẫu |
+| --- | --- | --- |
+| 1 | An `POST /form-templates` | JSON mẫu trên. Kiểm tra đơn vị đích là Công ty A hoặc Phòng CNTT, dùng `targetOrganizationalUnitId` từ API nếu cần chỉ định. |
+| 2 | An `POST /form-templates/drafts/:id/publish` | `{ "expectedVersion": 1 }` cho bản nháp mới chưa qua lần sửa |
+| 3 | An `POST /workflows` | `{ "formTemplateId": "<id mẫu>", "templateVersion": 1 }` |
+| 4 | An `POST /workflows/:workflowId/steps` | `{ "name": "Quản lý trực tiếp duyệt", "mode": "ALL", "approverRules": [{ "type": "DIRECT_MANAGER" }] }` |
+| 5 | An `PATCH /workflows/:workflowId/activate` | API không yêu cầu body. |
+| 6 | Hà `POST /requests/submit` | `{ "formTemplateId": "<id mẫu>", "templateVersion": 1, "values": { "leave_from": "2026-12-04", "leave_until": "2026-12-08" } }` |
+| 7 | Dũng `POST /approval-tasks/:taskId/approve` | `{ "comment": "Đã kiểm tra lịch nghỉ" }` |
+
+Đối chiếu các ca có sẵn tại [gửi đơn và khởi tạo workflow](../backend/src/requests/requests/start-workflow-on-submit.http), [hàng chờ](../backend/src/workflow-execution/requests/approval-inbox.http), [duyệt](../backend/src/workflow-execution/requests/approve-task.http), [chuông](../backend/src/notifications/requests/get-notifications.http), [đánh dấu đã đọc](../backend/src/notifications/requests/mark-notification-read.http) và [Supertest luồng đơn](../backend/test/request-drafts.local-spec.ts). Với test có ghi DB, dùng database local riêng cho test, migrate và seed trước. Chạy `npm run build` ở FE đang tích hợp, `npm test` ở Next preview nếu tiếp tục dùng nhánh code đó, và ca browser thật trên API Nest trước khi chốt. Ghi kết quả từng ca và lỗi còn lại nếu có.
+
+Ví dụ chạy bộ Supertest luồng đơn từ `backend/` sau khi cấu hình, migrate và seed **database test riêng**. Cấu hình Jest mặc định của lệnh `npm run test:e2e` chưa chọn các file `.local-spec.ts`, nên cần chỉ rõ regex cho ca này.
+
+```bash
+npm run test:e2e -- --runInBand --testRegex 'request-drafts[.]local-spec[.]ts$'
+```
+
+## Commit theo timeline bằng Git Bash
+
+Backend đã có lịch riêng và được giữ nguyên. Các mốc tham chiếu giúp biết một commit FE phụ thuộc phần BE nào. Dùng ngày giờ FE do nhóm chốt nếu lịch có ghi. Khi nhóm chưa chốt lịch FE, dùng ngày giờ thực hiện với múi giờ `+0700`. Chọn mốc tăng dần cho từng commit trong cùng đợt. Ngày author và committer dùng cùng mốc. Ngày merge PR do GitHub ghi riêng.
+
+| Hạng mục | Mốc BE tham chiếu trên main | Tiêu đề FE gợi ý |
+| --- | --- | --- |
+| Phiên, chọn phân công, hiển thị quyền | M01–M02, tháng 10/2026 | `feat: connect session and assignment context` |
+| Mẫu đã công bố và quy trình | M03 ngày 28/10, M04 đầu tháng 11/2026 | `feat: connect form templates and workflows` |
+| Gửi đơn, nháp, đơn đã gửi, tệp theo vòng | M05 ngày 09/11 và tệp đính kèm ngày 08/12/2026 | `feat: connect request forms and attachments` |
+| Hàng chờ, duyệt/từ chối, tiến trình | M06 ngày 16/11/2026 | `feat: connect approval tasks and request progress` |
+| Chuông và kiểm thử xuyên suốt | M07 ngày 23/11/2026 và tích hợp FE sau nhánh bàn giao | `feat: connect approval notifications` · `test: cover the request approval flow` |
+
+Ví dụ một commit với mốc nhóm chốt. Thay thời gian minh họa và các đường dẫn bằng file có thật của phần đang làm. Đừng nhập một mốc lùi chỉ vì ví dụ có sẵn.
+
+```bash
+git status --short
+# Ví dụ khi phần vừa làm có sửa adapter này.
+git add -- frontend/orva-preview/lib/apro/gateway.mjs
+git diff --cached --stat
+git diff --cached --check
+
+APRO_COMMIT_TIME='2026-12-10 09:10:00 +0700'
+GIT_AUTHOR_DATE="$APRO_COMMIT_TIME" GIT_COMMITTER_DATE="$APRO_COMMIT_TIME" \
+  git commit -m "feat: connect session and assignment context"
+
+git log -1 --format='%h%nAuthor:    %aI%nCommitter: %cI%n%s'
+```
+
+Gom theo luồng kiểm thử được. Dùng tiêu đề ngắn theo Conventional Commits, không thêm mã task vào tiêu đề. Giữ `.env` thật, mật khẩu seed, cookie, bản build và dependency ngoài Git. Trước khi giao, báo nhánh, SHA và giờ từng commit, danh sách màn đã dùng API thật, kết quả build/test, và kết quả ca Hà → Dũng có đối chiếu đúng task. Đề xuất các phần còn thiếu kèm bằng chứng cụ thể nếu có.

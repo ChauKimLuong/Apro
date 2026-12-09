@@ -1,0 +1,83 @@
+.template-review-panel {
+  display: grid;
+  gap: 24px;
+}
+.template-review-summary h3 {
+  margin: 16px 0;
+  font-size: 16px;
+}
+.template-review-summary dl {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+.template-review-summary dl > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.template-review-summary dt,
+.template-review-hint {
+  color: var(--muted);
+}
+.template-review-summary dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.template-review-summary > p {
+  margin-bottom: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.template-review-summary > .button {
+  width: 100%;
+}
+.template-review-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.template-review-fields legend {
+  padding: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.template-review-fields .field-label {
+  margin: 0;
+}
+.template-review-hint {
+  margin: -8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.template-review-footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.template-review-footer .button,
+.template-review-panel .button {
+  min-height: 44px;
+}
+@media (max-width: 480px) {
+  .template-review-footer > .button {
+    display: none;
+  }
+  .template-review-footer .document-preview-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .template-review-footer .document-preview-actions .button {
+    white-space: normal;
+    padding-inline: 8px;
+  }
+}
