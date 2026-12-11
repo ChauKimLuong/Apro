@@ -57,6 +57,24 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## AI tạo bản nháp mẫu đơn
+
+Đặt `GEMINI_API_KEY` trong môi trường của backend hoặc trong `backend/.env`. Model mặc định là `gemini-3.5-flash-lite`. Có thể chọn model bằng `GEMINI_FORM_MODEL`.
+
+Gọi `POST /form-templates/ai-draft` với phiên đăng nhập và header `X-Employee-Assignment-Id` của phân công có quyền `FORM_CREATE`. API nhận ba dạng yêu cầu.
+
+| Thao tác | Nội dung JSON |
+| --- | --- |
+| Tạo mẫu | `{ "message": "Gợi ý mẫu đề nghị cấp lại mật khẩu" }` |
+| Trả lời câu hỏi làm rõ | `{ "message": "Mẫu xin nghỉ phép", "previousMessage": "Tạo mẫu có ngày bắt đầu và ngày kết thúc" }` |
+| Chỉnh bản nháp đang soạn | `{ "message": "Thêm ngày cần sử dụng", "currentDraft": { "name": "Đề nghị mua thiết bị", "fields": [{ "key": "item", "label": "Tên thiết bị", "type": "TEXT", "isRequired": true, "options": [] }] } }` |
+
+Kết quả nằm trong `data`. Trạng thái `draft` đi kèm `draft` và `notes` để xem trước, còn `needs_clarification`, `out_of_scope` và `blocked` đi kèm `message`. `notes` là các yêu cầu cần cấu hình riêng, chẳng hạn công thức hoặc điều kiện bắt buộc. Sau khi người dùng xác nhận, giao diện gọi API lưu mẫu hiện có.
+
+Mỗi lượt gửi riêng phần ngữ cảnh cần thiết. `currentDraft` dùng cấu trúc của mẫu đang mở gồm `name` và `fields`. Các trường đã có giữ `key` khi được tái sử dụng, còn backend sinh `key` cho trường mới. Khi trả lời câu hỏi làm rõ trong lúc chỉnh mẫu, có thể gửi cả `currentDraft` và `previousMessage`.
+
+Thử endpoint với Gemini giả lập bằng `npm run test:e2e -- --runInBand ai-form-draft.e2e-spec.ts`.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
