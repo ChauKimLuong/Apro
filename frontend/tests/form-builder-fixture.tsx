@@ -2,8 +2,10 @@ import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FormBuilder } from '../features/forms/components/form-builder';
 import { SessionContext } from '../features/auth/hooks/use-session';
+import { setApiAssignment } from '../lib/api/client';
 import '../app/globals.css';
 
+const aiFixture = new URLSearchParams(location.search).get('fixture') === 'ai';
 const actor = {
   userId: 'test',
   assignmentId: 'test',
@@ -13,8 +15,12 @@ const actor = {
   unitName: 'Phòng vận hành',
   positionName: 'Chuyên viên',
   roles: [],
-  permissions: { FORM_CREATE: ['ORGANIZATION'], FORM_PUBLISH: ['ORGANIZATION'] },
+  permissions: {
+    FORM_CREATE: ['ORGANIZATION'],
+    ...(aiFixture ? {} : { FORM_PUBLISH: ['ORGANIZATION'] }),
+  },
 };
+if (aiFixture) setApiAssignment(actor.assignmentId);
 // Existing sessions may carry the previous setting that hid navigation on entry.
 sessionStorage.setItem(
   'orva:form-studio-layout',
@@ -45,7 +51,12 @@ const libraryTemplate = {
   },
 };
 let saveRequests = 0;
+const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
+  if (aiFixture) {
+    if (String(input).endsWith('/form-templates/target-units')) return Response.json({ data: [] });
+    return realFetch(input, init);
+  }
   if (String(input).endsWith('/forms') && init?.method === 'POST') {
     saveRequests++;
     const payload = JSON.parse(String(init.body));

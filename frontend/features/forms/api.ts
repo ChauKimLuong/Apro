@@ -1,6 +1,6 @@
 import type { Actor } from '@/features/auth/types';
 import { can } from '@/features/permissions/can';
-import { loadActiveTemplate, loadActiveTemplates, toField, type LeaveDaysConfig } from './catalog';
+import { loadActiveTemplate, loadActiveTemplates, persistedFormFieldTypes, toField, type ApiField, type LeaveDaysConfig } from './catalog';
 import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import type { Field, Template } from './types';
@@ -12,6 +12,25 @@ type FormRecord = {
   targetOrganizationalUnit?: { id: string; name: string };
   workingDraft?: { version: number; status: string; isOwner: boolean } | null;
 };
+
+export type AiFormDraft = {
+  name: string;
+  fields: Pick<ApiField, 'key' | 'label' | 'type' | 'isRequired' | 'options'>[];
+};
+
+type AiFormDraftResult =
+  | { status: 'draft'; draft: AiFormDraft; notes: string[] }
+  | { status: 'needs_clarification' | 'out_of_scope' | 'blocked'; message: string };
+
+export async function generateAiFormDraft(
+  input: { message: string; previousMessage?: string; currentDraft?: AiFormDraft },
+  signal: AbortSignal,
+) {
+  const { data } = await api<{ data: AiFormDraftResult }>(
+    'form-templates/ai-draft', 'POST', input, { signal },
+  );
+  return data;
+}
 
 function toTemplate(record: FormRecord, access?: { edit?: boolean; review?: boolean }): Template {
   const status = record.status === 'APPROVED' ? 'ACTIVE' : record.status === 'SUBMITTED' ? 'PENDING_REVIEW' : record.status ?? 'ACTIVE';
@@ -86,7 +105,7 @@ export async function saveForm(input: {
   existing?: Template; name: string; code: string; fields: Field[]; targetUnitId?: string;
 }) {
   const { existing, name, code, fields, targetUnitId } = input;
-  const unsupported = fields.find((field) => !['TEXT', 'TEXTAREA', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT'].includes(field.type));
+  const unsupported = fields.find((field) => !persistedFormFieldTypes.has(field.type));
   if (unsupported) throw new Error('Apro chưa hỗ trợ kiểu dữ liệu của trường “' + unsupported.label + '”.');
   const payload = { name, fields: fields.map((field) => ({
     key: field.key, label: field.label, type: field.type, isRequired: field.is_required,

@@ -14,6 +14,7 @@
     "test:documents:pdf": "node tests/print-document-fixture.mjs",
     "test:documents:workflows": "node tests/business-document-workflows.mjs",
     "test:form-builder": "node tests/form-builder-browser.mjs",
+    "test:ai-form-draft": "node tests/ai-form-draft-browser.mjs",
     "typecheck": "tsc --noEmit && tsc --project tsconfig.tests.json",
     "test": "npm run test:workflow-graph && npm run test:money-input && npm run test:documents && npm run test:frontend-api",
     "test:state-updates": "node tests/state-updates-browser.mjs",

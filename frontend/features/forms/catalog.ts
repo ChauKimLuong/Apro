@@ -2,6 +2,7 @@ import type { Field, Template } from './types';
 import { api } from '@/lib/api/client';
 
 export type LeaveDaysConfig = { startFieldKey: string; endFieldKey: string; method: 'WEEKDAYS' };
+export const persistedFormFieldTypes = new Set(['TEXT', 'TEXTAREA', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']);
 export type ApiField = {
   id?: string; key: string; label: string; type: string;
   isRequired: boolean; options?: string[]; order?: number; sortOrder?: number;

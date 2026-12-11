@@ -1,0 +1,125 @@
+.modal:has(.studio-ai-dialog) {
+  max-width: 620px;
+  border: 1px solid var(--cloud-border, var(--border));
+  border-radius: var(--cloud-control-radius, 18px);
+  background: var(--cloud-panel, var(--surface, white));
+}
+
+.modal:has(.studio-ai-dialog) > header {
+  margin-bottom: 16px;
+}
+
+.studio-ai-dialog,
+.studio-ai-composer {
+  display: grid;
+  gap: 14px;
+}
+
+.studio-ai-dialog .field-label {
+  margin: 0;
+}
+
+.studio-ai-dialog textarea {
+  resize: vertical;
+  border-radius: var(--cloud-control-radius, 12px);
+  background: var(--surface-subtle, #f7f9fc);
+}
+
+.studio-ai-dialog textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.studio-ai-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.studio-ai-composer-actions small {
+  flex: 1 1 240px;
+  color: var(--muted);
+}
+
+.studio-ai-composer-actions .button {
+  margin-inline-start: auto;
+}
+
+.studio-ai-question {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--primary);
+  border-radius: 6px;
+  background: var(--cloud-accent, var(--surface-subtle, #eff6ff));
+  font-size: 13px;
+}
+
+.studio-ai-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--cloud-border, var(--border));
+  border-radius: 12px;
+}
+
+.studio-ai-result > header {
+  padding: 12px 14px;
+  background: var(--surface-subtle, #f7f9fc);
+  border-radius: 12px 12px 0 0;
+}
+
+.studio-ai-result > header span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.studio-ai-result h3,
+.studio-ai-result h4 {
+  margin: 3px 0 0;
+}
+
+.studio-ai-fields {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.studio-ai-fields li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--cloud-border, var(--border));
+  font-size: 13px;
+}
+
+.studio-ai-fields li div small {
+  display: block;
+}
+
+.studio-ai-fields small,
+.studio-ai-removed,
+.studio-ai-notes {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.studio-ai-removed,
+.studio-ai-notes {
+  margin: 0;
+  padding: 9px 14px;
+  border-top: 1px solid var(--cloud-border, var(--border));
+}
+
+.studio-ai-notes ul {
+  margin: 4px 0;
+  padding-inline-start: 18px;
+}
+
+.studio-ai-dialog .modal-actions {
+  margin-top: 0;
+  padding-top: 12px;
+}

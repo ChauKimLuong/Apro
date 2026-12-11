@@ -304,7 +304,7 @@
 @container (min-width: 1160px) {
   .studio-header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto max-content;
     padding-inline: 16px;
   }
   .studio-header-actions {
@@ -450,6 +450,9 @@
 .studio-header-actions .button {
   padding: 9px 13px;
   font-size: 12px;
+}
+.studio-ai-trigger {
+  color: var(--primary);
 }
 .form-studio > .error-box {
   flex-shrink: 0;

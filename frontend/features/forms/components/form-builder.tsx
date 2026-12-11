@@ -5,6 +5,7 @@ import { HelpPopover } from '@/components/shared/help-popover';
 import { FormBuilderLayout } from './form-builder-layout';
 import { FormBuilderCanvas } from './form-builder-canvas';
 import { FormInfoDialog, type FormInfo } from './form-info-dialog';
+import { AiFormDraftDialog } from './ai-form-draft-dialog';
 import { useAction } from '@/components/shared/use-action';
 import { useEditorHistoryShortcut } from '@/components/shared/use-editor-history-shortcut';
 import { useUnsavedNavigation } from '@/components/shared/use-unsaved-navigation';
@@ -19,7 +20,8 @@ import {
   resolvePrintConfig,
   type PrintConfig,
 } from '@/features/documents/types';
-import { loadEditableForm, loadTargetUnits, saveForm } from '../api';
+import { loadEditableForm, loadTargetUnits, saveForm, type AiFormDraft } from '../api';
+import { toField } from '../catalog';
 import { useResource } from '@/lib/api/use-resource';
 import { readEditorDraft, writeEditorDraft, removeEditorDraft } from '@/lib/editor-drafts';
 import { isFormStudioDraft } from '../lib/form-studio-draft';
@@ -51,6 +53,7 @@ import {
   TbPencil,
   TbRocket,
   TbChevronDown,
+  TbSparkles,
 } from 'react-icons/tb';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -67,6 +70,8 @@ const fieldTypes = [
   { type: 'SECTION', label: 'Tiêu đề nhóm', icon: FileText },
   { type: 'TABLE', label: 'Bảng chi tiết', icon: ListBullets },
 ];
+const defaultFormName = 'Biểu mẫu mới';
+const defaultFormCode = 'BM-MOI';
 const fieldLabelLimit = 120;
 function fieldLabelError(label: string) {
   if (typeof label !== 'string' || !label.trim()) return 'Nhập nhãn hiển thị.';
@@ -91,8 +96,8 @@ export function FormBuilder({ id }: { id?: string }) {
     targetUnits = useResource('target-units', loadTargetUnits),
     directory = { data: null } as { error?: string; data: { positions: { id: string; name: string; status: string }[] } | null },
     action = useAction();
-  const [name, setName] = useState('Biểu mẫu mới'),
-    [code, setCode] = useState('BM-MOI'),
+  const [name, setName] = useState(defaultFormName),
+    [code, setCode] = useState(defaultFormCode),
     [description, setDescription] = useState(''),
     [fields, setFields] = useState<Field[]>([]),
     [selected, setSelected] = useState(''),
@@ -109,6 +114,7 @@ export function FormBuilder({ id }: { id?: string }) {
   const [studioView, setStudioView] = useState<'fields' | 'print'>('fields');
   const [canvasZoom, setCanvasZoom] = useState(100);
   const [referencesOpen, setReferencesOpen] = useState(false);
+  const [aiDraftScope, setAiDraftScope] = useState<string | null>(null);
   const [publishSettingsOpen, setPublishSettingsOpen] = useState(false);
   const [formInfo, setFormInfo] = useState<FormInfo | null>(null);
   const [targetUnit, setTargetUnit] = useState('');
@@ -116,6 +122,7 @@ export function FormBuilder({ id }: { id?: string }) {
   const [recovered, setRecovered] = useState(false);
   const draftKey = `orva:form-studio-draft:${actor.assignmentId}:${id ?? 'new'}`;
   const formInfoTrigger = useRef<HTMLButtonElement>(null);
+  const aiDraftTrigger = useRef<HTMLButtonElement>(null);
   const componentsToggle = useRef<HTMLButtonElement>(null);
   const propertiesToggle = useRef<HTMLButtonElement>(null);
   const focusToggle = useRef<HTMLButtonElement>(null);
@@ -135,7 +142,7 @@ export function FormBuilder({ id }: { id?: string }) {
     move(from, index > from ? index - 1 : index);
     setSelected(source.key);
   });
-  useEditorHistoryShortcut(studio, !action.busy && !drag.source, (direction) =>
+  useEditorHistoryShortcut(studio, !action.busy && !drag.source && aiDraftScope !== draftKey, (direction) =>
     direction === 'undo' ? undo() : redo(),
   );
   useEffect(() => {
@@ -307,9 +314,35 @@ export function FormBuilder({ id }: { id?: string }) {
     setSelected(next[0]?.key ?? '');
     setPreviewValues({});
     setPrintConfig(resolvePrintConfig(template.print_config));
-    if (name === 'Biểu mẫu mới' || name === '') setName(template.name);
+    if (name === defaultFormName || name === '') setName(template.name);
     setReferencesOpen(false);
     setStudioView('fields');
+  }
+  function closeAiDraft() {
+    setAiDraftScope(null);
+    requestAnimationFrame(() => aiDraftTrigger.current?.focus());
+  }
+  function applyAiDraft(draft: AiFormDraft) {
+    const currentFields = new Map(fields.map((field) => [field.key, field]));
+    const next = draft.fields.map((field) => {
+      const mapped = toField(field);
+      const previous = currentFields.get(field.key);
+      return previous?.type === mapped.type
+        ? { ...mapped, id: previous.id, full_width: previous.full_width }
+        : mapped;
+    });
+    edit(next);
+    setName(draft.name);
+    if (!id && code === defaultFormCode) {
+      const suffix = Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join('').toUpperCase();
+      setCode('BM_' + suffix);
+    }
+    setSelected(next.some((field) => field.key === selected) ? selected : next[0]?.key ?? '');
+    setPreviewValues({});
+    setStudioView('fields');
+    closeAiDraft();
   }
   function update(field: Partial<Field>) {
     edit(fields.map((f) => (f.key === selected ? { ...f, ...field } : f)));
@@ -443,6 +476,18 @@ export function FormBuilder({ id }: { id?: string }) {
             </button>
           </div>
           <div className="actions studio-header-actions">
+            <button
+              ref={aiDraftTrigger}
+              type="button"
+              className="button studio-ai-trigger"
+              aria-haspopup="dialog"
+              title="Soạn mẫu bằng AI"
+              disabled={!loaded || action.busy}
+              onClick={() => setAiDraftScope(draftKey)}
+            >
+              <TbSparkles size={17} aria-hidden="true" />
+              <span>Soạn bằng AI</span>
+            </button>
             <details
               className="studio-options"
               onBlur={(event) => {
@@ -1087,6 +1132,22 @@ export function FormBuilder({ id }: { id?: string }) {
             }}
           />
         </Modal>
+      )}
+      {aiDraftScope === draftKey && (
+        <AiFormDraftDialog
+          currentDraft={id || fields.length || name !== defaultFormName ? {
+            name: name.trim(),
+            fields: fields.map((field) => ({
+              key: field.key,
+              label: field.label.trim(),
+              type: field.type,
+              isRequired: field.is_required,
+              options: field.type === 'SELECT' ? field.options.map((option) => option.trim()).filter(Boolean) : [],
+            })),
+          } : undefined}
+          onClose={closeAiDraft}
+          onApply={applyAiDraft}
+        />
       )}
       {formInfo && (
         <FormInfoDialog
