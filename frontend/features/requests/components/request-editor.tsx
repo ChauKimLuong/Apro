@@ -7,8 +7,10 @@ import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
 import { useUnsavedNavigation } from '@/components/shared/use-unsaved-navigation';
 import { useSession } from '@/features/auth/hooks/use-session';
+import type { Actor } from '@/features/auth/types';
 import { Field, Template } from '@/features/forms/types';
 import { can } from '@/features/permissions/can';
+import { normalizeSearchText } from '@/lib/format/search-text';
 
 import { RequestItem, type FormData, type FormValue } from '@/features/requests/types';
 import { loadActiveTemplate, loadActiveTemplates } from '@/features/forms/catalog';
@@ -30,12 +32,82 @@ import {
   TbDeviceFloppy as FloppyDisk,
   TbSend as PaperPlaneTilt,
   TbShieldCheck as ShieldCheck,
+  TbSparkles,
 } from 'react-icons/tb';
 import { useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { RequestTemplatePicker } from './request-template-picker';
+import { RequestAiFillDialog } from './request-ai-fill-dialog';
+import type { RequestAiSuggestions } from '../api';
 import './request-editor.css';
 import { requestDocumentContext } from '@/features/documents/request-document';
+
+function withRequesterDetails(fields: Field[], values: FormData, actor: Actor): FormData {
+  const textFields = fields
+    .filter(({ type }) => type === 'TEXT')
+    .map(({ key, label }) => ({
+      key,
+      label: normalizeSearchText(label)
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim(),
+    }));
+  const nameFields = textFields.filter(
+    ({ key, label }) =>
+      key === 'requester_name' ||
+      /^(ho (va )?ten( nhan vien| nguoi (de nghi|lap|lam don))?|nguoi de nghi)$/.test(label),
+  );
+  const unitFields = textFields.filter(
+    ({ key, label }) =>
+      key === 'requester_unit' ||
+      /^(don vi cong tac|don vi nguoi (de nghi|lap)|bo phan|phong ban|bo phan phong ban|phong ban bo phan)$/.test(label),
+  );
+  const plainUnitFields = textFields.filter(({ label }) => label === 'don vi');
+  // A plain “Đơn vị” can also mean a unit of measure on forms without requester details.
+  if (!unitFields.length && nameFields.length && plainUnitFields.length === 1) {
+    unitFields.push(plainUnitFields[0]);
+  }
+
+  const result = { ...values };
+  const defaults = [
+    [nameFields, actor.fullName],
+    [unitFields, actor.unitName],
+    [
+      textFields.filter(
+        ({ key, label }) =>
+          key === 'employeeCode' ||
+          key === 'employee_code' ||
+          /^(ma nhan vien( msnv)?|msnv)$/.test(label),
+      ),
+      actor.employeeCode,
+    ],
+    [
+      textFields.filter(
+        ({ key, label }) =>
+          key === 'requester_position' ||
+          /^(chuc danh|chuc danh (nhan vien|nguoi de nghi)|chuc vu)$/.test(label),
+      ),
+      actor.positionName,
+    ],
+    [
+      textFields.filter(
+        ({ key, label }) =>
+          key === 'requester_email' ||
+          /^(email cong viec|email (nhan vien|nguoi de nghi))$/.test(label),
+      ),
+      actor.email,
+    ],
+  ] as const;
+  for (const [matchingFields, value] of defaults) {
+    if (!value?.trim()) continue;
+    for (const { key } of matchingFields) {
+      const current = result[key];
+      if (current == null || (typeof current === 'string' && !current.trim())) {
+        result[key] = value;
+      }
+    }
+  }
+  return result;
+}
 
 function readRecentTemplates(key: string): string[] {
   try {
@@ -87,13 +159,17 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     forms = useResource<Template[]>(draft ? null : 'active', loadActiveTemplates),
     action = useAction();
   const [selected, setSelected] = useState<Template | null>(null),
-    [values, setValues] = useState<FormData>(draft?.form_data || {}),
+    [values, setValues] = useState<FormData>(() =>
+      draft ? withRequesterDetails(draft.fields, draft.form_data, actor) : {},
+    ),
     [errors, setErrors] = useState<Record<string, string>>({}),
     [preview, setPreview] = useState(false),
     [localSaved, setLocalSaved] = useState(false),
     [recoveredRequestId, setRecoveredRequestId] = useState<string | null>(null),
     [recentIds, setRecentIds] = useState<string[]>([]);
   const [files, setFiles] = useState<File[]>([]);
+  const [aiScope, setAiScope] = useState<string | null>(null);
+  const aiTrigger = useRef<HTMLButtonElement>(null);
   const selection = useRef(0);
   const [previewDate] = useState(() => new Date().toISOString());
   const dirty = useRef(false),
@@ -113,13 +189,15 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
   const draftPrefix = 'flowpilot:draft:' + actor.assignmentId + ':';
   const templateDraftKey = (form: Template) => draftPrefix + form.id + ':v' + form.version;
   const localKey = draft ? draftPrefix + draft.id : selected ? templateDraftKey(selected) : draftPrefix + 'new';
+  const aiTemplateId = draft?.form_template_id ?? selected?.id;
+  const aiTemplateVersion = draft?.template_snapshot.version ?? selected?.version;
   const saveOperation = useRequestSave(localKey, draft);
   // Restore once per draft; later renders must not replace the user's edits.
   const restoreDraft = useEffectEvent(() => {
     if (!draft) return;
     const saved = readRequestDraft(localKey);
     if (!saved) return;
-    setValues(saved);
+    setValues(withRequesterDetails(draft.fields, saved, actor));
     setLocalSaved(true);
     dirty.current = true;
   });
@@ -130,7 +208,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     if (draft || !forms.data) return;
     const id = new URLSearchParams(window.location.search).get('template');
     const form = forms.data.find(
-      (f) => f.id === id && f.status === 'ACTIVE' && f.workflow_status === 'ACTIVE',
+      (f) => f.id === id && f.status === 'ACTIVE',
     );
     if (form) choose(form);
   });
@@ -168,17 +246,34 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     const saved = copiedValues === null ? readRequestDraft(templateDraftKey(form)) : null;
     const initial = copiedValues ?? saved ?? {};
     setLocalSaved(saved !== null);
-    setValues(initial);
+    setValues(withRequesterDetails(form.fields, initial, actor));
     dirty.current = Object.keys(initial).length > 0;
     });
   }
-  function change(key: string, value: FormValue) {
-    if (action.busy || saveOperation.pendingSubmit || saveOperation.creationUnknown) return;
+  const editingLocked = action.busy || saveOperation.pendingSubmit || saveOperation.creationUnknown;
+  function updateValues(updates: FormData) {
+    if (editingLocked || !Object.keys(updates).length) return;
     dirty.current = true;
-    const next = { ...values, [key]: value };
+    const next = { ...values, ...updates };
     setValues(next);
-    setErrors((e) => ({ ...e, [key]: '' }));
+    setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(updates).map((key) => [key, ''])) }));
     setLocalSaved(writeRequestDraft(localKey, next));
+  }
+  function change(key: string, value: FormValue) {
+    updateValues({ [key]: value });
+  }
+  function closeAi() {
+    setAiScope(null);
+    requestAnimationFrame(() => aiTrigger.current?.focus());
+  }
+  function applyAi(suggestions: RequestAiSuggestions) {
+    const keys = new Set(fields.map(({ key }) => key));
+    const updates = Object.fromEntries(Object.entries(suggestions).filter(([key]) => {
+      const current = values[key];
+      return keys.has(key) && (current == null || (typeof current === 'string' && !current.trim()));
+    }));
+    updateValues(updates);
+    closeAi();
   }
   const leave = draft?.leaveDaysConfig ?? selected?.leaveDaysConfig;
   const start = leave ? values[leave.startFieldKey] : null;
@@ -231,7 +326,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     return (
       <RequestTemplatePicker
         templates={(forms.data ?? []).filter(
-          (form) => form.status === 'ACTIVE' && form.workflow_status === 'ACTIVE',
+          (form) => form.status === 'ACTIVE',
         )}
         recentIds={recentIds}
         loading={forms.loading}
@@ -296,6 +391,12 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   </h1>
                   {description && <p>{description}</p>}
                 </div>
+                {aiTemplateId && aiTemplateVersion && (
+                  <button ref={aiTrigger} type="button" className="button request-ai-trigger"
+                    aria-haspopup="dialog" disabled={editingLocked} onClick={() => setAiScope(localKey)}>
+                    <TbSparkles size={17} aria-hidden="true" /> Điền bằng AI
+                  </button>
+                )}
               </header>
               <ErrorBox message={action.error} />
               {recoveredRequestId && (
@@ -390,6 +491,8 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   {draft.decision_comment && <p>{draft.decision_comment}</p>}
                 </div>
               )}
+              {selected?.workflow_status==='MISSING' ? <p className="helper" role="status">Chưa có quy trình phê duyệt cho phiên bản này. Bạn có thể lưu nháp và gửi sau khi quản trị viên thiết lập quy trình.</p> :
+                (draft?.canSubmit ?? selected?.canSubmitRequest)===false && <p className="helper">Chỉ lưu nháp. Hãy kiểm tra quyền gửi và quy trình của phiên bản này.</p>}
               <div className="request-compose-actions">
                 <button
                   type="button"
@@ -443,6 +546,17 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
           </aside>
         </div>
       </div>
+      {aiScope === localKey && aiTemplateId && aiTemplateVersion && (
+        <RequestAiFillDialog
+          templateId={aiTemplateId}
+          templateVersion={aiTemplateVersion}
+          requestId={draft?.id}
+          fields={fields}
+          values={values}
+          onApply={applyAi}
+          onClose={closeAi}
+        />
+      )}
       {preview && (
         <LazyDocumentPreview
           title="Xem trước yêu cầu"
@@ -466,9 +580,6 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                     draft
                       ? { ...requestDocumentContext(draft), status: 'DRAFT' }
                       : {
-                          requester: actor.fullName,
-                          unit: actor.unitName,
-                          position: actor.positionName,
                           status: 'DRAFT',
                           date: previewDate,
                           templateVersion: selected?.version,

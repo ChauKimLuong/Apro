@@ -192,6 +192,52 @@
   color: var(--muted);
   font-size: 13px;
 }
+.request-ai-trigger {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+.request-ai-dialog,
+.request-ai-dialog form {
+  display: grid;
+  gap: 12px;
+}
+.request-ai-dialog form > .button {
+  justify-self: end;
+}
+.request-ai-dialog .field-label,
+.request-ai-dialog .modal-actions {
+  margin: 0;
+}
+.request-ai-dialog textarea {
+  resize: vertical;
+}
+.request-ai-result {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.request-ai-result h3,
+.request-ai-result dl,
+.request-ai-result dd,
+.request-ai-message,
+.request-ai-missing {
+  margin: 0;
+}
+.request-ai-result dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.request-ai-result dd {
+  color: var(--muted);
+}
+.request-ai-message,
+.request-ai-missing {
+  color: var(--muted);
+  font-size: 13px;
+}
 .request-compose-code {
   color: var(--muted);
   font-weight: 600;
@@ -344,6 +390,7 @@
   }
   .request-compose-paper-head {
     gap: 10px;
+    flex-wrap: wrap;
   }
   .request-compose-paper .form-fields {
     grid-template-columns: minmax(0, 1fr);

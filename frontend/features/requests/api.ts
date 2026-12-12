@@ -5,6 +5,22 @@ import { ApiError } from '@/lib/api/errors';
 import type { ApprovalTask, FormData, RequestDetail, RequestListResponse, RequestStatus, RequestSummary, StepRun, Submission } from './types';
 
 export type Attachment = { id: string; fileName: string; sizeBytes: number };
+
+export type RequestAiSuggestions = Record<string, string | number | boolean>;
+export type RequestAiFillResult = {
+  status: 'draft' | 'needs_clarification' | 'blocked' | 'out_of_scope' | 'no_editable_fields';
+  message: string | null;
+  suggestions: RequestAiSuggestions;
+  missingRequired: string[];
+};
+
+export async function suggestRequestValues(
+  input: { formTemplateId: string; templateVersion: number; requestId?: string; values: FormData; message: string },
+  signal: AbortSignal,
+) {
+  const { data } = await api<{ data: RequestAiFillResult }>('requests/ai-fill', 'POST', input, { signal });
+  return data;
+}
 type FormSnapshot = {
   template: { id: string; version: number; code?: string; name: string; fields: ApiField[]; leaveDaysConfig?: LeaveDaysConfig | null };
   values: FormData;

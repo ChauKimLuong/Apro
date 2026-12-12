@@ -103,7 +103,7 @@ export function RequestTemplatePicker({
                     <TbFileDescription size={19} aria-hidden="true" />
                     <span>
                       {template.name}
-                      <small>{template.code}</small>
+                      <small>{template.code}{template.workflow_status==='MISSING' && ' · Chỉ lưu nháp'}</small>
                     </span>
                     <TbArrowRight size={17} aria-hidden="true" />
                   </button>
@@ -145,11 +145,11 @@ export function RequestTemplatePicker({
                         )}
                         <span className="request-template-card-footer">
                           <span>
-                            {template.fields.filter((field) => field.type !== 'SECTION').length}{' '}
+                            {template.fieldCount ?? template.fields.length}{' '}
                             trường thông tin
                           </span>
                           <span>
-                            Chọn mẫu <TbArrowRight size={17} aria-hidden="true" />
+                            {template.workflow_status==='MISSING' ? 'Chỉ lưu nháp · Chưa có quy trình' : 'Chọn mẫu'} <TbArrowRight size={17} aria-hidden="true" />
                           </span>
                         </span>
                       </button>
