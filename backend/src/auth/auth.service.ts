@@ -257,13 +257,14 @@ function toAuthenticatedUser({
   id,
   email,
   fullName,
+  employeeCode,
   temporaryPasswordExpiresAt,
-}: Pick<AuthenticatedUser, 'id' | 'email' | 'fullName'> & {
+}: Pick<AuthenticatedUser, 'id' | 'email' | 'fullName' | 'employeeCode'> & {
   temporaryPasswordExpiresAt: Date | null;
 }): AuthenticatedUser {
   return temporaryPasswordExpiresAt
-    ? { id, email, fullName, mustChangePassword: true }
-    : { id, email, fullName };
+    ? { id, email, fullName, employeeCode, mustChangePassword: true }
+    : { id, email, fullName, employeeCode };
 }
 
 function hashSessionToken(token: string): string {

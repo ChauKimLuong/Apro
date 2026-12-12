@@ -5,7 +5,14 @@ import { CreateFormTemplateDto } from './create-form-template.dto';
 
 export class UpdateFormTemplateDraftDto extends PickType(
   CreateFormTemplateDto,
-  ['name', 'fields', 'targetOrganizationalUnitId', 'leaveDaysConfig'] as const,
+  [
+    'name',
+    'fields',
+    'targetOrganizationalUnitId',
+    'leaveDaysConfig',
+    'description',
+    'printConfig',
+  ] as const,
 ) {
   @Type(() => Object)
   @IsInt()

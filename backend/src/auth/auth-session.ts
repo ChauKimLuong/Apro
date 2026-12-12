@@ -23,6 +23,7 @@ export function getAuthSessionCookieOptions(): CookieOptions {
 export type AuthenticatedUser = {
   id: string;
   email: string;
+  employeeCode?: string;
   fullName: string;
   mustChangePassword?: true;
 };

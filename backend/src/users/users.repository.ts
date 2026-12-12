@@ -23,6 +23,7 @@ type TransferAssignmentInput = {
 const employeeFields = {
   id: true,
   fullName: true,
+  employeeCode: true,
   email: true,
   status: true,
 } satisfies Prisma.UserSelect;
@@ -98,6 +99,80 @@ function primaryAssignmentSelection(now: Date) {
 @Injectable()
 export class UsersRepository {
   constructor(private readonly database: DatabaseService) {}
+
+  async directory(now: Date, includeRoles: boolean) {
+    const users = await this.database.user.findMany({
+      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+      select: {
+        ...employeeFields,
+        assignments: {
+          orderBy: [
+            { isPrimary: 'desc' },
+            { startedAt: 'desc' },
+            { id: 'asc' },
+          ],
+          select: {
+            ...createdAssignmentFields,
+            managerAssignmentId: true,
+            organizationalUnit: {
+              select: { id: true, name: true, status: true },
+            },
+            position: { select: { id: true, name: true, status: true } },
+            roleAssignments: includeRoles
+              ? {
+                  select: {
+                    id: true,
+                    scopeType: true,
+                    validFrom: true,
+                    validUntil: true,
+                    revokedAt: true,
+                    systemRole: { select: { code: true, name: true } },
+                  },
+                }
+              : false,
+          },
+        },
+      },
+    });
+    const managers = new Map(
+      users.flatMap((u) =>
+        u.assignments.map((a) => [a.id, { user: u, assignment: a }] as const),
+      ),
+    );
+    const current = (a: { startedAt: Date; endedAt: Date | null }) =>
+      a.startedAt <= now && (!a.endedAt || a.endedAt > now);
+    return users.map(({ assignments, ...user }) => ({
+      ...user,
+      assignments: assignments.filter(current).map((a) => {
+        const seen = new Set<string>();
+        let id = a.managerAssignmentId;
+        let manager = null as { fullName: string } | null;
+        while (id && !seen.has(id)) {
+          seen.add(id);
+          const found = managers.get(id);
+          if (!found) break;
+          if (
+            found.user.id !== user.id &&
+            found.user.status === 'ACTIVE' &&
+            current(found.assignment)
+          ) {
+            manager = { fullName: found.user.fullName };
+            break;
+          }
+          id = found.assignment.managerAssignmentId;
+        }
+        const canAct =
+          a.position.status === 'ACTIVE' &&
+          a.organizationalUnit.status === 'ACTIVE';
+        return {
+          ...a,
+          manager,
+          canAct,
+          roleAssignments: includeRoles && canAct ? a.roleAssignments : [],
+        };
+      }),
+    }));
+  }
 
   listEmployees(now: Date) {
     return this.database.user.findMany({
@@ -793,6 +868,7 @@ export class UsersRepository {
             select: {
               id: true,
               fullName: true,
+              employeeCode: true,
               email: true,
               status: true,
               assignments: {

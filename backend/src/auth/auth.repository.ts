@@ -152,6 +152,7 @@ export class AuthRepository {
             id: true,
             email: true,
             fullName: true,
+            employeeCode: true,
             status: true,
             temporaryPasswordExpiresAt: true,
           },

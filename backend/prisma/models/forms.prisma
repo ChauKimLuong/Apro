@@ -49,6 +49,8 @@ model FormTemplateRevision {
   formTemplateId String   @map("form_template_id") @db.Uuid
   version        Int
   name           String
+  description    String   @default("")
+  printConfig    Json?    @map("print_config")
   leaveDaysConfig Json?   @map("leave_days_config")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -95,6 +97,7 @@ model FormField {
   key             String
   label           String
   type            FieldType
+  fullWidth       Boolean?  @map("full_width")
   isRequired      Boolean   @default(false) @map("is_required")
   sortOrder       Int       @map("sort_order")
   options         String[]  @default([])

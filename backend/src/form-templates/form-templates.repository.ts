@@ -42,6 +42,7 @@ const formFieldSelect = {
   label: true,
   type: true,
   isRequired: true,
+  fullWidth: true,
   sortOrder: true,
   options: true,
 } satisfies Prisma.FormFieldSelect;
@@ -51,7 +52,20 @@ const waitingForReview = {
   reviewerAssignmentId: null,
 } as const;
 
+const workflowAvailability = {
+  where: { status: 'ACTIVE' },
+  select: { id: true },
+  take: 1,
+} as const;
+const revisionSummary = {
+  name: true,
+  description: true,
+  workflows: workflowAvailability,
+  _count: { select: { fields: true } },
+} as const;
 const revisionDetailSelect = {
+  description: true,
+  printConfig: true,
   name: true,
   leaveDaysConfig: true,
   fields: { orderBy: { sortOrder: 'asc' }, select: formFieldSelect },
@@ -146,7 +160,7 @@ export class FormTemplatesRepository {
           select: {
             ...activeTemplateSelect,
             currentRevision: {
-              select: { name: true, _count: { select: { fields: true } } },
+              select: revisionSummary,
             },
           },
         });
@@ -201,7 +215,7 @@ export class FormTemplatesRepository {
           select: {
             ...activeTemplateSelect,
             status: true,
-            currentRevision: { select: { name: true } },
+            currentRevision: { select: revisionSummary },
             workingDraft: {
               select: { version: true, status: true, authorAssignmentId: true },
             },
@@ -744,7 +758,12 @@ export class FormTemplatesRepository {
           where: { ...where, id },
           select: {
             ...activeTemplateSelect,
-            currentRevision: { select: revisionDetailSelect },
+            currentRevision: {
+              select: {
+                ...revisionDetailSelect,
+                workflows: workflowAvailability,
+              },
+            },
           },
         });
         if (!template) return { kind: 'not-found' } as const;
@@ -776,7 +795,9 @@ export class FormTemplatesRepository {
             ...template,
             canDeactivate,
             canCreateRequest: requestGrants.length > 0,
-            canSubmitRequest: submitGrants.length > 0,
+            canSubmitRequest:
+              submitGrants.length > 0 &&
+              template.currentRevision.workflows.length > 0,
           },
         } as const;
       },
@@ -1133,7 +1154,9 @@ export class FormTemplatesRepository {
             ...templateSelect,
             version: true,
             submittedAt: true,
-            currentRevision: { select: { name: true } },
+            currentRevision: {
+              select: { name: true, _count: { select: { fields: true } } },
+            },
           },
         });
         const working = await tx.formTemplateWorkingDraft.findMany({
@@ -1143,7 +1166,9 @@ export class FormTemplatesRepository {
             version: true,
             submittedAt: true,
             template: { select: templateSelect },
-            revision: { select: { name: true } },
+            revision: {
+              select: { name: true, _count: { select: { fields: true } } },
+            },
           },
         });
         return [
@@ -1390,7 +1415,10 @@ export class FormTemplatesRepository {
   private createRevision(
     tx: Prisma.TransactionClient,
     template: { id: string; version: number },
-    draft: Pick<CreateFormTemplateDto, 'name' | 'fields' | 'leaveDaysConfig'>,
+    draft: Pick<
+      CreateFormTemplateDto,
+      'name' | 'fields' | 'leaveDaysConfig' | 'description' | 'printConfig'
+    >,
   ) {
     const config = readLeaveDaysConfig(draft.leaveDaysConfig);
     if (
@@ -1415,6 +1443,8 @@ export class FormTemplatesRepository {
         formTemplateId: template.id,
         version: template.version,
         name: draft.name,
+        description: draft.description,
+        printConfig: draft.printConfig && { ...draft.printConfig },
         leaveDaysConfig: config,
         fields: {
           create: draft.fields.map((field, index) => ({
@@ -1422,6 +1452,7 @@ export class FormTemplatesRepository {
             label: field.label,
             type: field.type,
             isRequired: field.isRequired ?? false,
+            fullWidth: field.fullWidth,
             sortOrder: index + 1,
             options: field.options ?? [],
           })),

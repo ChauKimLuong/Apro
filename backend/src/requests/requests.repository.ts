@@ -45,6 +45,8 @@ const requestTemplateSelect = {
   currentRevision: {
     select: {
       name: true,
+      description: true,
+      printConfig: true,
       leaveDaysConfig: true,
       fields: {
         orderBy: { sortOrder: 'asc' },
@@ -54,6 +56,7 @@ const requestTemplateSelect = {
           label: true,
           type: true,
           isRequired: true,
+          fullWidth: true,
           sortOrder: true,
           options: true,
         },
@@ -76,6 +79,8 @@ function requestFormData(
       id: template.id,
       version: template.version,
       name: template.currentRevision.name,
+      description: template.currentRevision.description,
+      printConfig: template.currentRevision.printConfig,
       ...(leaveDaysConfig && { leaveDaysConfig }),
       fields: template.currentRevision.fields.map(
         ({ sortOrder, ...field }) => ({ ...field, order: sortOrder }),
@@ -224,6 +229,7 @@ export class RequestsRepository {
           },
           select: {
             id: true,
+            formTemplateId: true,
             status: true,
             templateVersion: true,
             draftVersion: true,
@@ -243,7 +249,8 @@ export class RequestsRepository {
           },
         });
         if (!match) return { kind: 'not_found' } as const;
-        const { templateRevision, attachments, ...draft } = match;
+        const { templateRevision, attachments, formTemplateId, ...draft } =
+          match;
 
         const grants = await this.authorization.findAssignmentPermissionScopes(
           userId,
@@ -266,7 +273,13 @@ export class RequestsRepository {
           kind: 'found',
           draft: { ...draft, ...(attachments.length && { attachments }) },
           canEdit: grants.length > 0,
-          canSubmit,
+          canSubmit:
+            canSubmit &&
+            (draft.status === 'NEEDS_REVISION' ||
+              !!(await this.findSubmissionWorkflow(tx, {
+                formTemplateId,
+                templateVersion: draft.templateVersion,
+              }))),
           canCancel: draft.status === 'DRAFT' && canCancel,
           revisionReason: await this.findRevisionReason(tx, draft),
           dateRanges: formDateRanges(

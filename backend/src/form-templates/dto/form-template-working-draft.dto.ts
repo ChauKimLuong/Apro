@@ -13,5 +13,12 @@ export class StartFormTemplateWorkingDraftDto {
 
 export class SaveFormTemplateWorkingDraftDto extends PickType(
   UpdateFormTemplateDraftDto,
-  ['expectedVersion', 'name', 'fields', 'leaveDaysConfig'] as const,
+  [
+    'expectedVersion',
+    'name',
+    'fields',
+    'leaveDaysConfig',
+    'description',
+    'printConfig',
+  ] as const,
 ) {}

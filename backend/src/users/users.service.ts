@@ -25,6 +25,10 @@ export class UsersService {
     private readonly mail: MailService,
   ) {}
 
+  async directory(includeRoles: boolean) {
+    return { data: await this.users.directory(new Date(), includeRoles) };
+  }
+
   async listEmployees() {
     const employees = await this.users.listEmployees(new Date());
     return {

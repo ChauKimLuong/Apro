@@ -28,6 +28,7 @@ type ChartUnitRow = Awaited<
 >[number];
 type ChartMember = {
   employeeId: string;
+  employeeCode: string;
   fullName: string;
   assignments: Omit<ChartUnitRow['assignments'][number], 'user'>[];
 };
@@ -49,6 +50,7 @@ function buildOrganizationChart(units: ChartUnitRow[]): ChartUnit[] {
       } else {
         members.set(user.id, {
           employeeId: user.id,
+          employeeCode: user.employeeCode,
           fullName: user.fullName,
           assignments: [assignment],
         });

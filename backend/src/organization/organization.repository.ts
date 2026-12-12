@@ -61,7 +61,7 @@ export class OrganizationRepository {
             id: true,
             type: true,
             isPrimary: true,
-            user: { select: { id: true, fullName: true } },
+            user: { select: { id: true, employeeCode: true, fullName: true } },
             position: { select: { name: true } },
           },
         },

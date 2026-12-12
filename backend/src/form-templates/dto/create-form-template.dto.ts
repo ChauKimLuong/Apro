@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsObject,
   IsString,
@@ -45,6 +46,11 @@ export class CreateFormFieldDto {
   isRequired?: boolean;
 
   @Type(() => Object)
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsBoolean()
+  fullWidth?: boolean;
+
+  @Type(() => Object)
   @Transform(({ value }: { value: unknown }) =>
     Array.isArray(value) ? value.map(trimText) : value,
   )
@@ -76,7 +82,37 @@ export class LeaveDaysConfigDto {
   method!: 'WEEKDAYS';
 }
 
+class PrintConfigDto {
+  @IsIn([1]) version!: number;
+  @IsIn(['business', 'formal', 'delivery']) layout!: string;
+  @IsIn(['navy', 'terracotta', 'slate']) accent!: string;
+  @IsIn(['none', 'band', 'geometric', 'frame']) decoration!: string;
+  @IsIn(['standard', 'compact']) density!: string;
+  @Type(() => Object) @IsBoolean() economy!: boolean;
+  @IsString() @MaxLength(500) organization!: string;
+  @IsString() @MaxLength(500) contact!: string;
+  @IsString() @MaxLength(500) recipient!: string;
+  @IsString() @MaxLength(2000) introduction!: string;
+  @IsString() @MaxLength(1000) footer!: string;
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  signatures!: string[];
+}
+
 export class CreateFormTemplateDto {
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PrintConfigDto)
+  printConfig?: PrintConfigDto;
+
   @ValidateIf((_, value: unknown) => value !== undefined && value !== null)
   @IsObject()
   @ValidateNested()

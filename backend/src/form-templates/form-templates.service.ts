@@ -303,6 +303,8 @@ export class FormTemplatesService {
         ...template,
         name: currentRevision.name,
         fieldCount: currentRevision.fields.length,
+        description: currentRevision.description,
+        printConfig: currentRevision.printConfig,
         fields: currentRevision.fields,
         leaveDaysConfig: currentRevision.leaveDaysConfig,
       },
@@ -363,6 +365,8 @@ export class FormTemplatesService {
       data: templates.map(({ currentRevision, ...template }) => ({
         ...template,
         name: currentRevision.name,
+        description: currentRevision.description,
+        workflowReady: !!currentRevision.workflows.length,
         fieldCount: currentRevision._count.fields,
       })),
     };
@@ -379,6 +383,9 @@ export class FormTemplatesService {
       data: templates.map(({ currentRevision, workingDraft, ...template }) => ({
         ...template,
         name: currentRevision.name,
+        fieldCount: currentRevision._count.fields,
+        description: currentRevision.description,
+        workflowReady: !!currentRevision.workflows.length,
         workingDraft: workingDraft && {
           version: workingDraft.version,
           status: workingDraft.status,
@@ -629,7 +636,10 @@ export class FormTemplatesService {
         ...template,
         name: currentRevision.name,
         fieldCount: currentRevision.fields.length,
+        description: currentRevision.description,
+        printConfig: currentRevision.printConfig,
         fields: currentRevision.fields,
+        workflowReady: !!currentRevision.workflows.length,
         dateRanges: formDateRanges(currentRevision.fields, leaveDaysConfig),
         leaveDaysConfig: leaveDaysConfig ?? null,
       },
@@ -642,6 +652,7 @@ export class FormTemplatesService {
 
     return {
       data: queue.map(({ currentRevision, ...template }) => ({
+        fieldCount: currentRevision._count.fields,
         ...template,
         name: currentRevision.name,
       })),
