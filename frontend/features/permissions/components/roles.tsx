@@ -50,8 +50,9 @@ type Assignment = {
   ended_at: string | null;
   roles: Grant[];
 };
-type Person = { id: string; full_name: string; assignments: Assignment[] };
-const organizationRoles = ['SYSTEM_ADMIN', 'WORKFLOW_MANAGER', 'FORM_PUBLISHER'];
+import { AssignmentPicker } from '@/features/people/components/assignment-picker';
+type Person = { employee_code:string; email:string;  id: string; full_name: string; assignments: Assignment[] };
+const organizationRoles = ['SYSTEM_ADMIN', 'HR_OPERATOR', 'ORGANIZATION_MANAGER'];
 const blankForm = {
   assignmentId: '',
   roleId: '',
@@ -109,7 +110,7 @@ export function Roles() {
   const [roleEditor, setRoleEditor] = useState<{ id?: string; code: string; name: string; description: string; permissions: string[] } | null>(null);
   const permissionCatalog = useResource(roleEditor ? 'system-roles/permissions/catalog' : null, loadPermissionCatalog);
   const [form, setForm] = useState(blankForm);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('employee') ?? '');
   const [roleFilter, setRoleFilter] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -122,7 +123,7 @@ export function Roles() {
           activeAssignment(assignment) &&
           (!assignment.started_at || new Date(assignment.started_at).getTime() <= Date.now()),
       )
-      .map((assignment) => ({ ...assignment, full_name: person.full_name, user_id: person.id })),
+      .map((assignment) => ({ ...assignment, employeeCode:person.employee_code,email:person.email, full_name: person.full_name, user_id: person.id })),
   );
   const grants = assignments.flatMap((assignment) =>
     assignment.roles.map((role) => ({ ...role, assignment })),
@@ -131,7 +132,7 @@ export function Roles() {
   const rows = grants.filter(
     (row) =>
       normalizeSearchText(
-        `${row.assignment.full_name} ${row.assignment.position_name} ${row.assignment.unit_name} ${row.name} ${row.code}`,
+        `${row.assignment.employeeCode} ${row.assignment.email} ${row.assignment.full_name} ${row.assignment.position_name} ${row.assignment.unit_name} ${row.name} ${row.code}`,
       ).includes(query) &&
       (!roleFilter || row.code === roleFilter) &&
       (!status || grantStatus(row) === status),
@@ -170,6 +171,7 @@ export function Roles() {
     const role = roles.data?.find((item) => item.id === roleId);
     setForm({
       ...blankForm,
+      assignmentId: assignments.find(a=>a.employeeCode === search.trim().toUpperCase())?.id ?? '',
       roleId,
       scopeType:
         role && organizationRoles.includes(role.code) ? 'ORGANIZATION' : 'ORGANIZATIONAL_UNIT',
@@ -240,7 +242,7 @@ export function Roles() {
                 setSearch(value);
                 setPage(1);
               }}
-              placeholder="Tìm nhân sự, chức danh, đơn vị…"
+              placeholder="Mã nhân viên, tên, email, đơn vị…"
             />
             <FilterSelect
               size="large"
@@ -343,7 +345,7 @@ export function Roles() {
                               <div className="person-cell">
                                 <Avatar name={row.assignment.full_name} small />
                                 <div>
-                                  <b>{row.assignment.full_name}</b>
+                                  <b>{row.assignment.full_name}</b> <small>{row.assignment.employeeCode}</small>
                                   <span className="subtext">{row.assignment.position_name}</span>
                                   <span className="subtext">{row.assignment.unit_name}</span>
                                 </div>
@@ -542,12 +544,13 @@ export function Roles() {
                 name, description: description || null, permissionCodes: permissions, ...(id ? {} : { code }),
               });
               roles.reload();
+              people.reload();
               setRoleEditor(null);
               await refresh();
             }, 'Đã lưu vai trò.');
           }}>
             {!roleEditor.id && <label className="field-label">Mã vai trò
-              <input required value={roleEditor.code} pattern="[A-Z][A-Z0-9_]*" onChange={(event) => setRoleEditor({ ...roleEditor, code: event.target.value.toUpperCase() })} />
+              <input required value={roleEditor.code} minLength={2} maxLength={40} pattern="[A-Z][A-Z0-9]*(_[A-Z0-9]+)*" onChange={(event) => setRoleEditor({ ...roleEditor, code: event.target.value.toUpperCase() })} />
             </label>}
             <label className="field-label">Tên vai trò
               <input required minLength={2} maxLength={100} value={roleEditor.name} onChange={(event) => setRoleEditor({ ...roleEditor, name: event.target.value })} />
@@ -599,21 +602,8 @@ export function Roles() {
               Chọn người nhận và vai trò, sau đó kiểm tra phạm vi áp dụng.
             </p>
             <fieldset disabled={action.busy}>
-              <label className="field-label">
-                Nhân sự / phân công *
-                <select
-                  required
-                  value={form.assignmentId}
-                  onChange={(event) => setForm({ ...form, assignmentId: event.target.value })}
-                >
-                  <option value="">Chọn phân công đang hoạt động</option>
-                  {assignments.map((assignment) => (
-                    <option key={assignment.id} value={assignment.id}>
-                      {assignment.full_name} · {assignment.position_name} · {assignment.unit_name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <AssignmentPicker label="Nhân sự / phân công *" items={assignments} required
+                value={form.assignmentId} onChange={assignmentId=>setForm({...form,assignmentId})}/>
               <label className="field-label">
                 Vai trò *
                 <select

@@ -1,3 +1,6 @@
+.roles-page table :is(th,td):last-child { position:sticky; right:0; background:var(--cloud-panel); }
+.assignment-picker {display:grid;gap:7px;min-width:0}
+.assignment-picker small {overflow-wrap:anywhere}
 .roles-page .directory-tabs {
   margin-bottom: 12px;
   align-self: flex-start;

@@ -1,4 +1,5 @@
 'use client';
+import { AssignmentPicker } from './assignment-picker';
 import {
   Avatar,
   Badge,
@@ -58,7 +59,7 @@ export function People() {
   const query = normalizeSearchText(search.trim());
   const rows = (people.data || []).filter(
     (person) =>
-      normalizeSearchText(person.full_name + ' ' + person.email).includes(query) &&
+      normalizeSearchText([person.employee_code, person.full_name, person.email].join(' ')).includes(query) &&
       (!status || person.status === status) &&
       (!unit ||
         person.assignments.some(
@@ -83,7 +84,7 @@ export function People() {
     people.data?.flatMap((p) =>
       p.assignments
         .filter(activeAssignment)
-        .map((a: any) => ({ ...a, full_name: p.full_name, user_id: p.id })),
+        .map((a: any) => ({ ...a, employeeCode: p.employee_code, email:p.email, isPrimary:a.is_primary, full_name: p.full_name, user_id: p.id })),
     ) || [];
   function newAssignment(person: any) {
     action.setError('');
@@ -133,7 +134,7 @@ export function People() {
             setSearch(value);
             setPage(1);
           }}
-          placeholder="Tìm theo họ tên hoặc email…"
+          placeholder="Mã nhân viên, họ tên, email…"
         />
         <FilterSelect
           size="large"
@@ -235,7 +236,7 @@ export function People() {
                           >
                             <Avatar name={p.full_name} />
                             <div>
-                              <b>{p.full_name}</b>
+                              <b>{p.full_name}</b> <small className="mono">{p.employee_code}</small>
                               <span className="subtext">{p.email}</span>
                             </div>
                           </button>
@@ -258,8 +259,9 @@ export function People() {
                         <td>{a?.manager_name || <span className="muted">—</span>}</td>
                         <td>
                           <div className="tag-wrap">
+                            {roles.length > 2 && <small title={roles.map((r:any)=>r.name).join(", ")}>+{roles.length-2} vai trò</small>}
                             {roles.length ? (
-                              roles.map((r: any) => (
+                              roles.slice(0, 2).map((r: any) => (
                                 <span className="tag" key={r.id}>
                                   {r.name}
                                 </span>
@@ -409,23 +411,10 @@ export function People() {
                   ))}
               </select>
             </label>
-            <label className="field-label">
-              Quản lý trực tiếp
-              <select
-                value={form.managerAssignmentId}
-                disabled={!!form.assignmentId && (form.unitId !== form.previousUnitId || form.positionId !== form.previousPositionId)}
-                onChange={(e) => setForm({ ...form, managerAssignmentId: e.target.value })}
-              >
-                <option value="">Không có</option>
-                {assignments
-                  .filter((a) => a.user_id !== form.userId)
-                  .map((a) => (
-                    <option value={a.id} key={a.id}>
-                      {a.full_name} · {a.position_name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <fieldset disabled={!!form.assignmentId && (form.unitId !== form.previousUnitId || form.positionId !== form.previousPositionId)}>
+              <AssignmentPicker label="Quản lý trực tiếp" placeholder="Không có" items={assignments.filter(a=>a.user_id!==form.userId)}
+                value={form.managerAssignmentId || ''} onChange={managerAssignmentId=>setForm({...form,managerAssignmentId})}/>
+            </fieldset>
             <label className="checkbox-label"><input type="checkbox" disabled={!!form.assignmentId} checked={form.isPrimary}
                 onChange={(e) => setForm({ ...form, isPrimary: e.target.checked })}
               />
@@ -450,7 +439,7 @@ export function People() {
               <Avatar name={selected.full_name} />
               <div>
                 <h2>{selected.full_name}</h2>
-                <p>{selected.email}</p>
+                <p><b>{selected.employee_code}</b> · {selected.email}</p>
               </div>
               <Badge status={selected.status} />
             </div>
@@ -552,7 +541,7 @@ export function People() {
                 </button>
               )}
               {can(actor, 'ROLE_ASSIGN') && (
-                <Link className="button primary" href="/roles">
+                <Link className="button primary" href={'/roles?employee=' + encodeURIComponent(selected.employee_code)}>
                   Quản lý vai trò <ArrowRight size={17} />
                 </Link>
               )}

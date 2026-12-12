@@ -48,9 +48,21 @@ export function Organization() {
     [editing, setEditing] = useState<any>(null);
   const editable = can(actor, 'ORGANIZATION_MANAGE');
   const query = normalizeSearchText(search.trim());
+  function parentPath(parentId?:string) {
+    const names:string[]=[];
+    const seen=new Set<string>();
+    while(parentId && !seen.has(parentId)){
+      seen.add(parentId);
+      const unit=resource.data?.units.find((u:{id:string})=>u.id===parentId);
+      if(!unit) break;
+      names.unshift(unit.name);
+      parentId=unit.parent_id;
+    }
+    return names.join(' › ');
+  }
   const rows = (resource.data?.[tab] || []).filter(
     (r: any) =>
-      normalizeSearchText(r.name + ' ' + r.code).includes(query) &&
+      normalizeSearchText([r.name,r.code, parentPath(r.parent_id)].join(' ')).includes(query) &&
       (!status || r.status === status) &&
       (!type || r.type === type),
   );
@@ -229,7 +241,7 @@ export function Organization() {
                   <tr>
                     <th>{tab === 'units' ? 'Đơn vị' : 'Chức danh'}</th>
                     <th>Phân loại</th>
-                    <th>{tab === 'units' ? 'Đơn vị cấp trên' : 'Cấp bậc'}</th>
+                    {tab==='units' && <th>Đơn vị cấp trên</th>}
                     <th>Trạng thái</th>
                     <th>
                       <span className="sr-only">Thao tác</span>
@@ -255,12 +267,7 @@ export function Organization() {
                           {(tab === 'units' ? unitTypes : positionTypes)[r.type]}
                         </span>
                       </td>
-                      <td>
-                        {tab === 'units'
-                          ? resource.data.units.find((u: any) => u.id === r.parent_id)?.name ||
-                            'Cấp cao nhất'
-                          : '—'}
-                      </td>
+                      {tab==='units' && <td>{parentPath(r.parent_id) || 'Cấp cao nhất'}</td>}
                       <td>
                         <Badge status={r.status} />
                       </td>

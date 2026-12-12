@@ -1,7 +1,7 @@
 import { api } from '@/lib/api/client';
 
 type Entry = { id: string; name: string; type: string; status: string; parentId?: string | null };
-type Chart = Entry & { members: { employeeId: string; fullName: string; assignments: { id: string; position: { name: string } }[] }[]; children: Chart[] };
+type Chart = Entry & { members: { employeeId: string; employeeCode: string; fullName: string; assignments: { id: string; isPrimary: boolean; position: { name: string } }[] }[]; children: Chart[] };
 
 export async function loadOrganization(_path: string, signal?: AbortSignal) {
   const read = <T>(kind: string) => api<{ data: T[] }>('organization/' + kind, 'GET', undefined, { signal });

@@ -17,7 +17,7 @@ export function Profile() {
             <Avatar name={actor.fullName} />
             <div>
               <h2>{actor.fullName}</h2>
-              <p>{actor.email}</p>
+              <p>{actor.employeeCode && actor.employeeCode + " · "}{actor.email}</p>
             </div>
           </div>
           <section className="profile-information" aria-labelledby="profile-title">
