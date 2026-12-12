@@ -6,10 +6,6 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  aiFormDraftInstructions,
-  aiFormDraftSchema,
-} from './ai-form-draft.prompt';
 
 type GeminiResponse = {
   promptFeedback?: { blockReason?: string };
@@ -19,7 +15,7 @@ type GeminiResponse = {
   }[];
 };
 
-export function invalidAiDraft() {
+export function invalidAiResponse() {
   return new BadGatewayException({
     code: 'AI_INVALID_RESPONSE',
     message: 'AI chưa trả bản nháp hợp lệ. Vui lòng thử lại.',
@@ -34,12 +30,17 @@ function providerUnavailable() {
 }
 
 @Injectable()
-export class GeminiFormDraftClient {
-  private readonly logger = new Logger(GeminiFormDraftClient.name);
+export class GeminiStructuredClient {
+  private readonly logger = new Logger(GeminiStructuredClient.name);
 
   constructor(private readonly config: ConfigService) {}
 
-  async generate(context: object): Promise<unknown> {
+  async generate(
+    context: object,
+    instructions: string,
+    responseJsonSchema: object,
+    maxOutputTokens: number,
+  ): Promise<unknown> {
     const key = this.config.get<string>('GEMINI_API_KEY')?.trim();
     if (!key) {
       throw new ServiceUnavailableException({
@@ -58,14 +59,14 @@ export class GeminiFormDraftClient {
         redirect: 'error',
         headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: aiFormDraftInstructions }] },
+          systemInstruction: { parts: [{ text: instructions }] },
           contents: [
             { role: 'user', parts: [{ text: JSON.stringify(context) }] },
           ],
           generationConfig: {
             responseMimeType: 'application/json',
-            responseJsonSchema: aiFormDraftSchema,
-            maxOutputTokens: 8192,
+            responseJsonSchema,
+            maxOutputTokens,
           },
         }),
         signal,
@@ -84,7 +85,7 @@ export class GeminiFormDraftClient {
 
     const payload = (await response.json().catch(() => {
       if (signal.aborted) throw this.timeout();
-      throw invalidAiDraft();
+      throw invalidAiResponse();
     })) as GeminiResponse | null;
     const candidate = Array.isArray(payload?.candidates)
       ? payload.candidates[0]
@@ -93,11 +94,11 @@ export class GeminiFormDraftClient {
       payload?.promptFeedback?.blockReason ||
       candidate?.finishReason === 'SAFETY'
     ) {
-      return { status: 'blocked', name: null, fields: [], notes: [] };
+      return { status: 'blocked' };
     }
     const parts = candidate?.content?.parts;
     if (candidate?.finishReason !== 'STOP' || !Array.isArray(parts)) {
-      throw invalidAiDraft();
+      throw invalidAiResponse();
     }
     const text = parts
       .filter((part) => part && !part.thought && typeof part.text === 'string')
@@ -106,7 +107,7 @@ export class GeminiFormDraftClient {
     try {
       return JSON.parse(text) as unknown;
     } catch {
-      throw invalidAiDraft();
+      throw invalidAiResponse();
     }
   }
 

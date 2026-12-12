@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
+import { GeminiAiModule } from '../common/ai/gemini-ai.module';
 import { DatabaseModule } from '../database/database.module';
 import { AiFormDraftController } from './ai/ai-form-draft.controller';
 import { AiFormDraftService } from './ai/ai-form-draft.service';
-import { GeminiFormDraftClient } from './ai/gemini-form-draft.client';
 import { FormTemplatesController } from './form-templates.controller';
 import { FormTemplatesRepository } from './form-templates.repository';
 import { FormTemplatesService } from './form-templates.service';
@@ -14,11 +14,10 @@ import {
 } from './guards/form-assignment-permission.guard';
 
 @Module({
-  imports: [AuthModule, AuthorizationModule, DatabaseModule],
+  imports: [AuthModule, AuthorizationModule, DatabaseModule, GeminiAiModule],
   controllers: [FormTemplatesController, AiFormDraftController],
   providers: [
     AiFormDraftService,
-    GeminiFormDraftClient,
     FormTemplatesService,
     FormTemplatesRepository,
     FormCreateGuard,

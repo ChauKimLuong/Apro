@@ -13,9 +13,12 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { AuthenticatedRequest } from '../auth/auth-session';
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
+import { RequestAiFillDto } from './ai/request-ai-fill.dto';
+import { RequestAiFillService } from './ai/request-ai-fill.service';
 import { CancelRequestDto } from './dto/cancel-request.dto';
 import { CreateRequestDraftDto } from './dto/create-request-draft.dto';
 import { SubmitRequestDraftDto } from './dto/submit-request-draft.dto';
@@ -36,7 +39,34 @@ const requestIdPipe = new ParseUUIDPipe({
 @Controller('requests')
 @UseGuards(AuthSessionGuard)
 export class RequestsController {
-  constructor(private readonly requests: RequestsService) {}
+  constructor(
+    private readonly requests: RequestsService,
+    private readonly aiFill: RequestAiFillService,
+  ) {}
+
+  @Post('ai-fill')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60_000,
+      getTracker: (_request, context) =>
+        context.switchToHttp().getRequest<AuthenticatedRequest>().authUser.id,
+    },
+  })
+  async suggestValues(
+    @Body() input: RequestAiFillDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return {
+      data: await this.aiFill.suggest(
+        input,
+        request.authUser.id,
+        readActorAssignmentId(request),
+      ),
+    };
+  }
 
   @Get('drafts')
   @Header('Cache-Control', 'no-store')

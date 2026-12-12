@@ -611,6 +611,84 @@ export class RequestsRepository {
     );
   }
 
+  private async findCreatableTemplate(
+    tx: Prisma.TransactionClient,
+    input: TemplateKey,
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    // A template applies to its target unit and all units below it.
+    const units = await this.authorization.listAssignmentUnitAncestors(
+      actorAssignmentId,
+      tx,
+      userId,
+    );
+    if (units.length === 0) return { kind: 'forbidden' } as const;
+
+    const template = await tx.formTemplate.findFirst({
+      where: {
+        id: input.formTemplateId,
+        status: 'ACTIVE',
+        deletedAt: null,
+        targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
+      },
+      select: requestTemplateSelect,
+    });
+    if (!template) return { kind: 'template_not_found' } as const;
+    if (template.version !== input.templateVersion) {
+      return { kind: 'version_changed' } as const;
+    }
+    return { kind: 'found', template } as const;
+  }
+
+  findAiFillTemplate(
+    input: TemplateKey & { requestId?: string },
+    userId: string,
+    actorAssignmentId: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'REQUEST_CREATE',
+          tx,
+        );
+        if (grants.length === 0) return { kind: 'forbidden' } as const;
+
+        if (input.requestId) {
+          const draft = await tx.request.findFirst({
+            where: {
+              id: input.requestId,
+              requesterAssignmentId: actorAssignmentId,
+              status: { in: ['DRAFT', 'NEEDS_REVISION'] },
+              formTemplateId: input.formTemplateId,
+              templateVersion: input.templateVersion,
+            },
+            select: { templateRevision: requestTemplateSelect.currentRevision },
+          });
+          return draft
+            ? ({ kind: 'found', revision: draft.templateRevision } as const)
+            : ({ kind: 'draft_not_found' } as const);
+        }
+
+        const result = await this.findCreatableTemplate(
+          tx,
+          input,
+          userId,
+          actorAssignmentId,
+        );
+        return result.kind === 'found'
+          ? ({
+              kind: 'found',
+              revision: result.template.currentRevision,
+            } as const)
+          : result;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   createDraft(
     input: CreateRequestDraftDto,
     userId: string,
@@ -627,27 +705,14 @@ export class RequestsRepository {
         );
         if (grants.length === 0) return { kind: 'forbidden' } as const;
 
-        // A template applies to its target unit and all units below it.
-        const units = await this.authorization.listAssignmentUnitAncestors(
-          actorAssignmentId,
+        const result = await this.findCreatableTemplate(
           tx,
+          input,
           userId,
+          actorAssignmentId,
         );
-        if (units.length === 0) return { kind: 'forbidden' } as const;
-
-        const template = await tx.formTemplate.findFirst({
-          where: {
-            id: input.formTemplateId,
-            status: 'ACTIVE',
-            deletedAt: null,
-            targetOrganizationalUnitId: { in: units.map(({ id }) => id) },
-          },
-          select: requestTemplateSelect,
-        });
-        if (!template) return { kind: 'template_not_found' } as const;
-        if (template.version !== input.templateVersion) {
-          return { kind: 'version_changed' } as const;
-        }
+        if (result.kind !== 'found') return result;
+        const { template } = result;
 
         const { values, errors } = validateDraftValues(
           template.currentRevision.fields,

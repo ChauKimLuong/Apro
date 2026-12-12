@@ -2,15 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import {
+  GeminiStructuredClient,
+  invalidAiResponse as invalidAiDraft,
+} from '../../common/ai/gemini-structured.client';
 import { assertValidFields } from '../form-field-validation';
 import {
   AiFormDraftDto,
   type GenerateAiFormDraftDto,
 } from './ai-form-draft.dto';
 import {
-  GeminiFormDraftClient,
-  invalidAiDraft,
-} from './gemini-form-draft.client';
+  aiFormDraftInstructions,
+  aiFormDraftSchema,
+} from './ai-form-draft.prompt';
 
 const clarificationQuestions = {
   create: 'Mẫu đơn này dùng cho việc gì?',
@@ -44,7 +48,7 @@ function requestsCredential(label: string) {
 
 @Injectable()
 export class AiFormDraftService {
-  constructor(private readonly gemini: GeminiFormDraftClient) {}
+  constructor(private readonly gemini: GeminiStructuredClient) {}
 
   async generate(input: GenerateAiFormDraftDto) {
     const currentDraft = input.currentDraft;
@@ -53,13 +57,18 @@ export class AiFormDraftService {
       ? clarificationQuestions.edit
       : clarificationQuestions.create;
 
-    const result = await this.gemini.generate({
-      message: input.message,
-      ...(currentDraft && { currentDraft }),
-      ...(input.previousMessage && {
-        clarification: { previousMessage: input.previousMessage, question },
-      }),
-    });
+    const result = await this.gemini.generate(
+      {
+        message: input.message,
+        ...(currentDraft && { currentDraft }),
+        ...(input.previousMessage && {
+          clarification: { previousMessage: input.previousMessage, question },
+        }),
+      },
+      aiFormDraftInstructions,
+      aiFormDraftSchema,
+      8192,
+    );
 
     if (!isRecord(result)) throw invalidAiDraft();
     switch (result.status) {

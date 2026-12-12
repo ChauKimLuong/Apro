@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
+import { GeminiAiModule } from '../common/ai/gemini-ai.module';
 import { DatabaseModule } from '../database/database.module';
 import { WorkflowExecutionModule } from '../workflow-execution/workflow-execution.module';
 import { RequestAttachmentsController } from './request-attachments.controller';
@@ -9,17 +10,20 @@ import { RequestAttachmentsService } from './request-attachments.service';
 import { RequestsController } from './requests.controller';
 import { RequestsRepository } from './requests.repository';
 import { RequestsService } from './requests.service';
+import { RequestAiFillService } from './ai/request-ai-fill.service';
 
 @Module({
   imports: [
     AuthModule,
     AuthorizationModule,
     DatabaseModule,
+    GeminiAiModule,
     WorkflowExecutionModule,
   ],
   controllers: [RequestsController, RequestAttachmentsController],
   providers: [
     RequestsService,
+    RequestAiFillService,
     RequestsRepository,
     RequestAttachmentsService,
     RequestAttachmentsRepository,
