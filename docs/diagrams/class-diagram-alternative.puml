@@ -1,0 +1,217 @@
+@startuml
+title Apro · Mô hình lớp miền
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype polyline
+
+package "Nhân sự và phân quyền" {
+  class User {
+    - employeeCode: String
+    - fullName: String
+    - email: String
+    - status: UserStatus
+    + isActive(): Boolean
+  }
+  class OrganizationalUnit {
+    - name: String
+    - type: OrganizationalUnitType
+    - status: OrganizationalUnitStatus
+  }
+  class Position {
+    - name: String
+    - type: PositionType
+    - status: PositionStatus
+  }
+  class EmployeeAssignment {
+    - type: AssignmentType
+    - isPrimary: Boolean
+    - startedAt: DateTime
+    - endedAt: DateTime?
+    + isActiveAt(t: DateTime): Boolean
+  }
+  class RoleAssignment {
+    - scopeType: RoleScopeType
+    - validFrom: DateTime
+    - validUntil: DateTime?
+    - revokedAt: DateTime?
+    + revoke(t: DateTime)
+  }
+  class SystemRole {
+    - code: String
+    - name: String
+    - description: String?
+    - isActive: Boolean
+  }
+  class Permission {
+    - code: PermissionCode
+    - name: String
+  }
+}
+
+package "Biểu mẫu và quy trình" {
+  class FormTemplate {
+    - code: String
+    - status: FormTemplateStatus
+    - currentRevision: FormTemplateRevision
+    - creator: EmployeeAssignment
+    - targetUnit: OrganizationalUnit
+    - reviewer: EmployeeAssignment?
+    - reviewComment: String?
+    + submitForReview()
+  }
+  class FormTemplateRevision {
+    - version: Integer
+    - name: String
+    - description: String
+    - printConfig: PrintConfig?
+    - leaveDaysConfig: LeaveDaysConfig?
+    - createdAt: DateTime
+  }
+  class FormField {
+    - key: String
+    - label: String
+    - type: FieldType
+    - isRequired: Boolean
+    - sortOrder: Integer
+    - options: String[*]
+    - fullWidth: Boolean?
+  }
+  class FormTemplateWorkingDraft {
+    - baseVersion: Integer
+    - revision: FormTemplateRevision
+    - author: EmployeeAssignment
+    - status: FormTemplateWorkingDraftStatus
+    - submittedAt: DateTime?
+    - reviewComment: String?
+  }
+  class Workflow {
+    - version: Integer
+    - status: WorkflowStatus
+    - createdAt: DateTime
+    + activate()
+  }
+  class WorkflowStep {
+    - stepIndex: Integer
+    - name: String
+    - mode: StepMode
+    - approverRules: ApproverRule[*]
+    - conditionMode: ConditionMode
+    - conditions: Condition[*]
+    - slaMinutes: Integer?
+    - remindBeforeMinutes: Integer?
+    - escalation: EmployeeAssignment?
+  }
+}
+
+package "Yêu cầu và các lần nộp" {
+  class RequestComment {
+    - author: EmployeeAssignment
+    - body: String
+    - createdAt: DateTime
+  }
+  class Request {
+    - requester: EmployeeAssignment
+    - templateRevision: FormTemplateRevision
+    - workflow: Workflow?
+    - status: RequestStatus
+    - currentRound: Integer
+    - formData: FormData
+    - createdAt: DateTime
+    - decidedAt: DateTime?
+    + submit()
+    + resubmit()
+    + cancel()
+  }
+  class RequestAttachment {
+    - uploadedBy: EmployeeAssignment
+    - fileName: String
+    - mimeType: String
+    - sizeBytes: Integer
+    - createdAt: DateTime
+    - archivedAt: DateTime?
+  }
+  class RequestSubmission {
+    - round: Integer
+    - formData: FormData
+    - submittedAt: DateTime
+  }
+  class WorkflowStepRun {
+    - step: WorkflowStep
+    - status: StepRunStatus
+    - conditionMatched: Boolean?
+    - blockedReason: String?
+    - enteredAt: DateTime
+    - completedAt: DateTime?
+  }
+  class ApprovalTask {
+    - status: ApprovalTaskStatus
+    - dueAt: DateTime?
+    - remindAt: DateTime?
+    - decidedAt: DateTime?
+    - decisionComment: String?
+    - delegatedAt: DateTime?
+    - delegationSnapshot: DelegationSnapshot?
+    + approve()
+    + reject()
+    + requestRevision()
+  }
+}
+
+package "Ủy quyền và lịch sử xử lý" {
+  class ApprovalDelegation {
+    - startsAt: DateTime
+    - endsAt: DateTime
+    - reason: String
+    - createdAt: DateTime
+    - revokedAt: DateTime?
+    + isEffectiveAt(t: DateTime): Boolean
+    + revoke(t: DateTime)
+  }
+  class AuditLog {
+    - actor: EmployeeAssignment
+    - eventType: AuditEventType
+    - occurredAt: DateTime
+    - details: EventDetails?
+    - formTemplate: FormTemplate?
+    - workflow: Workflow?
+    - request: Request?
+  }
+  class Notification {
+    - recipient: EmployeeAssignment
+    - request: Request
+    - type: NotificationType
+    - title: String
+    - message: String
+    - createdAt: DateTime
+    - readAt: DateTime?
+    + markAsRead(t: DateTime)
+  }
+}
+
+User "1" -- "0..*" EmployeeAssignment : nhân viên
+OrganizationalUnit "1" -- "0..*" EmployeeAssignment : đơn vị
+Position "1" -- "0..*" EmployeeAssignment : chức danh
+OrganizationalUnit "0..1" -- "0..*" OrganizationalUnit : đơn vị cha
+EmployeeAssignment "0..1" -- "0..*" EmployeeAssignment : quản lý
+EmployeeAssignment "1" -- "0..*" RoleAssignment : được gán
+RoleAssignment "0..*" -- "1" SystemRole : vai trò
+Permission "0..*" -- "0..*" SystemRole : quyền
+FormTemplate "1" *-- "1..*" FormTemplateRevision : phiên bản
+FormTemplateRevision "1" *-- "0..*" FormField : trường
+FormTemplate "1" *-- "0..1" FormTemplateWorkingDraft : bản nháp
+FormTemplateRevision "1" -- "0..*" Workflow : áp dụng
+Workflow "1" *-- "0..*" WorkflowStep : các bước
+Request "1" *-- "0..*" RequestComment : bình luận
+Request "1" *-- "0..*" RequestAttachment : tệp
+Request "1" *-- "0..*" RequestSubmission : lần nộp
+RequestSubmission "0..*" -- "0..*" RequestAttachment : tệp đã nộp
+RequestSubmission "1" *-- "0..*" WorkflowStepRun : thực thi
+WorkflowStepRun "1" *-- "0..*" ApprovalTask : nhiệm vụ
+EmployeeAssignment "1" -- "0..*" ApprovalDelegation : bên giao
+EmployeeAssignment "1" -- "0..*" ApprovalDelegation : bên nhận
+EmployeeAssignment "1" -- "0..*" ApprovalTask : được giao
+EmployeeAssignment "0..1" -- "0..*" ApprovalTask : thực hiện
+ApprovalDelegation "0..1" -- "0..*" ApprovalTask : ủy quyền
+ApprovalTask "0..1" -- "0..1" AuditLog : quyết định
+ApprovalTask "0..1" -- "0..*" Notification : thông báo
+@enduml

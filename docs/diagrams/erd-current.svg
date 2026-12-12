@@ -1,0 +1,1015 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3179" height="2864" viewBox="0 0 3179 2864" font-family="Segoe UI, Arial, sans-serif"><title>Apro · ERD PostgreSQL</title><style>g:target > rect:first-child{stroke:#ef9f28;stroke-width:5}a:hover text{text-decoration:underline}</style><rect width="100%" height="100%" fill="#eaf0f7"/>
+<text x="34" y="51" font-size="34" font-weight="700" fill="#18324c" text-anchor="start">Apro   /   Mô hình dữ liệu PostgreSQL</text>
+<text x="35" y="88" font-size="21" font-weight="600" fill="#18324c" text-anchor="start">28 bảng nghiệp vụ     •     200 cột     •     51 khóa ngoại     •     12.12.2026</text>
+<text x="35" y="125" font-size="18" font-weight="400" fill="#18324c" text-anchor="start">PK   khóa chính      U   duy nhất      ?   cho phép NULL      F   khóa ngoại      •      Các cột cùng mã F tạo một khóa ghép. Fxx.2 biểu thị cột thứ hai của khóa Fxx.</text>
+<text x="35" y="154" font-size="18" font-weight="400" fill="#18324c" text-anchor="start">Bội số đọc từ trái sang phải     số bản ghi cha của một bản ghi con  →  số bản ghi con của một bản ghi cha.    Chọn tên bảng đích để chuyển đến bảng đó.</text>
+<text x="32" y="212" font-size="25" font-weight="700" fill="#245892" text-anchor="start">01    Tài khoản &amp; phân quyền</text>
+<g id="users">
+<rect x="32" y="234" width="760" height="261" rx="10" fill="#fff"/>
+<rect x="32" y="234" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="262" font-size="20" font-weight="700" fill="white" text-anchor="start">01    users</text>
+<text x="46" y="301" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="339" y="301" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="301" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="309" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="329" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">full_name</text>
+<text x="339" y="329" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="329" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="357" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">email</text>
+<text x="339" y="357" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="357" font-size="15" font-weight="700" fill="#245892" text-anchor="end">U</text>
+<rect x="34" y="365" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="385" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="339" y="385" font-size="15" font-weight="400" fill="#405672" text-anchor="start">user_status</text>
+<text x="778" y="385" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="413" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">password_hash</text>
+<text x="339" y="413" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="413" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="421" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="441" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">temporary_password_expires_at ?</text>
+<text x="339" y="441" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(3)</text>
+<text x="778" y="441" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="469" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">employee_code</text>
+<text x="339" y="469" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="469" font-size="15" font-weight="700" fill="#245892" text-anchor="end">U</text>
+</g>
+<g id="auth_sessions">
+<rect x="32" y="511" width="760" height="178" rx="10" fill="#fff"/>
+<rect x="32" y="511" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="539" font-size="20" font-weight="700" fill="white" text-anchor="start">02    auth_sessions</text>
+<text x="46" y="578" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">token_hash</text>
+<text x="339" y="578" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="578" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="586" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="606" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">user_id</text>
+<text x="339" y="606" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="606" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F01</text>
+<text x="46" y="634" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">expires_at</text>
+<text x="339" y="634" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(3)</text>
+<text x="778" y="634" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<a href="#users" data-fk="F01"><title>FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE</title><text x="46" y="662" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F01   ↗   01   users (id)</text>
+<text x="777" y="662" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="password_reset_codes">
+<rect x="32" y="705" width="760" height="262" rx="10" fill="#fff"/>
+<rect x="32" y="705" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="733" font-size="20" font-weight="700" fill="white" text-anchor="start">03    password_reset_codes</text>
+<text x="46" y="772" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">user_id</text>
+<text x="339" y="772" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="772" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK  F02</text>
+<rect x="34" y="780" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="800" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">code_hash</text>
+<text x="339" y="800" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="800" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="828" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">issued_at</text>
+<text x="339" y="828" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(3)</text>
+<text x="778" y="828" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="836" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="856" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">expires_at</text>
+<text x="339" y="856" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(3)</text>
+<text x="778" y="856" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="884" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">failed_attempts</text>
+<text x="339" y="884" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="778" y="884" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="892" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="912" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">consumed_at ?</text>
+<text x="339" y="912" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(3)</text>
+<text x="778" y="912" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<a href="#users" data-fk="F02"><title>FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE</title><text x="46" y="940" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F02   ↗   01   users (id)</text>
+<text x="777" y="940" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..1</text>
+</a>
+</g>
+<g id="organizational_units">
+<rect x="32" y="983" width="760" height="234" rx="10" fill="#fff"/>
+<rect x="32" y="983" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="1011" font-size="20" font-weight="700" fill="white" text-anchor="start">04    organizational_units</text>
+<text x="46" y="1050" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="339" y="1050" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1050" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="1058" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1078" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">name</text>
+<text x="339" y="1078" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="1078" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="1106" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">type</text>
+<text x="339" y="1106" font-size="15" font-weight="400" fill="#405672" text-anchor="start">organizational_unit_type</text>
+<text x="778" y="1106" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="1114" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1134" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="339" y="1134" font-size="15" font-weight="400" fill="#405672" text-anchor="start">organizational_unit_status</text>
+<text x="778" y="1134" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="1162" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">parent_id ?</text>
+<text x="339" y="1162" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1162" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F03</text>
+<a href="#organizational_units" data-fk="F03"><title>FOREIGN KEY (parent_id) REFERENCES organizational_units(id)</title><text x="46" y="1190" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F03   ↗   04   organizational_units (id)</text>
+<text x="777" y="1190" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+</g>
+<g id="positions">
+<rect x="32" y="1233" width="760" height="177" rx="10" fill="#fff"/>
+<rect x="32" y="1233" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="1261" font-size="20" font-weight="700" fill="white" text-anchor="start">05    positions</text>
+<text x="46" y="1300" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="339" y="1300" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1300" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="1308" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1328" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">name</text>
+<text x="339" y="1328" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="1328" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="1356" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">type</text>
+<text x="339" y="1356" font-size="15" font-weight="400" fill="#405672" text-anchor="start">position_type</text>
+<text x="778" y="1356" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="1364" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1384" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="339" y="1384" font-size="15" font-weight="400" fill="#405672" text-anchor="start">position_status</text>
+<text x="778" y="1384" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+</g>
+<g id="employee_assignments">
+<rect x="32" y="1426" width="760" height="458" rx="10" fill="#fff"/>
+<rect x="32" y="1426" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="1454" font-size="20" font-weight="700" fill="white" text-anchor="start">06    employee_assignments</text>
+<text x="46" y="1493" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="339" y="1493" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1493" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="1501" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1521" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">user_id</text>
+<text x="339" y="1521" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1521" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F07</text>
+<text x="46" y="1549" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">organizational_unit_id</text>
+<text x="339" y="1549" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1549" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F05</text>
+<rect x="34" y="1557" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1577" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">position_id</text>
+<text x="339" y="1577" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1577" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F06</text>
+<text x="46" y="1605" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">manager_assignment_id ?</text>
+<text x="339" y="1605" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1605" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F04</text>
+<rect x="34" y="1613" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1633" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">type</text>
+<text x="339" y="1633" font-size="15" font-weight="400" fill="#405672" text-anchor="start">assignment_type</text>
+<text x="778" y="1633" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="1661" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">is_primary</text>
+<text x="339" y="1661" font-size="15" font-weight="400" fill="#405672" text-anchor="start">boolean</text>
+<text x="778" y="1661" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="1669" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1689" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">started_at</text>
+<text x="339" y="1689" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="778" y="1689" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="1717" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">ended_at ?</text>
+<text x="339" y="1717" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="778" y="1717" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="1745" font-size="15" font-weight="600" fill="#245892" text-anchor="start">U    id  +  user_id</text>
+<a href="#employee_assignments" data-fk="F04"><title>FOREIGN KEY (manager_assignment_id) REFERENCES employee_assignments(id)</title><text x="46" y="1770" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F04   ↗   06   employee_assignments (id)</text>
+<text x="777" y="1770" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#organizational_units" data-fk="F05"><title>FOREIGN KEY (organizational_unit_id) REFERENCES organizational_units(id)</title><text x="46" y="1799" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F05   ↗   04   organizational_units (id)</text>
+<text x="777" y="1799" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#positions" data-fk="F06"><title>FOREIGN KEY (position_id) REFERENCES positions(id)</title><text x="46" y="1828" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F06   ↗   05   positions (id)</text>
+<text x="777" y="1828" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#users" data-fk="F07"><title>FOREIGN KEY (user_id) REFERENCES users(id)</title><text x="46" y="1857" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F07   ↗   01   users (id)</text>
+<text x="777" y="1857" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="system_roles">
+<rect x="32" y="1900" width="760" height="205" rx="10" fill="#fff"/>
+<rect x="32" y="1900" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="1928" font-size="20" font-weight="700" fill="white" text-anchor="start">07    system_roles</text>
+<text x="46" y="1967" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="339" y="1967" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="1967" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="1975" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="1995" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">name</text>
+<text x="339" y="1995" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="1995" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="2023" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">description ?</text>
+<text x="339" y="2023" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="2023" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="2031" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="2051" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">code</text>
+<text x="339" y="2051" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="2051" font-size="15" font-weight="700" fill="#245892" text-anchor="end">U</text>
+<text x="46" y="2079" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">is_active</text>
+<text x="339" y="2079" font-size="15" font-weight="400" fill="#405672" text-anchor="start">boolean</text>
+<text x="778" y="2079" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+</g>
+<g id="permissions">
+<rect x="32" y="2121" width="760" height="149" rx="10" fill="#fff"/>
+<rect x="32" y="2121" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="2149" font-size="20" font-weight="700" fill="white" text-anchor="start">08    permissions</text>
+<text x="46" y="2188" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="339" y="2188" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="2188" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="2196" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="2216" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">code</text>
+<text x="339" y="2216" font-size="15" font-weight="400" fill="#405672" text-anchor="start">permission_code</text>
+<text x="778" y="2216" font-size="15" font-weight="700" fill="#245892" text-anchor="end">U</text>
+<text x="46" y="2244" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">name</text>
+<text x="339" y="2244" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="778" y="2244" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+</g>
+<g id="role_assignments">
+<rect x="32" y="2286" width="760" height="319" rx="10" fill="#fff"/>
+<rect x="32" y="2286" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="2314" font-size="20" font-weight="700" fill="white" text-anchor="start">09    role_assignments</text>
+<text x="46" y="2353" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="339" y="2353" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="2353" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK</text>
+<rect x="34" y="2361" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="2381" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">employee_assignment_id</text>
+<text x="339" y="2381" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="2381" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F08</text>
+<text x="46" y="2409" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">system_role_id</text>
+<text x="339" y="2409" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="2409" font-size="15" font-weight="700" fill="#245892" text-anchor="end">F09</text>
+<rect x="34" y="2417" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="2437" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">scope_type</text>
+<text x="339" y="2437" font-size="15" font-weight="400" fill="#405672" text-anchor="start">role_scope_type</text>
+<text x="778" y="2437" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="2465" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">valid_from</text>
+<text x="339" y="2465" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="778" y="2465" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<rect x="34" y="2473" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="2493" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">valid_until ?</text>
+<text x="339" y="2493" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="778" y="2493" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<text x="46" y="2521" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">revoked_at ?</text>
+<text x="339" y="2521" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="778" y="2521" font-size="15" font-weight="700" fill="#245892" text-anchor="end"></text>
+<a href="#employee_assignments" data-fk="F08"><title>FOREIGN KEY (employee_assignment_id) REFERENCES employee_assignments(id)</title><text x="46" y="2549" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F08   ↗   06   employee_assignments (id)</text>
+<text x="777" y="2549" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#system_roles" data-fk="F09"><title>FOREIGN KEY (system_role_id) REFERENCES system_roles(id)</title><text x="46" y="2578" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F09   ↗   07   system_roles (id)</text>
+<text x="777" y="2578" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="role_permissions">
+<rect x="32" y="2621" width="760" height="179" rx="10" fill="#fff"/>
+<rect x="32" y="2621" width="760" height="43" rx="8" fill="#245892"/>
+<text x="46" y="2649" font-size="20" font-weight="700" fill="white" text-anchor="start">10    role_permissions</text>
+<text x="46" y="2688" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">system_role_id</text>
+<text x="339" y="2688" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="2688" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK  F11</text>
+<rect x="34" y="2696" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="46" y="2716" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">permission_id</text>
+<text x="339" y="2716" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="778" y="2716" font-size="15" font-weight="700" fill="#245892" text-anchor="end">PK  F10</text>
+<a href="#permissions" data-fk="F10"><title>FOREIGN KEY (permission_id) REFERENCES permissions(id)</title><text x="46" y="2744" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F10   ↗   08   permissions (id)</text>
+<text x="777" y="2744" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#system_roles" data-fk="F11"><title>FOREIGN KEY (system_role_id) REFERENCES system_roles(id)</title><text x="46" y="2773" font-size="15" font-weight="600" fill="#245892" text-anchor="start">F11   ↗   07   system_roles (id)</text>
+<text x="777" y="2773" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<text x="817" y="212" font-size="25" font-weight="700" fill="#604594" text-anchor="start">02    Biểu mẫu &amp; phiên bản</text>
+<g id="form_presets">
+<rect x="817" y="234" width="760" height="205" rx="10" fill="#fff"/>
+<rect x="817" y="234" width="760" height="43" rx="8" fill="#604594"/>
+<text x="831" y="262" font-size="20" font-weight="700" fill="white" text-anchor="start">11    form_presets</text>
+<text x="831" y="301" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">code</text>
+<text x="1124" y="301" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(51)</text>
+<text x="1563" y="301" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK</text>
+<rect x="819" y="309" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="329" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">kind</text>
+<text x="1124" y="329" font-size="15" font-weight="400" fill="#405672" text-anchor="start">form_preset_kind</text>
+<text x="1563" y="329" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="357" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">name</text>
+<text x="1124" y="357" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(120)</text>
+<text x="1563" y="357" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="365" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="385" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">description</text>
+<text x="1124" y="385" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="385" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="413" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">sort_order</text>
+<text x="1124" y="413" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="413" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+</g>
+<g id="form_preset_fields">
+<rect x="817" y="455" width="760" height="315" rx="10" fill="#fff"/>
+<rect x="817" y="455" width="760" height="43" rx="8" fill="#604594"/>
+<text x="831" y="483" font-size="20" font-weight="700" fill="white" text-anchor="start">12    form_preset_fields</text>
+<text x="831" y="522" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">preset_code</text>
+<text x="1124" y="522" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(51)</text>
+<text x="1563" y="522" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK  F12</text>
+<rect x="819" y="530" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="550" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">key</text>
+<text x="1124" y="550" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(64)</text>
+<text x="1563" y="550" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK</text>
+<text x="831" y="578" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">label</text>
+<text x="1124" y="578" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(120)</text>
+<text x="1563" y="578" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="586" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="606" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">type</text>
+<text x="1124" y="606" font-size="15" font-weight="400" fill="#405672" text-anchor="start">field_type</text>
+<text x="1563" y="606" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="634" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">is_required</text>
+<text x="1124" y="634" font-size="15" font-weight="400" fill="#405672" text-anchor="start">boolean</text>
+<text x="1563" y="634" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="642" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="662" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">options</text>
+<text x="1124" y="662" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(120)[]</text>
+<text x="1563" y="662" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="690" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">sort_order</text>
+<text x="1124" y="690" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="690" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="718" font-size="15" font-weight="600" fill="#604594" text-anchor="start">U    preset_code  +  sort_order</text>
+<a href="#form_presets" data-fk="F12"><title>FOREIGN KEY (preset_code) REFERENCES form_presets(code)</title><text x="831" y="743" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F12   ↗   11   form_presets (code)</text>
+<text x="1562" y="743" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="form_templates">
+<rect x="817" y="786" width="760" height="542" rx="10" fill="#fff"/>
+<rect x="817" y="786" width="760" height="43" rx="8" fill="#604594"/>
+<text x="831" y="814" font-size="20" font-weight="700" fill="white" text-anchor="start">13    form_templates</text>
+<text x="831" y="853" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="1124" y="853" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="853" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK  F14.1</text>
+<rect x="819" y="861" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="881" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">code</text>
+<text x="1124" y="881" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="881" font-size="15" font-weight="700" fill="#604594" text-anchor="end">U</text>
+<text x="831" y="909" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="1124" y="909" font-size="15" font-weight="400" fill="#405672" text-anchor="start">form_template_status</text>
+<text x="1563" y="909" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="917" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="937" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">version</text>
+<text x="1124" y="937" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="937" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F14.2</text>
+<text x="831" y="965" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_by_assignment_id</text>
+<text x="1124" y="965" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="965" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F13</text>
+<rect x="819" y="973" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="993" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">reviewer_assignment_id ?</text>
+<text x="1124" y="993" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="993" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F15</text>
+<text x="831" y="1021" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">review_comment ?</text>
+<text x="1124" y="1021" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="1021" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="1029" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1049" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="1124" y="1049" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="1563" y="1049" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1077" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">submitted_at ?</text>
+<text x="1124" y="1077" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="1563" y="1077" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="1085" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1105" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">reviewed_at ?</text>
+<text x="1124" y="1105" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="1563" y="1105" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1133" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">target_organizational_unit_id</text>
+<text x="1124" y="1133" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="1133" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F16</text>
+<rect x="819" y="1141" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1161" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">deleted_at ?</text>
+<text x="1124" y="1161" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="1563" y="1161" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1189" font-size="15" font-weight="600" fill="#604594" text-anchor="start">U    id  +  version</text>
+<a href="#employee_assignments" data-fk="F13"><title>FOREIGN KEY (created_by_assignment_id) REFERENCES employee_assignments(id)</title><text x="831" y="1214" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F13   ↗   06   employee_assignments (id)</text>
+<text x="1562" y="1214" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#form_template_revisions" data-fk="F14"><title>FOREIGN KEY (id, version) REFERENCES form_template_revisions(form_template_id, version) DEFERRABLE INITIALLY DEFERRED</title><text x="831" y="1243" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F14   ↗   14   form_template_revisions (form_template_id, version)</text>
+<text x="1562" y="1243" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..1</text>
+</a>
+<a href="#employee_assignments" data-fk="F15"><title>FOREIGN KEY (reviewer_assignment_id) REFERENCES employee_assignments(id)</title><text x="831" y="1272" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F15   ↗   06   employee_assignments (id)</text>
+<text x="1562" y="1272" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#organizational_units" data-fk="F16"><title>FOREIGN KEY (target_organizational_unit_id) REFERENCES organizational_units(id)</title><text x="831" y="1301" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F16   ↗   04   organizational_units (id)</text>
+<text x="1562" y="1301" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="form_template_revisions">
+<rect x="817" y="1344" width="760" height="290" rx="10" fill="#fff"/>
+<rect x="817" y="1344" width="760" height="43" rx="8" fill="#604594"/>
+<text x="831" y="1372" font-size="20" font-weight="700" fill="white" text-anchor="start">14    form_template_revisions</text>
+<text x="831" y="1411" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_template_id</text>
+<text x="1124" y="1411" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="1411" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK  F17</text>
+<rect x="819" y="1419" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1439" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">version</text>
+<text x="1124" y="1439" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="1439" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK</text>
+<text x="831" y="1467" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">name</text>
+<text x="1124" y="1467" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="1467" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="1475" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1495" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="1124" y="1495" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="1563" y="1495" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1523" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">leave_days_config ?</text>
+<text x="1124" y="1523" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="1563" y="1523" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="1531" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1551" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">description</text>
+<text x="1124" y="1551" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="1551" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1579" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">print_config ?</text>
+<text x="1124" y="1579" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="1563" y="1579" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<a href="#form_templates" data-fk="F17"><title>FOREIGN KEY (form_template_id) REFERENCES form_templates(id)</title><text x="831" y="1607" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F17   ↗   13   form_templates (id)</text>
+<text x="1562" y="1607" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="form_template_working_drafts">
+<rect x="817" y="1650" width="760" height="373" rx="10" fill="#fff"/>
+<rect x="817" y="1650" width="760" height="43" rx="8" fill="#604594"/>
+<text x="831" y="1678" font-size="20" font-weight="700" fill="white" text-anchor="start">15    form_template_working_drafts</text>
+<text x="831" y="1717" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_template_id</text>
+<text x="1124" y="1717" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="1717" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK  F19  F20.1</text>
+<rect x="819" y="1725" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1745" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">base_version</text>
+<text x="1124" y="1745" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="1745" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1773" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">version</text>
+<text x="1124" y="1773" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="1773" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F20.2</text>
+<rect x="819" y="1781" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1801" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">author_assignment_id</text>
+<text x="1124" y="1801" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="1801" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F18</text>
+<text x="831" y="1829" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="1124" y="1829" font-size="15" font-weight="400" fill="#405672" text-anchor="start">form_template_working_draft_status</text>
+<text x="1563" y="1829" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="1837" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="1857" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">submitted_at ?</text>
+<text x="1124" y="1857" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="1563" y="1857" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1885" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">review_comment ?</text>
+<text x="1124" y="1885" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="1885" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="1913" font-size="15" font-weight="600" fill="#604594" text-anchor="start">U    form_template_id  +  version</text>
+<a href="#employee_assignments" data-fk="F18"><title>FOREIGN KEY (author_assignment_id) REFERENCES employee_assignments(id)</title><text x="831" y="1938" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F18   ↗   06   employee_assignments (id)</text>
+<text x="1562" y="1938" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#form_templates" data-fk="F19"><title>FOREIGN KEY (form_template_id) REFERENCES form_templates(id)</title><text x="831" y="1967" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F19   ↗   13   form_templates (id)</text>
+<text x="1562" y="1967" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..1</text>
+</a>
+<a href="#form_template_revisions" data-fk="F20"><title>FOREIGN KEY (form_template_id, version) REFERENCES form_template_revisions(form_template_id, version)</title><text x="831" y="1996" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F20   ↗   14   form_template_revisions (form_template_id, version)</text>
+<text x="1562" y="1996" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..1</text>
+</a>
+</g>
+<g id="form_fields">
+<rect x="817" y="2039" width="760" height="424" rx="10" fill="#fff"/>
+<rect x="817" y="2039" width="760" height="43" rx="8" fill="#604594"/>
+<text x="831" y="2067" font-size="20" font-weight="700" fill="white" text-anchor="start">16    form_fields</text>
+<text x="831" y="2106" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="1124" y="2106" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="2106" font-size="15" font-weight="700" fill="#604594" text-anchor="end">PK</text>
+<rect x="819" y="2114" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="2134" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_template_id</text>
+<text x="1124" y="2134" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="1563" y="2134" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F21.1</text>
+<text x="831" y="2162" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">template_version</text>
+<text x="1124" y="2162" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="2162" font-size="15" font-weight="700" fill="#604594" text-anchor="end">F21.2</text>
+<rect x="819" y="2170" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="2190" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">key</text>
+<text x="1124" y="2190" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="2190" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="2218" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">label</text>
+<text x="1124" y="2218" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="1563" y="2218" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="2226" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="2246" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">type</text>
+<text x="1124" y="2246" font-size="15" font-weight="400" fill="#405672" text-anchor="start">field_type</text>
+<text x="1563" y="2246" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="2274" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">is_required</text>
+<text x="1124" y="2274" font-size="15" font-weight="400" fill="#405672" text-anchor="start">boolean</text>
+<text x="1563" y="2274" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="2282" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="2302" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">sort_order</text>
+<text x="1124" y="2302" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="1563" y="2302" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="2330" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">options</text>
+<text x="1124" y="2330" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text[]</text>
+<text x="1563" y="2330" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<rect x="819" y="2338" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="831" y="2358" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">full_width ?</text>
+<text x="1124" y="2358" font-size="15" font-weight="400" fill="#405672" text-anchor="start">boolean</text>
+<text x="1563" y="2358" font-size="15" font-weight="700" fill="#604594" text-anchor="end"></text>
+<text x="831" y="2386" font-size="15" font-weight="600" fill="#604594" text-anchor="start">U    form_template_id  +  template_version  +  key</text>
+<text x="831" y="2411" font-size="15" font-weight="600" fill="#604594" text-anchor="start">U    form_template_id  +  template_version  +  sort_order</text>
+<a href="#form_template_revisions" data-fk="F21"><title>FOREIGN KEY (form_template_id, template_version) REFERENCES form_template_revisions(form_template_id, version)</title><text x="831" y="2436" font-size="15" font-weight="600" fill="#604594" text-anchor="start">F21   ↗   14   form_template_revisions (form_template_id, version)</text>
+<text x="1562" y="2436" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<text x="1602" y="212" font-size="25" font-weight="700" fill="#086a65" text-anchor="start">03    Quy trình &amp; hồ sơ</text>
+<g id="workflows">
+<rect x="1602" y="234" width="760" height="337" rx="10" fill="#fff"/>
+<rect x="1602" y="234" width="760" height="43" rx="8" fill="#086a65"/>
+<text x="1616" y="262" font-size="20" font-weight="700" fill="white" text-anchor="start">17    workflows</text>
+<text x="1616" y="301" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="1909" y="301" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="301" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK</text>
+<rect x="1604" y="309" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="329" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_template_id</text>
+<text x="1909" y="329" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="329" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F22.1</text>
+<text x="1616" y="357" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">template_version</text>
+<text x="1909" y="357" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="357" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F22.2</text>
+<rect x="1604" y="365" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="385" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">version</text>
+<text x="1909" y="385" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="385" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="413" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="1909" y="413" font-size="15" font-weight="400" fill="#405672" text-anchor="start">workflow_status</text>
+<text x="2348" y="413" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="421" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="441" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="1909" y="441" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="441" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="469" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">U*   form_template_id</text>
+<text x="1616" y="494" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">U    id  +  form_template_id  +  template_version</text>
+<text x="1616" y="519" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">U    form_template_id  +  template_version  +  version</text>
+<a href="#form_template_revisions" data-fk="F22"><title>FOREIGN KEY (form_template_id, template_version) REFERENCES form_template_revisions(form_template_id, version)</title><text x="1616" y="544" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F22   ↗   14   form_template_revisions (form_template_id, version)</text>
+<text x="2347" y="544" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="workflow_steps">
+<rect x="1602" y="587" width="760" height="481" rx="10" fill="#fff"/>
+<rect x="1602" y="587" width="760" height="43" rx="8" fill="#086a65"/>
+<text x="1616" y="615" font-size="20" font-weight="700" fill="white" text-anchor="start">18    workflow_steps</text>
+<text x="1616" y="654" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="1909" y="654" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="654" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK</text>
+<rect x="1604" y="662" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="682" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">workflow_id</text>
+<text x="1909" y="682" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="682" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F24</text>
+<text x="1616" y="710" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">step_index</text>
+<text x="1909" y="710" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="710" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="718" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="738" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">name</text>
+<text x="1909" y="738" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="2348" y="738" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="766" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">mode</text>
+<text x="1909" y="766" font-size="15" font-weight="400" fill="#405672" text-anchor="start">step_mode</text>
+<text x="2348" y="766" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="774" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="794" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">approver_rules</text>
+<text x="1909" y="794" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="2348" y="794" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="822" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">condition_mode</text>
+<text x="1909" y="822" font-size="15" font-weight="400" fill="#405672" text-anchor="start">condition_mode</text>
+<text x="2348" y="822" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="830" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="850" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">conditions ?</text>
+<text x="1909" y="850" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="2348" y="850" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="878" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">sla_minutes ?</text>
+<text x="1909" y="878" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="878" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="886" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="906" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">remind_before_minutes ?</text>
+<text x="1909" y="906" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="906" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="934" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">escalation_assignment_id ?</text>
+<text x="1909" y="934" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="934" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F23</text>
+<text x="1616" y="962" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">U    id  +  workflow_id</text>
+<text x="1616" y="987" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">U    workflow_id  +  step_index</text>
+<a href="#employee_assignments" data-fk="F23"><title>FOREIGN KEY (escalation_assignment_id) REFERENCES employee_assignments(id)</title><text x="1616" y="1012" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F23   ↗   06   employee_assignments (id)</text>
+<text x="2347" y="1012" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#workflows" data-fk="F24"><title>FOREIGN KEY (workflow_id) REFERENCES workflows(id)</title><text x="1616" y="1041" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F24   ↗   17   workflows (id)</text>
+<text x="2347" y="1041" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="requests">
+<rect x="1602" y="1084" width="760" height="513" rx="10" fill="#fff"/>
+<rect x="1602" y="1084" width="760" height="43" rx="8" fill="#086a65"/>
+<text x="1616" y="1112" font-size="20" font-weight="700" fill="white" text-anchor="start">19    requests</text>
+<text x="1616" y="1151" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="1909" y="1151" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1151" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK</text>
+<rect x="1604" y="1159" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1179" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_template_id</text>
+<text x="1909" y="1179" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1179" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F25.1  F27.2</text>
+<text x="1616" y="1207" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">template_version</text>
+<text x="1909" y="1207" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="1207" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F25.2  F27.3</text>
+<rect x="1604" y="1215" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1235" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">workflow_id ?</text>
+<text x="1909" y="1235" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1235" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F27.1</text>
+<text x="1616" y="1263" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">requester_assignment_id</text>
+<text x="1909" y="1263" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1263" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F26</text>
+<rect x="1604" y="1271" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1291" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="1909" y="1291" font-size="15" font-weight="400" fill="#405672" text-anchor="start">request_status</text>
+<text x="2348" y="1291" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="1319" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_data</text>
+<text x="1909" y="1319" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="2348" y="1319" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="1327" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1347" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="1909" y="1347" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="1347" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="1375" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">submitted_at ?</text>
+<text x="1909" y="1375" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="1375" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="1383" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1403" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">decided_at ?</text>
+<text x="1909" y="1403" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="1403" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="1431" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">draft_version</text>
+<text x="1909" y="1431" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="1431" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="1439" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1459" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">current_round</text>
+<text x="1909" y="1459" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="1459" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="1487" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">U    id  +  workflow_id</text>
+<a href="#form_template_revisions" data-fk="F25"><title>FOREIGN KEY (form_template_id, template_version) REFERENCES form_template_revisions(form_template_id, version)</title><text x="1616" y="1512" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F25   ↗   14   form_template_revisions (form_template_id, version)</text>
+<text x="2347" y="1512" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#employee_assignments" data-fk="F26"><title>FOREIGN KEY (requester_assignment_id) REFERENCES employee_assignments(id)</title><text x="1616" y="1541" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F26   ↗   06   employee_assignments (id)</text>
+<text x="2347" y="1541" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#workflows" data-fk="F27"><title>FOREIGN KEY (workflow_id, form_template_id, template_version) REFERENCES workflows(id, form_template_id, template_version)</title><text x="1616" y="1570" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F27   ↗   17   workflows (id, form_template_id, template_version)</text>
+<text x="2347" y="1570" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+</g>
+<g id="request_submissions">
+<rect x="1602" y="1613" width="760" height="206" rx="10" fill="#fff"/>
+<rect x="1602" y="1613" width="760" height="43" rx="8" fill="#086a65"/>
+<text x="1616" y="1641" font-size="20" font-weight="700" fill="white" text-anchor="start">20    request_submissions</text>
+<text x="1616" y="1680" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id</text>
+<text x="1909" y="1680" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1680" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK  F28</text>
+<rect x="1604" y="1688" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1708" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">round</text>
+<text x="1909" y="1708" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="1708" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK</text>
+<text x="1616" y="1736" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_data</text>
+<text x="1909" y="1736" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="2348" y="1736" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="1744" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1764" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">submitted_at</text>
+<text x="1909" y="1764" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="1764" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<a href="#requests" data-fk="F28"><title>FOREIGN KEY (request_id) REFERENCES requests(id) ON DELETE CASCADE</title><text x="1616" y="1792" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F28   ↗   19   requests (id)</text>
+<text x="2347" y="1792" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="request_attachments">
+<rect x="1602" y="1835" width="760" height="400" rx="10" fill="#fff"/>
+<rect x="1602" y="1835" width="760" height="43" rx="8" fill="#086a65"/>
+<text x="1616" y="1863" font-size="20" font-weight="700" fill="white" text-anchor="start">21    request_attachments</text>
+<text x="1616" y="1902" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="1909" y="1902" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1902" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK</text>
+<rect x="1604" y="1910" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1930" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id</text>
+<text x="1909" y="1930" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1930" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F29</text>
+<text x="1616" y="1958" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">uploaded_by_assignment_id</text>
+<text x="1909" y="1958" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="1958" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F30</text>
+<rect x="1604" y="1966" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="1986" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">file_name</text>
+<text x="1909" y="1986" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(255)</text>
+<text x="2348" y="1986" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="2014" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">mime_type</text>
+<text x="1909" y="2014" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="2348" y="2014" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="2022" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="2042" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">size_bytes</text>
+<text x="1909" y="2042" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="2042" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="2070" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">content</text>
+<text x="1909" y="2070" font-size="15" font-weight="400" fill="#405672" text-anchor="start">bytea</text>
+<text x="2348" y="2070" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<rect x="1604" y="2078" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="2098" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="1909" y="2098" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="2098" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="2126" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">archived_at ?</text>
+<text x="1909" y="2126" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="2126" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="2154" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">U    id  +  request_id</text>
+<a href="#requests" data-fk="F29"><title>FOREIGN KEY (request_id) REFERENCES requests(id)</title><text x="1616" y="2179" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F29   ↗   19   requests (id)</text>
+<text x="2347" y="2179" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#employee_assignments" data-fk="F30"><title>FOREIGN KEY (uploaded_by_assignment_id) REFERENCES employee_assignments(id)</title><text x="1616" y="2208" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F30   ↗   06   employee_assignments (id)</text>
+<text x="2347" y="2208" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="submission_attachments">
+<rect x="1602" y="2251" width="760" height="207" rx="10" fill="#fff"/>
+<rect x="1602" y="2251" width="760" height="43" rx="8" fill="#086a65"/>
+<text x="1616" y="2279" font-size="20" font-weight="700" fill="white" text-anchor="start">22    submission_attachments</text>
+<text x="1616" y="2318" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id</text>
+<text x="1909" y="2318" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="2318" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK  F31.1  F32.1</text>
+<rect x="1604" y="2326" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="2346" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">round</text>
+<text x="1909" y="2346" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="2348" y="2346" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK  F32.2</text>
+<text x="1616" y="2374" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">attachment_id</text>
+<text x="1909" y="2374" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="2374" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK  F31.2</text>
+<a href="#request_attachments" data-fk="F31"><title>FOREIGN KEY (request_id, attachment_id) REFERENCES request_attachments(request_id, id)</title><text x="1616" y="2402" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F31   ↗   21   request_attachments (request_id, id)</text>
+<text x="2347" y="2402" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#request_submissions" data-fk="F32"><title>FOREIGN KEY (request_id, round) REFERENCES request_submissions(request_id, round)</title><text x="1616" y="2431" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F32   ↗   20   request_submissions (request_id, round)</text>
+<text x="2347" y="2431" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="request_comments">
+<rect x="1602" y="2474" width="760" height="263" rx="10" fill="#fff"/>
+<rect x="1602" y="2474" width="760" height="43" rx="8" fill="#086a65"/>
+<text x="1616" y="2502" font-size="20" font-weight="700" fill="white" text-anchor="start">23    request_comments</text>
+<text x="1616" y="2541" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="1909" y="2541" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="2541" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">PK</text>
+<rect x="1604" y="2549" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="2569" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id</text>
+<text x="1909" y="2569" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="2569" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F34</text>
+<text x="1616" y="2597" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">author_id</text>
+<text x="1909" y="2597" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="2348" y="2597" font-size="15" font-weight="700" fill="#086a65" text-anchor="end">F33</text>
+<rect x="1604" y="2605" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="1616" y="2625" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">body</text>
+<text x="1909" y="2625" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(1000)</text>
+<text x="2348" y="2625" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<text x="1616" y="2653" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="1909" y="2653" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="2348" y="2653" font-size="15" font-weight="700" fill="#086a65" text-anchor="end"></text>
+<a href="#employee_assignments" data-fk="F33"><title>FOREIGN KEY (author_id) REFERENCES employee_assignments(id)</title><text x="1616" y="2681" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F33   ↗   06   employee_assignments (id)</text>
+<text x="2347" y="2681" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#requests" data-fk="F34"><title>FOREIGN KEY (request_id) REFERENCES requests(id) ON DELETE CASCADE</title><text x="1616" y="2710" font-size="15" font-weight="600" fill="#086a65" text-anchor="start">F34   ↗   19   requests (id)</text>
+<text x="2347" y="2710" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<text x="2387" y="212" font-size="25" font-weight="700" fill="#933d40" text-anchor="start">04    Phê duyệt &amp; truy vết</text>
+<g id="workflow_step_runs">
+<rect x="2387" y="234" width="760" height="507" rx="10" fill="#fff"/>
+<rect x="2387" y="234" width="760" height="43" rx="8" fill="#933d40"/>
+<text x="2401" y="262" font-size="20" font-weight="700" fill="white" text-anchor="start">24    workflow_step_runs</text>
+<text x="2401" y="301" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="2694" y="301" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="301" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">PK</text>
+<rect x="2389" y="309" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="329" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id</text>
+<text x="2694" y="329" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="329" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F35.1  F36.1</text>
+<text x="2401" y="357" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">workflow_id</text>
+<text x="2694" y="357" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="357" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F36.2  F37.2</text>
+<rect x="2389" y="365" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="385" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">workflow_step_id</text>
+<text x="2694" y="385" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="385" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F37.1</text>
+<text x="2401" y="413" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="2694" y="413" font-size="15" font-weight="400" fill="#405672" text-anchor="start">step_run_status</text>
+<text x="3133" y="413" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="421" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="441" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">condition_matched ?</text>
+<text x="2694" y="441" font-size="15" font-weight="400" fill="#405672" text-anchor="start">boolean</text>
+<text x="3133" y="441" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="469" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">blocked_reason ?</text>
+<text x="2694" y="469" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="3133" y="469" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="477" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="497" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">entered_at</text>
+<text x="2694" y="497" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="497" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="525" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">completed_at ?</text>
+<text x="2694" y="525" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="525" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="533" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="553" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">round</text>
+<text x="2694" y="553" font-size="15" font-weight="400" fill="#405672" text-anchor="start">integer</text>
+<text x="3133" y="553" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F35.2</text>
+<text x="2401" y="581" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">U    id  +  request_id</text>
+<text x="2401" y="606" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">U*   request_id</text>
+<text x="2401" y="631" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">U    request_id  +  workflow_step_id  +  round</text>
+<a href="#request_submissions" data-fk="F35"><title>FOREIGN KEY (request_id, round) REFERENCES request_submissions(request_id, round)</title><text x="2401" y="656" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F35   ↗   20   request_submissions (request_id, round)</text>
+<text x="3132" y="656" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#requests" data-fk="F36"><title>FOREIGN KEY (request_id, workflow_id) REFERENCES requests(id, workflow_id)</title><text x="2401" y="685" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F36   ↗   19   requests (id, workflow_id)</text>
+<text x="3132" y="685" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#workflow_steps" data-fk="F37"><title>FOREIGN KEY (workflow_step_id, workflow_id) REFERENCES workflow_steps(id, workflow_id)</title><text x="2401" y="714" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F37   ↗   18   workflow_steps (id, workflow_id)</text>
+<text x="3132" y="714" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="approval_delegations">
+<rect x="2387" y="757" width="760" height="347" rx="10" fill="#fff"/>
+<rect x="2387" y="757" width="760" height="43" rx="8" fill="#933d40"/>
+<text x="2401" y="785" font-size="20" font-weight="700" fill="white" text-anchor="start">25    approval_delegations</text>
+<text x="2401" y="824" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="2694" y="824" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="824" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">PK</text>
+<rect x="2389" y="832" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="852" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">owner_id</text>
+<text x="2694" y="852" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="852" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F39</text>
+<text x="2401" y="880" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">delegate_id</text>
+<text x="2694" y="880" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="880" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F38</text>
+<rect x="2389" y="888" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="908" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">starts_at</text>
+<text x="2694" y="908" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="908" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="936" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">ends_at</text>
+<text x="2694" y="936" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="936" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="944" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="964" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">revoked_at ?</text>
+<text x="2694" y="964" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="964" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="992" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="2694" y="992" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="992" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="1000" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1020" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">reason</text>
+<text x="2694" y="1020" font-size="15" font-weight="400" fill="#405672" text-anchor="start">varchar(1000)</text>
+<text x="3133" y="1020" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<a href="#employee_assignments" data-fk="F38"><title>FOREIGN KEY (delegate_id) REFERENCES employee_assignments(id)</title><text x="2401" y="1048" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F38   ↗   06   employee_assignments (id)</text>
+<text x="3132" y="1048" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#employee_assignments" data-fk="F39"><title>FOREIGN KEY (owner_id) REFERENCES employee_assignments(id)</title><text x="2401" y="1077" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F39   ↗   06   employee_assignments (id)</text>
+<text x="3132" y="1077" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="approval_tasks">
+<rect x="2387" y="1120" width="760" height="651" rx="10" fill="#fff"/>
+<rect x="2387" y="1120" width="760" height="43" rx="8" fill="#933d40"/>
+<text x="2401" y="1148" font-size="20" font-weight="700" fill="white" text-anchor="start">26    approval_tasks</text>
+<text x="2401" y="1187" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="2694" y="1187" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1187" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">PK</text>
+<rect x="2389" y="1195" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1215" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">step_run_id</text>
+<text x="2694" y="1215" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1215" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F43.1</text>
+<text x="2401" y="1243" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id</text>
+<text x="2694" y="1243" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1243" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F43.2</text>
+<rect x="2389" y="1251" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1271" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">assignee_assignment_id</text>
+<text x="2694" y="1271" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1271" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F41.1</text>
+<text x="2401" y="1299" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">assignee_user_id</text>
+<text x="2694" y="1299" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1299" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F41.2</text>
+<rect x="2389" y="1307" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1327" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">status</text>
+<text x="2694" y="1327" font-size="15" font-weight="400" fill="#405672" text-anchor="start">approval_task_status</text>
+<text x="3133" y="1327" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="1355" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="2694" y="1355" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="1355" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="1363" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1383" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">due_at ?</text>
+<text x="2694" y="1383" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="1383" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="1411" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">remind_at ?</text>
+<text x="2694" y="1411" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="1411" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="1419" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1439" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">actor_assignment_id ?</text>
+<text x="2694" y="1439" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1439" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F40</text>
+<text x="2401" y="1467" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">decision_comment ?</text>
+<text x="2694" y="1467" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="3133" y="1467" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="1475" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1495" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">decided_at ?</text>
+<text x="2694" y="1495" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="1495" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="1523" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">delegation_id ?</text>
+<text x="2694" y="1523" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1523" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F42</text>
+<rect x="2389" y="1531" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1551" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">delegated_at ?</text>
+<text x="2694" y="1551" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="1551" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="1579" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">delegation_snapshot ?</text>
+<text x="2694" y="1579" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="3133" y="1579" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="1607" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">U    id  +  request_id</text>
+<text x="2401" y="1632" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">U    step_run_id  +  assignee_user_id</text>
+<a href="#employee_assignments" data-fk="F40"><title>FOREIGN KEY (actor_assignment_id) REFERENCES employee_assignments(id)</title><text x="2401" y="1657" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F40   ↗   06   employee_assignments (id)</text>
+<text x="3132" y="1657" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#employee_assignments" data-fk="F41"><title>FOREIGN KEY (assignee_assignment_id, assignee_user_id) REFERENCES employee_assignments(id, user_id)</title><text x="2401" y="1686" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F41   ↗   06   employee_assignments (id, user_id)</text>
+<text x="3132" y="1686" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#approval_delegations" data-fk="F42"><title>FOREIGN KEY (delegation_id) REFERENCES approval_delegations(id)</title><text x="2401" y="1715" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F42   ↗   25   approval_delegations (id)</text>
+<text x="3132" y="1715" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#workflow_step_runs" data-fk="F43"><title>FOREIGN KEY (step_run_id, request_id) REFERENCES workflow_step_runs(id, request_id)</title><text x="2401" y="1744" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F43   ↗   24   workflow_step_runs (id, request_id)</text>
+<text x="3132" y="1744" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="notifications">
+<rect x="2387" y="1787" width="760" height="454" rx="10" fill="#fff"/>
+<rect x="2387" y="1787" width="760" height="43" rx="8" fill="#933d40"/>
+<text x="2401" y="1815" font-size="20" font-weight="700" fill="white" text-anchor="start">27    notifications</text>
+<text x="2401" y="1854" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="2694" y="1854" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1854" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">PK</text>
+<rect x="2389" y="1862" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1882" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id</text>
+<text x="2694" y="1882" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1882" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F44.2  F46</text>
+<text x="2401" y="1910" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">approval_task_id ?</text>
+<text x="2694" y="1910" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1910" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F44.1</text>
+<rect x="2389" y="1918" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1938" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">recipient_assignment_id</text>
+<text x="2694" y="1938" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="1938" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F45</text>
+<text x="2401" y="1966" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">type</text>
+<text x="2694" y="1966" font-size="15" font-weight="400" fill="#405672" text-anchor="start">notification_type</text>
+<text x="3133" y="1966" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="1974" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="1994" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">title</text>
+<text x="2694" y="1994" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="3133" y="1994" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="2022" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">message</text>
+<text x="2694" y="2022" font-size="15" font-weight="400" fill="#405672" text-anchor="start">text</text>
+<text x="3133" y="2022" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="2030" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="2050" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">created_at</text>
+<text x="2694" y="2050" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="2050" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="2078" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">read_at ?</text>
+<text x="2694" y="2078" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="2078" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="2106" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">U*   request_id  +  recipient_assignment_id  +  type</text>
+<text x="2401" y="2131" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">U    approval_task_id  +  recipient_assignment_id  +  type</text>
+<a href="#approval_tasks" data-fk="F44"><title>FOREIGN KEY (approval_task_id, request_id) REFERENCES approval_tasks(id, request_id)</title><text x="2401" y="2156" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F44   ↗   26   approval_tasks (id, request_id)</text>
+<text x="3132" y="2156" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#employee_assignments" data-fk="F45"><title>FOREIGN KEY (recipient_assignment_id) REFERENCES employee_assignments(id)</title><text x="2401" y="2185" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F45   ↗   06   employee_assignments (id)</text>
+<text x="3132" y="2185" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#requests" data-fk="F46"><title>FOREIGN KEY (request_id) REFERENCES requests(id)</title><text x="2401" y="2214" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F46   ↗   19   requests (id)</text>
+<text x="3132" y="2214" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+</g>
+<g id="audit_logs">
+<rect x="2387" y="2257" width="760" height="462" rx="10" fill="#fff"/>
+<rect x="2387" y="2257" width="760" height="43" rx="8" fill="#933d40"/>
+<text x="2401" y="2285" font-size="20" font-weight="700" fill="white" text-anchor="start">28    audit_logs</text>
+<text x="2401" y="2324" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">id</text>
+<text x="2694" y="2324" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="2324" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">PK</text>
+<rect x="2389" y="2332" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="2352" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">form_template_id ?</text>
+<text x="2694" y="2352" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="2352" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F49</text>
+<text x="2401" y="2380" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">workflow_id ?</text>
+<text x="2694" y="2380" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="2380" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F51</text>
+<rect x="2389" y="2388" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="2408" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">request_id ?</text>
+<text x="2694" y="2408" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="2408" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F50</text>
+<text x="2401" y="2436" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">actor_assignment_id</text>
+<text x="2694" y="2436" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="2436" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">F47</text>
+<rect x="2389" y="2444" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="2464" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">event_type</text>
+<text x="2694" y="2464" font-size="15" font-weight="400" fill="#405672" text-anchor="start">audit_event_type</text>
+<text x="3133" y="2464" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="2492" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">details ?</text>
+<text x="2694" y="2492" font-size="15" font-weight="400" fill="#405672" text-anchor="start">jsonb</text>
+<text x="3133" y="2492" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<rect x="2389" y="2500" width="756" height="28" rx="0" fill="#f3f6fa"/>
+<text x="2401" y="2520" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">occurred_at</text>
+<text x="2694" y="2520" font-size="15" font-weight="400" fill="#405672" text-anchor="start">timestamptz(6)</text>
+<text x="3133" y="2520" font-size="15" font-weight="700" fill="#933d40" text-anchor="end"></text>
+<text x="2401" y="2548" font-size="16" font-weight="500" fill="#18324c" text-anchor="start">approval_task_id ?</text>
+<text x="2694" y="2548" font-size="15" font-weight="400" fill="#405672" text-anchor="start">uuid</text>
+<text x="3133" y="2548" font-size="15" font-weight="700" fill="#933d40" text-anchor="end">U  F48</text>
+<a href="#employee_assignments" data-fk="F47"><title>FOREIGN KEY (actor_assignment_id) REFERENCES employee_assignments(id)</title><text x="2401" y="2576" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F47   ↗   06   employee_assignments (id)</text>
+<text x="3132" y="2576" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">1 → 0..*</text>
+</a>
+<a href="#approval_tasks" data-fk="F48"><title>FOREIGN KEY (approval_task_id) REFERENCES approval_tasks(id)</title><text x="2401" y="2605" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F48   ↗   26   approval_tasks (id)</text>
+<text x="3132" y="2605" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..1</text>
+</a>
+<a href="#form_templates" data-fk="F49"><title>FOREIGN KEY (form_template_id) REFERENCES form_templates(id)</title><text x="2401" y="2634" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F49   ↗   13   form_templates (id)</text>
+<text x="3132" y="2634" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#requests" data-fk="F50"><title>FOREIGN KEY (request_id) REFERENCES requests(id)</title><text x="2401" y="2663" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F50   ↗   19   requests (id)</text>
+<text x="3132" y="2663" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+<a href="#workflows" data-fk="F51"><title>FOREIGN KEY (workflow_id) REFERENCES workflows(id)</title><text x="2401" y="2692" font-size="15" font-weight="600" fill="#933d40" text-anchor="start">F51   ↗   17   workflows (id)</text>
+<text x="3132" y="2692" font-size="15" font-weight="600" fill="#233e59" text-anchor="end">0..1 → 0..*</text>
+</a>
+</g>
+<text x="32" y="2833" font-size="17" font-weight="500" fill="#18324c" text-anchor="start">U*   chỉ duy nhất trong phạm vi điều kiện. Xem điều kiện và thứ tự cột của khóa ghép trong erd-current.md.    •    Không tính bảng kỹ thuật _prisma_migrations.</text>
+</svg>
