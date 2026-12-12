@@ -15,6 +15,7 @@ await build({
       export { api, setApiAssignment } from './lib/api/client';
       export { readRequestDraft, reconcileRequestDraft, writeRequestDraft } from './features/requests/request-draft';
       export { requestHref, requestListHref } from './features/requests/request-navigation';
+      export { loadPeople } from './features/people/api';
       export { loadAproDashboard } from './features/dashboard/apro-dashboard';
     `,
     resolveDir: root,
@@ -26,7 +27,7 @@ await build({
   tsconfig: path.join(root, 'tsconfig.json'),
 });
 const {
-  api, setApiAssignment, loadAproDashboard, loadRequestRows, loadRequestList, loadTask, saveNewRequest,
+  api, setApiAssignment, loadPeople, loadAproDashboard, loadRequestRows, loadRequestList, loadTask, saveNewRequest,
   readRequestDraft,
   reconcileRequestDraft,
   requestHref,
@@ -91,10 +92,10 @@ assert.deepEqual(readRequestDraft('draft-a'), { reason: 'Changed after send' });
 
 globalThis.fetch = async (url) => {
   if (url === '/api/requests/drafts') return json({ data: [{ id: 'draft', status: 'DRAFT', templateName: 'Nghỉ phép', createdAt: '2026-12-04' }] });
-  if (url === '/api/requests/submitted') return json({ data: [{ id: 'request', status: 'APPROVED', templateName: 'Nghỉ phép', submittedAt: '2026-12-05' }] });
+  if (url === '/api/requests/submitted') return json({ data: [{ id: 'request', status: 'APPROVED', templateName: 'Nghỉ phép', submittedAt: '2026-12-05', decidedAt: '2026-12-05T02:30:00Z' }] });
   if (url === '/api/approval-tasks/inbox') return json({ data: [{ taskId: 'task', requestId: 'request', requesterName: 'Hà', requesterUnitName: 'CNTT', templateName: 'Nghỉ phép', submittedAt: '2026-12-05' }] });
   if (url === '/api/approval-tasks/task') return json({
-    task: { id: 'task', status: 'PENDING', dueAt: null, decidedAt: null },
+    task: { id: 'task', status: 'PENDING', dueAt: null, decisionComment: null, decidedAt: null,delegatedBy:'Dũng',delegatedTo:'Hà',delegatedAt:'2026-12-05T01:00:00Z' },
     step: { id: 'step', name: 'Quản lý', stepIndex: 1 }, round: 1, canApprove: true,
     request: { id: 'request', status: 'PENDING', requesterName: 'Hà', templateVersion: 2,
       formData: { template: { id: 'template', name: 'Nghỉ phép', fields: [] }, values: {}, computed: { leaveDays: 3 } } },
@@ -105,10 +106,27 @@ assert.deepEqual((await loadRequestRows(false, actor)).map(({ id }) => id), ['re
 assert.deepEqual((await loadRequestList('requests?view=inbox&status=PENDING', actor)).items.map(({ id }) => id), ['task']);
 const task = await loadTask('task', actor);
 assert.deepEqual({ taskId: task.id, requestId: task.requestId, days: task.computedLeaveDays }, { taskId: 'task', requestId: 'request', days: 3 });
+assert.equal(task.tasks[0].delegatedBy,'Dũng');
+assert.equal(task.logs.find(log=>log.event_type==='TASK_TRANSFERRED').actor_name,'Dũng → Hà');
+const temporary=await loadAproDashboard({...actor,hasDelegatedTasks:true},new AbortController().signal);
+assert.equal(temporary.pendingInbox,1);
+assert.deepEqual(actor.permissions,{});
 const overview = await loadAproDashboard(actor, new AbortController().signal);
 assert.equal(overview.mine.APPROVED, 1);
+assert.equal(overview.averageHours,2.5);
+assert.equal(overview.completedSamples,1);
+assert.equal(overview.approvalRate,100);
 assert.deepEqual(overview.personalQueue.map(({ id }) => id), ['draft']);
 
+const directoryCalls=[];
+globalThis.fetch = async url=>{
+ directoryCalls.push(url);
+ return json({data:[{id:'user',employeeCode:'261212CLK',assignments:[{id:'a',organizationalUnit:{id:'unit',name:'IT'},position:{id:'p',name:'Lead'},roleAssignments:[{id:'r',scopeType:'GLOBAL',systemRole:{code:'SYSTEM_ADMIN',name:'Admin'}}]}]}]});
+};
+const people=await loadPeople('people-with-roles');
+assert.deepEqual(directoryCalls,['/api/employees/directory/roles']);
+assert.equal(people[0].employee_code,'261212CLK');
+assert.equal(people[0].assignments[0].roles[0].scope_type,'ORGANIZATION');
 let finish;
 globalThis.fetch = async (_url, options) => {
   assert.equal(options.headers.get('X-Employee-Assignment-Id'), actor.assignmentId);

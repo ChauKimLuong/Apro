@@ -16,9 +16,10 @@
     "test:form-builder": "node tests/form-builder-browser.mjs",
     "test:ai-form-draft": "node tests/ai-form-draft-browser.mjs",
     "typecheck": "tsc --noEmit && tsc --project tsconfig.tests.json",
-    "test": "npm run test:workflow-graph && npm run test:money-input && npm run test:documents && npm run test:frontend-api",
+    "test": "npm run test:workflow-graph && npm run test:money-input && npm run test:documents && npm run test:frontend-api && node tests/operations-render.mjs",
     "test:state-updates": "node tests/state-updates-browser.mjs",
     "test:frontend-api": "node tests/frontend-api.mjs",
+    "test:desktop": "node --env-file=../backend/.env tests/desktop-review.mjs",
     "test:apro-browser": "node --env-file=../backend/.env tests/apro-browser.mjs"
   },
   "dependencies": {

@@ -227,10 +227,42 @@ try {
   await ha.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   assert.equal((await uploaded).status(), 201);
   assert.equal((await draftSubmission).status(), 200);
-  await ha.getByRole('tab', { name: 'Tệp đính kèm', exact: true }).click();
+  await ha.getByRole('tab', { name: 'Tệp đính kèm (1)', exact: true }).click();
   const downloaded = ha.waitForEvent('download');
   await ha.getByRole('button', { name: 'lich-nghi.pdf', exact: true }).click();
   assert.equal((await downloaded).suggestedFilename(), 'lich-nghi.pdf');
+  await dung.getByRole('button', {name:/^Menu tài khoản của/}).click();
+  await dung.getByRole('menuitem', {name:'Chuyển phân công'}).click();
+  await dung.getByRole('combobox').selectOption(primaryId);
+  const restored = dung.waitForResponse(response=>requestTo('GET','/notifications')(response) &&
+    response.request().headers()['x-employee-assignment-id']===primaryId);
+  await dung.getByRole('button', {name:'Chuyển phân công',exact:true}).click();
+  await restored;
+  const inbox = await jsonFrom(dung, '/approval-tasks/inbox');
+  const revisionTask = inbox.body.data.find(task => task.requestId === draftId);
+  assert(revisionTask);
+  await dung.goto(url + '/inbox/' + revisionTask.taskId);
+  await dung.getByRole('button',{name:'Trả để bổ sung',exact:true}).click();
+  const reason='Bổ sung ngày kết thúc chuyến đi';
+  await dung.getByRole('dialog').locator('textarea').fill(reason);
+  const returned=dung.waitForResponse(requestTo('POST','/approval-tasks/'+revisionTask.taskId+'/request-revision'));
+  await dung.getByRole('button',{name:'Xác nhận trả bổ sung'}).click();
+  assert.equal((await returned).status(),200);
+  await ha.goto(url+'/requests/'+draftId);
+  await ha.locator('.request-detail-summary').getByText(reason).waitFor();
+  await ha.getByRole('tab',{name:'Tiến trình duyệt'}).click();
+  await ha.locator('.workflow-progress').getByText(/Vòng 1/).first().waitFor();
+  await ha.getByRole('button',{name:'Bổ sung và gửi lại'}).click();
+  await ha.locator('.request-compose-returned').getByText(reason).waitFor();
+  await date(ha, 'leave_until', 9);
+  const second=ha.waitForResponse(requestTo('POST','/requests/'+draftId+'/submit'));
+  await ha.getByRole('button',{name:'Gửi lại phê duyệt'}).click();
+  await ha.getByRole('button',{name:'Xác nhận',exact:true}).click();
+  assert.equal((await second).status(),200);
+  const history=await jsonFrom(ha,'/requests/'+draftId+'/progress');
+  assert.equal(history.body.currentRound,2);
+  assert.equal(history.body.rounds.length,2);
+  console.log('PASS revision and resubmission, two rounds');
   console.log('PASS', JSON.stringify({ requestId, taskId, notificationId, toasts: 1, status: final.body.request.status }));
 } catch (error) {
   for (const [name, page] of [['ha', ha], ['dung', dung]]) {

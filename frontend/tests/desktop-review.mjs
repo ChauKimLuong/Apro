@@ -1,0 +1,188 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+const base = process.env.APRO_E2E_FE_URL;
+assert(base && ['127.0.0.1','localhost'].includes(new URL(base).hostname));
+assert(process.env.SEED_PROVISIONING_PASSWORD);
+const browser = await chromium.launch({channel:'chrome', headless:process.env.APRO_SHOW_CHROME!=='1'});
+const errors = [];
+try {
+  for (const [width,height] of [[1366,768],[1920,1080]]) {
+    const page = await browser.newPage({viewport:{width,height},locale:'vi-VN'});
+    page.setDefaultTimeout(12500);
+    page.on('pageerror', e=>errors.push(e.message));
+    page.on('response', async res=>{
+      if(res.status()>=400 && !res.url().endsWith('/auth/me')) console.log(res.status(),res.url(),(await res.text().catch(()=>'' )).slice(0,220));
+    });
+    const path = p=>page.goto(base+p);
+    const button = (name,scope=page)=>scope.getByRole('button',{name,exact:true});
+    const shot = async name=>{
+      await page.screenshot({path:join(tmpdir(),'apro-'+width+'-'+name+'.png')});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow '+name);
+    };
+    const code='UI_'+width+'_'+Date.now();
+    const title='Đề nghị công tác '+width;
+    try {
+      await path('/forgot-password');
+      await page.getByRole('heading',{name:'Đặt lại mật khẩu'}).waitFor();
+      assert.equal(await page.locator('form.auth-form').count(),0);
+      await path('/login');
+      await page.getByLabel('Email công việc').fill('an@example.test');
+      await page.getByPlaceholder('Nhập mật khẩu').fill(process.env.SEED_PROVISIONING_PASSWORD);
+      await button('Đăng nhập',page.locator('form.auth-form')).click();
+      await page.waitForURL('**/dashboard');
+      await path('/people');
+      const dung=page.locator('tbody tr').filter({hasText:'dung@example.test'}).first();
+      await dung.waitFor();
+      const employeeCode=await dung.locator('.mono').innerText();
+      assert.match(employeeCode,/^\d{6}D\d*$/);
+      const search=page.getByPlaceholder(/Mã nhân viên/).first();
+      for(const query of [employeeCode.toLowerCase(),'dung','dung@example.test']) {
+        await search.fill(query);
+        await page.locator('tbody tr').nth(1).waitFor({state:'hidden'});
+        await dung.waitFor();
+      }
+      await shot('people');
+      await search.fill('ZZZZ_NOT_FOUND');
+      await dung.waitFor({state:'hidden'});
+      await path('/roles?employee='+employeeCode);
+      await page.locator('tbody tr').filter({hasText:employeeCode}).first().waitFor();
+      console.log(width,'employee search passed');
+      await path('/profile');
+      await page.getByText(/\d{6}A · an@example.test/).first().waitFor();
+      if(process.env.APRO_QA_AUDIT_CODE){
+        await path('/audit');
+        await page.getByPlaceholder(/Mã YC/).fill(process.env.APRO_QA_AUDIT_CODE);
+        await page.getByLabel('Loại sự kiện').selectOption('APPROVAL_TASK_APPROVED');
+        await page.locator('.audit-events').getByText('Đồng ý nhiệm vụ').first().waitFor();
+      }
+      await path('/forms/new');
+      await page.locator('.studio-title-button').click();
+      await page.locator('#studio-form-name').fill(title);
+      assert.match(await page.locator('#studio-form-code').inputValue(),/^[A-Z][A-Z0-9_]*$/);
+      await page.locator('#studio-form-code').fill(code);
+      await page.locator('#studio-form-description').fill('Kiểm tra bố cục');
+      await button('Áp dụng').click();
+      await button('Số').click();
+      await page.getByLabel('Nhãn hiển thị').fill('Số ngày');
+      await page.locator('summary').filter({hasText:'Nâng cao · Mã trường'}).click();
+      const fieldKey = page.locator('#studio-field-key');
+      await fieldKey.clear();
+      await fieldKey.fill('SO_NGAY');
+      assert.equal(await fieldKey.inputValue(), 'so_ngay');
+      await page.getByLabel('Bắt buộc nhập').check();
+      await page.getByLabel('Toàn bộ chiều rộng').check();
+      await shot('builder');
+      await page.getByRole('tab',{name:'Thiết lập A4'}).click();
+      await page.getByRole('textbox',{name:'Kính gửi'}).fill('Ban giám đốc');
+      await page.getByRole('textbox',{name:'Lời dẫn'}).fill('Xin duyệt lịch công tác');
+      const saved=page.waitForResponse(res=>res.url().endsWith('/api/form-templates') && res.request().method()==='POST');
+      await button('Lưu nháp').click();
+      const result=await saved;
+      assert.equal(result.status(),201);
+      const id=(await result.json()).data.id;
+      await page.waitForURL('**/forms');
+      await path('/forms/'+id);
+      await page.getByText('Kiểm tra bố cục',{exact:true}).first().waitFor();
+      assert(await page.getByLabel('Toàn bộ chiều rộng').isChecked());
+      assert(await page.getByLabel('Bắt buộc nhập').isChecked());
+      await page.getByRole('tab',{name:'Thiết lập A4'}).click();
+      assert.equal(await page.getByRole('textbox',{name:'Kính gửi'}).inputValue(),'Ban giám đốc');
+      assert.equal(await page.getByRole('textbox',{name:'Lời dẫn'}).inputValue(),'Xin duyệt lịch công tác');
+      console.log(width,'template saved and restored',code);
+      await path('/forms?search='+code);
+      const card=page.locator('article').filter({hasText:code});
+      await card.getByText('1 trường thông tin').waitFor();
+      await button('Thẩm định / Ban hành',card).click();
+      await button('Ban hành mẫu').click();
+      await button('Thêm bước duyệt đầu tiên').waitFor();
+      await shot('empty');
+      await path('/requests/new?template='+id);
+      await page.getByText(/Chưa có quy trình phê duyệt cho phiên bản/).waitFor();
+      assert(await button('Gửi phê duyệt').isDisabled());
+      assert(await button('Lưu bản nháp').isEnabled());
+      await path('/workflows?form='+id);
+      await button('Thêm bước duyệt đầu tiên').click();
+      await button('Xóa bước 1').click();
+      await button('Thêm bước duyệt đầu tiên').click();
+      const panel=page.locator('#wf-config-panel');
+      await panel.getByLabel('Tên bước').fill('Trưởng phòng duyệt');
+      await button('Thêm bước').click();
+      await panel.getByLabel('Tên bước').fill('Giám đốc duyệt');
+      await panel.locator('.workflow-selector select').first().selectOption('ASSIGNMENT');
+      await panel.locator('input[type=search]').first().fill('dung@example.test');
+      await panel.getByText(/phân công phù hợp/).first().waitFor();
+      await panel.locator('input[type=search]').first().fill(employeeCode);
+      const picker=panel.locator('.workflow-selector .assignment-picker select');
+      await picker.locator('option').nth(1).waitFor({state:'attached'});
+      await picker.selectOption(await picker.locator('option').filter({hasText:/· Chính$/}).first().getAttribute('value'));
+      // Persist the future conditional step first, then move it down and add its condition in one save.
+      await button('Đưa bước đang chọn lên trước').click();
+      await button('Lưu nháp').click();
+      await page.getByText('Bản nháp đã lưu',{exact:true}).waitFor();
+      await page.reload();
+      const stepPicker = panel.locator('.wf-step-picker select');
+      await stepPicker.selectOption({index:0});
+      assert.equal(await panel.getByLabel('Tên bước').inputValue(),'Giám đốc duyệt');
+      await button('Đưa bước đang chọn xuống sau').click();
+      await stepPicker.selectOption({index:1});
+      assert.equal(await panel.getByLabel('Tên bước').inputValue(),'Giám đốc duyệt');
+      await panel.locator('summary').filter({hasText:'Thời hạn'}).click();
+      await panel.getByLabel(/Theo dõi thời hạn/).check();
+      await panel.locator('summary').filter({hasText:'Điều kiện'}).click();
+      await panel.getByLabel('Chỉ chạy khi dữ liệu phù hợp').check();
+      await panel.locator('.workflow-condition-row select').nth(1).selectOption('GTE');
+      await panel.locator('.workflow-condition-row input').fill('3');
+      await button('Lưu nháp').click();
+      await page.getByText('Bản nháp đã lưu',{exact:true}).waitFor();
+      await page.reload();
+      await panel.locator('.wf-step-picker option').nth(1).waitFor({state:'attached'});
+      await panel.locator('.wf-step-picker select').selectOption({index:1});
+      await panel.getByText('Thời hạn · 24 giờ').waitFor();
+      await shot('workflow');
+      await button('Mô phỏng',panel).click();
+      const simulation=panel.locator('.wf-simulation');
+      await simulation.locator('input[type=search]').fill('Hà');
+      await simulation.locator('.assignment-picker option').filter({hasText:/· Hà ·/}).first().waitFor({state:'attached'});
+      await simulation.locator('.assignment-picker select').selectOption(await simulation.locator('.assignment-picker option').filter({hasText:/· Hà ·/}).first().getAttribute('value'));
+      for(const [days,expected] of [['2','Bỏ qua'],['3','Đi qua']]){
+        await simulation.getByLabel('Số ngày').fill(days);
+        await button('Chạy mô phỏng').click();
+        await simulation.locator('.wf-sim-result').nth(1).getByText(new RegExp(expected)).waitFor();
+      }
+      await shot('simulation');
+      await button('Danh sách bước').click();
+      assert.equal(await page.locator('.wf-step-accordion').count(),2);
+      await button('Sơ đồ').click();
+      await button('Kiểm tra và ban hành').click();
+      await button('Ban hành phiên bản mới').click();
+      await button('Xác nhận').click();
+      await button('Tạo bản nháp chỉnh sửa').waitFor();
+      await button('Lịch sử',panel).click();
+      await panel.locator('.workflow-version-item').first().waitFor();
+      await button('Danh sách quy trình').click();
+      await page.getByPlaceholder(/Tìm theo tên hoặc mã biểu mẫu/).fill(code);
+      await page.getByText('2 bước xử lý').waitFor();
+      await button('Xem bản đang dùng',page.locator('article').filter({hasText:code})).click();
+      await button('Tạo bản nháp chỉnh sửa').click();
+      await button('Thêm bước').click();
+      await button('Lưu nháp').click();
+      await page.getByText('Bản nháp đã lưu',{exact:true}).waitFor();
+      await button('Danh sách quy trình').click();
+      const group=page.locator('article').filter({hasText:code});
+      await group.getByText('2 bước xử lý').waitFor();
+      await group.getByText('Tiếp tục sửa nháp · 3 bước').waitFor();
+      await path('/requests/new?template='+id);
+      await button('Gửi phê duyệt').waitFor();
+      assert(await button('Gửi phê duyệt').isEnabled());
+      console.log(width,'workflow creation, persistence, simulation, activation and submit readiness passed');
+    } catch (e) {
+      console.error(page.url(), (await page.locator('body').innerText()).slice(-1100),errors);
+      await shot('failure');
+      throw e;
+    } finally { await page.close(); }
+  }
+  assert.deepEqual(errors,[]);
+} finally { await browser.close(); }
