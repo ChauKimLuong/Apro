@@ -1,3 +1,5 @@
+import { historyFields } from '../workflow-execution/delegation-policy';
+import type { ListAuditDto } from './dto/list-audit.dto';
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import {
@@ -313,6 +315,20 @@ export class RequestsRepository {
             status: true,
             templateVersion: true,
             submittedAt: true,
+            decidedAt: true,
+            stepRuns: {
+              where: { status: 'RUNNING' },
+              select: {
+                tasks: {
+                  where: { status: 'PENDING' },
+                  select: {
+                    assignee: {
+                      select: { user: { select: { fullName: true } } },
+                    },
+                  },
+                },
+              },
+            },
             templateRevision: { select: { name: true } },
           },
         });
@@ -531,6 +547,7 @@ export class RequestsRepository {
                     status: true,
                     decidedAt: true,
                     decisionComment: true,
+                    ...historyFields,
                     assignee: { select: approvalAssigneeSelect },
                   },
                 },
@@ -541,6 +558,87 @@ export class RequestsRepository {
 
         if (!request) return { kind: 'not_found' } as const;
         return { kind: 'found', request } as const;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  listAudit(query: ListAuditDto, userId: string, assignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          assignmentId,
+          'AUDIT_LOG_VIEW',
+          tx,
+        );
+        if (!grants.length) return null;
+        const { event, requestId, page } = query;
+        const pageSize = 10;
+        const where: Prisma.AuditLogWhereInput = { eventType: event };
+        if (requestId) {
+          const prefix = requestId.slice(3);
+          where.requestId = /^YC-/i.test(requestId)
+            ? {
+                gte: prefix + '-0000-0000-0000-000000000000',
+                lte: prefix + '-ffff-ffff-ffff-ffffffffffff',
+              }
+            : requestId;
+        }
+        if (!grants.some((g) => g.scopeType === 'GLOBAL')) {
+          const units = await tx.organizationalUnit.findMany({
+            select: { id: true, parentId: true },
+          });
+          const allowed = new Set(
+            grants
+              .filter((g) => g.scopeType === 'ORGANIZATIONAL_UNIT')
+              .map((g) => g.employeeAssignment.organizationalUnitId),
+          );
+          const children = new Map<string, string[]>();
+          for (const { id, parentId } of units)
+            if (parentId) {
+              const group = children.get(parentId) ?? [];
+              group.push(id);
+              children.set(parentId, group);
+            }
+          for (const id of allowed)
+            for (const child of children.get(id) ?? []) allowed.add(child);
+          const inScope = { in: [...allowed] };
+          const template = { targetOrganizationalUnitId: inScope };
+          where.OR = [
+            { request: { requester: { organizationalUnitId: inScope } } },
+            { requestId: null, workflowId: null, formTemplate: template },
+            { requestId: null, workflow: { templateRevision: { template } } },
+          ];
+        }
+        const total = await tx.auditLog.count({ where });
+        const logs = await tx.auditLog.findMany({
+          where,
+          orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          select: {
+            id: true,
+            requestId: true,
+            eventType: true,
+            occurredAt: true,
+            details: true,
+            actor: { select: { user: { select: { fullName: true } } } },
+            request: {
+              select: {
+                requesterAssignmentId: true,
+                templateRevision: { select: { name: true } },
+              },
+            },
+            workflow: {
+              select: { templateRevision: { select: { name: true } } },
+            },
+            formTemplate: {
+              select: { currentRevision: { select: { name: true } } },
+            },
+          },
+        });
+        return { logs, total, page, pageSize };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -557,8 +655,19 @@ export class RequestsRepository {
         );
         if (grants.length === 0) return { kind: 'forbidden' } as const;
 
-        const request = await tx.request.findFirst({
-          where: { id, submittedAt: { not: null } },
+        // A short reference is only for lookup. Keep the UUID for all authorisation and actions.
+        const prefix = id.startsWith('YC-') ? id.slice(3) : null;
+        const matches = await tx.request.findMany({
+          take: 2,
+          where: {
+            id: prefix
+              ? {
+                  gte: prefix + '-0000-0000-0000-000000000000',
+                  lte: prefix + '-ffff-ffff-ffff-ffffffffffff',
+                }
+              : id,
+            submittedAt: { not: null },
+          },
           select: {
             id: true,
             requesterAssignmentId: true,
@@ -567,8 +676,8 @@ export class RequestsRepository {
             workflow: { select: { version: true } },
           },
         });
-        if (!request) return { kind: 'not_found' } as const;
-
+        if (matches.length !== 1) return { kind: 'not_found' } as const;
+        const [request] = matches;
         if (!grants.some(({ scopeType }) => scopeType === 'GLOBAL')) {
           const ancestors =
             await this.authorization.listAssignmentUnitAncestors(
@@ -590,6 +699,7 @@ export class RequestsRepository {
           select: {
             id: true,
             approvalTaskId: true,
+            details: true,
             actorAssignmentId: true,
             eventType: true,
             occurredAt: true,
@@ -601,6 +711,7 @@ export class RequestsRepository {
           kind: 'found',
           logs,
           request: {
+            id: request.id,
             templateName: request.templateRevision.name,
             templateVersion: request.templateVersion,
             workflowVersion: request.workflow?.version ?? null,

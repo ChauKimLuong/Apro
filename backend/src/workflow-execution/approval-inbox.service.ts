@@ -1,3 +1,4 @@
+import { describeDelegation } from './delegation-policy';
 import {
   ConflictException,
   ForbiddenException,
@@ -35,13 +36,17 @@ function formatApprovalDetail(
   record: ApprovalTaskDetailRecord,
   canReject: boolean,
 ) {
-  const { stepRun, ...task } = record;
+  const { stepRun, delegation, delegationSnapshot, delegatedAt, ...task } =
+    record;
   const { step, request, round, submission } = stepRun;
   const { attachments, ...submittedSnapshot } = submission;
   const { requester, currentRound } = request;
   const dateRangeErrors = submittedDateRangeErrors(record);
   return {
-    task,
+    task: {
+      ...task,
+      ...describeDelegation({ delegation, delegationSnapshot, delegatedAt }),
+    },
     step: { ...step, status: stepRun.status },
     round,
     request: {
@@ -74,8 +79,9 @@ export class ApprovalInboxService {
 
     return {
       data: tasks.map(
-        ({ id, requestId, dueAt, stepRun: { step, request } }) => ({
+        ({ id, requestId, dueAt, stepRun: { step, request }, ...history }) => ({
           taskId: id,
+          ...describeDelegation(history),
           requestId,
           templateName: request.templateRevision.name,
           requesterName: request.requester.user.fullName,

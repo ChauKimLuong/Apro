@@ -1,3 +1,4 @@
+import { historyFields, mayActForOwner } from './delegation-policy';
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { collectOrganizationalBranchIds } from '../authorization/organizational-branch';
@@ -21,6 +22,7 @@ const approvalRequesterSelect = {
 } satisfies Prisma.EmployeeAssignmentSelect;
 
 const approvalInboxSelect = {
+  ...historyFields,
   id: true,
   requestId: true,
   dueAt: true,
@@ -39,6 +41,7 @@ const approvalInboxSelect = {
 } satisfies Prisma.ApprovalTaskSelect;
 
 const approvalTaskDetailSelect = {
+  ...historyFields,
   id: true,
   requestId: true,
   stepRunId: true,
@@ -138,25 +141,103 @@ export class ApprovalInboxRepository {
       tx,
     );
     const [grant] = grants;
-    if (!grant) return null;
-
-    const requesterScope = grants.some(
-      ({ scopeType }) => scopeType === 'GLOBAL',
+    if (
+      !grant &&
+      !(await this.authorization.isActiveAssignmentForUser(
+        userId,
+        actorAssignmentId,
+        tx,
+      ))
     )
-      ? {}
-      : {
-          organizationalUnitId: {
-            in: await collectOrganizationalBranchIds(
-              tx,
-              grant.employeeAssignment.organizationalUnitId,
-            ),
+      return null;
+    const delegated = await tx.approvalTask.findMany({
+      where: {
+        assigneeAssignmentId: actorAssignmentId,
+        assigneeUserId: userId,
+        delegation: { delegateId: actorAssignmentId },
+        status: 'PENDING',
+      },
+      select: {
+        id: true,
+        status: true,
+        delegation: historyFields.delegation,
+        stepRun: {
+          select: {
+            request: {
+              select: {
+                requester: {
+                  select: { userId: true, organizationalUnitId: true },
+                },
+              },
+            },
           },
-        };
+        },
+      },
+    });
+    const ids: string[] = [];
+    const decisions = new Map<string, boolean>();
+    for (const item of delegated) {
+      const requester = item.stepRun.request.requester;
+      if (!item.delegation || requester.userId === userId) continue;
+      const key = item.delegation.id + ':' + requester.organizationalUnitId;
+      if (!decisions.has(key))
+        decisions.set(
+          key,
+          await mayActForOwner(
+            tx,
+            this.authorization,
+            item.delegation,
+            requester.organizationalUnitId,
+          ),
+        );
+      if (decisions.get(key)) ids.push(item.id);
+    }
+    const resolved: Prisma.ApprovalTaskWhereInput = {
+      delegation: { delegateId: actorAssignmentId },
+      actorAssignmentId,
+      status: { in: ['APPROVED', 'REJECTED', 'REVISION_REQUESTED'] },
+    };
+    if (
+      !grant &&
+      !delegated.length &&
+      !(await tx.approvalTask.findFirst({
+        where: {
+          ...resolved,
+          assigneeAssignmentId: actorAssignmentId,
+          assigneeUserId: userId,
+        },
+        select: { id: true },
+      }))
+    )
+      return null;
+
+    const requesterScope =
+      !grant || grants.some(({ scopeType }) => scopeType === 'GLOBAL')
+        ? {}
+        : {
+            organizationalUnitId: {
+              in: await collectOrganizationalBranchIds(
+                tx,
+                grant.employeeAssignment.organizationalUnitId,
+              ),
+            },
+          };
 
     return {
       assigneeAssignmentId: actorAssignmentId,
       assigneeUserId: userId,
-      stepRun: { request: { requester: requesterScope } },
+      OR: [
+        { id: { in: ids } },
+        resolved,
+        ...(grant
+          ? [
+              {
+                delegationId: null,
+                stepRun: { request: { requester: requesterScope } },
+              },
+            ]
+          : []),
+      ],
     };
   }
 
@@ -166,6 +247,14 @@ export class ApprovalInboxRepository {
     userId: string,
     actorAssignmentId: string,
   ) {
+    if (task.delegation)
+      return mayActForOwner(
+        tx,
+        this.authorization,
+        task.delegation,
+        task.stepRun.request.requester.organizationalUnitId,
+        'REQUEST_REJECT',
+      );
     return this.authorization.hasPermissionForUnit(
       userId,
       actorAssignmentId,
@@ -350,6 +439,21 @@ export class ApprovalInboxRepository {
             approvalTaskId: task.id,
             actorAssignmentId,
             eventType: auditEventForDecision[decision],
+            ...(task.delegation && {
+              details: {
+                ...(task.delegationSnapshot &&
+                typeof task.delegationSnapshot === 'object' &&
+                !Array.isArray(task.delegationSnapshot)
+                  ? task.delegationSnapshot
+                  : {}),
+                delegationId: task.delegation.id,
+                ownerAssignmentId: task.delegation.ownerId,
+                delegateAssignmentId: actorAssignmentId,
+                actingName: task.delegation.delegate.user.fullName,
+                decision,
+                comment,
+              },
+            }),
             occurredAt: at,
           },
         });

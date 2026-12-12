@@ -1,3 +1,5 @@
+import { describeDelegation } from '../workflow-execution/delegation-policy';
+import type { ListAuditDto } from './dto/list-audit.dto';
 import {
   BadRequestException,
   ConflictException,
@@ -113,8 +115,11 @@ export class RequestsService {
     if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
 
     return {
-      data: result.items.map(({ templateRevision, ...item }) => ({
+      data: result.items.map(({ templateRevision, stepRuns, ...item }) => ({
         ...item,
+        approvers: stepRuns.flatMap((run) =>
+          run.tasks.map((task) => task.assignee.user.fullName),
+        ),
         templateName: templateRevision.name,
       })),
     };
@@ -209,6 +214,8 @@ export class RequestsService {
             completedAt: run?.completedAt ?? null,
             tasks: (run?.tasks ?? []).map((task) => ({
               ...formatApprovalAssignee(task.assignee),
+              ...describeDelegation(task),
+              ...(task.delegation && { decisionComment: task.decisionComment }),
               status: task.status,
               decidedAt: task.decidedAt,
               rejectionReason:
@@ -243,6 +250,28 @@ export class RequestsService {
     };
   }
 
+  async listAudit(query: ListAuditDto, userId: string, assignmentId: string) {
+    const result = await this.requests.listAudit(query, userId, assignmentId);
+    if (!result)
+      throw new ForbiddenException(
+        'Phân công đang chọn không có quyền xem nhật ký.',
+      );
+    const { logs, ...pagination } = result;
+    return {
+      ...pagination,
+      items: logs.map(({ actor, request, workflow, formTemplate, ...log }) => ({
+        ...log,
+        actorName: actor.user.fullName,
+        canOpenRequest: request?.requesterAssignmentId === assignmentId,
+        templateName:
+          request?.templateRevision.name ??
+          workflow?.templateRevision.name ??
+          formTemplate?.currentRevision.name ??
+          null,
+      })),
+    };
+  }
+
   async getAuditLogs(id: string, userId: string, actorAssignmentId: string) {
     const result = await this.requests.findAuditLogs(
       id,
@@ -260,7 +289,8 @@ export class RequestsService {
 
     return {
       request: result.request,
-      data: result.logs.map(({ actor, ...log }) => ({
+      data: result.logs.map(({ actor, details, ...log }) => ({
+        ...(details ? { details } : {}),
         ...log,
         actorName: actor.user.fullName,
       })),

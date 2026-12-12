@@ -1,3 +1,17 @@
+## Ủy quyền, thời hạn và trao đổi
+
+Chạy Prisma migrate deploy, generate, npm run build và npm run seed:catalog trước khi khởi động bản cập nhật. Phân công REQUEST_APPROVER có thêm TASK_DELEGATE. SYSTEM_ADMIN có METRICS_VIEW và SLA_OPERATE. SLA_VIEWER chỉ dùng để xem báo cáo theo phạm vi được cấp.
+
+Lịch ủy quyền có hiệu lực từ thời điểm bắt đầu đến trước thời điểm kết thúc, tối đa 90 ngày. Người giao cần quyền duyệt và ủy quyền với đơn vị của người gửi. Người nhận có thể là quản lý cùng đơn vị với người giao (LEADER, MANAGER, EXECUTIVE), người có quyền duyệt hoặc người có TASK_RECEIVE trong phạm vi đơn. Quản trị viên có thể cấp vai trò DELEGATION_RECIPIENT cho người đủ điều kiện. Vai trò này chỉ cho phép nhận việc. Người nhận không được tự duyệt đơn của mình hoặc nhận hai nhiệm vụ trên cùng một bước. Nhiệm vụ giữ nguyên ID, hạn, bước và liên kết lịch sau chuyển. Tác vụ mỗi phút xử lý nhiệm vụ chờ. Hết hạn hoặc thu hồi lịch không hoàn tác các lần chuyển đã thực hiện. Hệ thống kiểm tra lại điều kiện của cả hai phân công trước khi quyết định. Từ chối và trả bổ sung cần quyền REQUEST_REJECT của người giao. Nhật ký lưu sự kiện chuyển và sự kiện quyết định riêng, có mã lịch, công việc, hai phân công, tên tại thời điểm chuyển, số vòng, bước và nhận xét. Người giao mở Lịch sử giao việc trong trang Ủy quyền phê duyệt. Người nhận mở Lịch sử duyệt thay trong Hộp phê duyệt.
+
+Báo cáo lấy các lượt bước theo thời điểm bắt đầu, loại lượt bị hủy hoặc bỏ qua. Trung bình và p95 tính các lượt hoàn tất. Chỉ lượt có SLA mới tính vào tỷ lệ đúng hạn. Dashboard dùng thời gian từ lần gửi gần nhất đến quyết định cuối cùng trên đơn cá nhân.
+
+Trao đổi trong đơn dành cho người gửi và người xử lý có quyền ở các vòng duyệt. Tin nhắn tối đa 1.000 ký tự, người dùng bấm Làm mới để lấy tin mới.
+
+## Đồng bộ danh mục local
+
+Sau khi chạy migration và `npm run build`, dùng `npm run seed:catalog` để bổ sung các đơn vị, chức danh, mẫu dựng sẵn, quyền và vai trò mặc định. Lệnh đồng bộ tên, mô tả và bổ sung quyền còn thiếu của vai trò chuẩn. Vai trò tùy chỉnh và các phân công hiện có được giữ nguyên. Lệnh không tạo tài khoản, không đặt lại mật khẩu và không tạo lịch sử nghiệp vụ giả.
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>

@@ -1,3 +1,5 @@
+import { OperationsController } from './operations.controller';
+import { DelegationsService } from './delegations.service';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
@@ -12,8 +14,9 @@ import { WorkflowExecutionService } from './workflow-execution.service';
 
 @Module({
   imports: [AuthModule, AuthorizationModule, DatabaseModule],
-  controllers: [ApprovalInboxController],
+  controllers: [ApprovalInboxController, OperationsController],
   providers: [
+    DelegationsService,
     ApprovalDeadlinesScheduler,
     ApprovalDeadlinesService,
     ApprovalInboxRepository,

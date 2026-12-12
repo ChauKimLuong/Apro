@@ -1,3 +1,4 @@
+import { ListAuditDto } from './dto/list-audit.dto';
 import {
   BadRequestException,
   Body,
@@ -10,6 +11,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -143,14 +145,30 @@ export class RequestsController {
     );
   }
 
-  @Get(':requestId/audit-logs')
+  @Get('audit-logs')
   @Header('Cache-Control', 'no-store')
-  getAuditLogs(
-    @Param('requestId', requestIdPipe) requestId: string,
+  listAudit(
+    @Query() query: ListAuditDto,
     @Req() request: AuthenticatedRequest,
   ) {
+    return this.requests.listAudit(
+      query,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get(':requestId/audit-logs')
+  @Header('Cache-Control', 'no-store')
+  async getAuditLogs(
+    @Param('requestId') requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const reference = /^YC-[a-f0-9]{8}$/i.test(requestId)
+      ? requestId.toUpperCase()
+      : await requestIdPipe.transform(requestId, { type: 'param' });
     return this.requests.getAuditLogs(
-      requestId,
+      reference,
       request.authUser.id,
       readActorAssignmentId(request),
     );

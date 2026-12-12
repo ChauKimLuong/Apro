@@ -1,0 +1,107 @@
+type Row = {
+  id: string;
+  requestId: string;
+  enteredAt: Date;
+  completedAt: Date | null;
+  status: string;
+  step: { id: string; name: string; slaMinutes: number | null };
+  request: {
+    requesterAssignmentId: string;
+    templateRevision: { name: string };
+  };
+};
+type Group = {
+  name: string;
+  form_name: string;
+  step_id: string;
+  samples: number;
+  waiting: number;
+  returned: number;
+  breached: number;
+  times: number[];
+  longest_wait_minutes: number | null;
+};
+export function summarizeRuns(rows: Row[], actor: string, now: Date) {
+  const summary = {
+    steps: rows.length,
+    active: 0,
+    breached: 0,
+    sla_completed: 0,
+    sla_on_time: 0,
+  };
+  const groups = new Map<string, Group>();
+  const pending = [];
+  for (const row of rows) {
+    const { step, request, completedAt } = row;
+    const form_name = request.templateRevision.name;
+    const minutes = Math.max(
+      0,
+      (+(completedAt ?? now) - +row.enteredAt) / 60000,
+    );
+    const breached =
+      step.slaMinutes !== null &&
+      (completedAt ? minutes > step.slaMinutes : minutes >= step.slaMinutes);
+    const group: Group = groups.get(step.id) ?? {
+      step_id: step.id,
+      name: step.name,
+      form_name,
+      samples: 0,
+      waiting: 0,
+      returned: 0,
+      breached: 0,
+      times: [],
+      longest_wait_minutes: null,
+    };
+    groups.set(step.id, group);
+    group.samples++;
+    if (breached) {
+      summary.breached++;
+      group.breached++;
+    }
+    if (row.status === 'REVISION_REQUESTED') group.returned++;
+    if (completedAt) {
+      group.times.push(minutes);
+      if (step.slaMinutes !== null) {
+        summary.sla_completed++;
+        if (!breached) summary.sla_on_time++;
+      }
+    } else {
+      summary.active++;
+      group.waiting++;
+      group.longest_wait_minutes = Math.max(
+        group.longest_wait_minutes ?? 0,
+        minutes,
+      );
+      pending.push({
+        id: row.id,
+        request_id: row.requestId,
+        request_code: 'YC-' + row.requestId.slice(0, 8).toUpperCase(),
+        canOpen: request.requesterAssignmentId === actor,
+        form_name,
+        name: step.name,
+        duration_minutes: minutes,
+        breached,
+        blocked: row.status === 'BLOCKED',
+      });
+    }
+  }
+  const bottlenecks = [...groups.values()]
+    .map(({ times, ...group }) => {
+      times.sort((a, b) => a - b);
+      return {
+        ...group,
+        avg_completed_minutes: times.length
+          ? times.reduce((a, b) => a + b, 0) / times.length
+          : null,
+        p95_completed_minutes:
+          times[Math.ceil(times.length * 0.95) - 1] ?? null,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.breached - a.breached ||
+        b.waiting - a.waiting ||
+        (b.p95_completed_minutes ?? 0) - (a.p95_completed_minutes ?? 0),
+    );
+  return { summary, pending, bottlenecks };
+}

@@ -17,6 +17,7 @@ import type { ApproverRule } from '../src/workflows/workflow-approvers';
 const assignmentHeader = 'X-Employee-Assignment-Id';
 const accounts = {
   an: '20000000-0000-4000-8000-000000000101',
+  minh: '20000000-0000-4000-8000-000000000107',
   ha: '20000000-0000-4000-8000-000000000105',
   chi: '20000000-0000-4000-8000-000000000106',
   dung: '20000000-0000-4000-8000-000000000104',
@@ -449,6 +450,7 @@ describe('Request drafts (local e2e)', () => {
       .expect(200);
   }, 15_000);
 
+  const delegationIds: string[] = [];
   afterAll(async () => {
     if (!app) return;
     try {
@@ -468,6 +470,9 @@ describe('Request drafts (local e2e)', () => {
         });
         await tx.approvalTask.deleteMany({
           where: { stepRun: { request: { formTemplateId: ids } } },
+        });
+        await tx.approvalDelegation.deleteMany({
+          where: { id: { in: delegationIds } },
         });
         await tx.workflowStepRun.deleteMany({
           where: { request: { formTemplateId: ids } },
@@ -742,7 +747,7 @@ describe('Request drafts (local e2e)', () => {
       workflowVersion: 1,
     };
     await getRequestAuditLogs('an', haRequest.id).expect(200, {
-      request: versionInfo,
+      request: { ...versionInfo, id: haRequest.id },
       data: [],
     });
 
@@ -788,7 +793,7 @@ describe('Request drafts (local e2e)', () => {
       })
       .expect(201);
     await getRequestAuditLogs('an', companyRequestId).expect(200, {
-      request: versionInfo,
+      request: { ...versionInfo, id: companyRequestId },
       data: [],
     });
 
@@ -816,6 +821,35 @@ describe('Request drafts (local e2e)', () => {
         200,
       );
       expect(quangLog.body).toEqual(anLog.body);
+      const listAudit = (account: Account) =>
+        agent(account)
+          .get(requestsPath + '/audit-logs')
+          .set(assignmentHeader, accounts[account]);
+      const all = await listAudit('an')
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
+      expect(all.body).toMatchObject({
+        page: 1,
+        pageSize: 10,
+        total: await database.auditLog.count(),
+      });
+      const filtered = await listAudit('quang')
+        .query({
+          requestId: 'yc-' + haRequest.id.slice(0, 8),
+          event: 'APPROVAL_TASK_APPROVED',
+        })
+        .expect(200);
+      expect(filtered.body).toMatchObject({
+        total: 2,
+        items: [
+          { actorName: 'Bình', requestId: haRequest.id, canOpenRequest: false },
+          { actorName: 'Dũng', requestId: haRequest.id },
+        ],
+      });
+      await listAudit('chi').expect(403);
+      await listAudit('an').query({ page: -1 }).expect(400);
+      await listAudit('an').query({ event: 'INVALID' }).expect(400);
+      await listAudit('an').query({ requestId: 'YC-INVALID' }).expect(400);
       const outOfScope = await getRequestAuditLogs(
         'quang',
         companyRequestId,
@@ -4186,4 +4220,396 @@ describe('Request drafts (local e2e)', () => {
       ).toEqual(decided);
     },
   );
+  it('delegates pending and new tasks once, retains deadlines, checks scope and preserves participant comments', async () => {
+    const form = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(form, 1, [
+      {
+        name: 'Duyệt theo ủy quyền',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+        sla: { slaMinutes: 60, remindBeforeMinutes: 15 },
+      },
+    ]);
+    const submit = async () => {
+      const draft = await openReadyDraft(form);
+      await submitDraft('ha', draft.id, draft.draftVersion).expect(200);
+      return draft.id;
+    };
+    const path = '/operations/delegations';
+    const schedule = (target: string) =>
+      agent('dung')
+        .post(path)
+        .set(assignmentHeader, accounts.dung)
+        .send({
+          delegateAssignmentId: target,
+          reason: 'Công tác',
+          startsAt: new Date(Date.now() - 60000).toISOString(),
+          endsAt: new Date(Date.now() + 3600000).toISOString(),
+        });
+    await agent('ha').get(path).set(assignmentHeader, accounts.ha).expect(403);
+    await agent('dung')
+      .get('/operations/directory')
+      .set(assignmentHeader, accounts.dung)
+      .expect(200);
+    await agent('dung')
+      .post(path)
+      .set(assignmentHeader, accounts.dung)
+      .send({
+        delegateAssignmentId: accounts.binh,
+        reason: 'Quá dài',
+        startsAt: new Date().toISOString(),
+        endsAt: new Date(Date.now() + 91 * 86400000).toISOString(),
+      })
+      .expect(400);
+    await schedule(accounts.dung).expect(400);
+    await schedule(accounts.chi).expect(400);
+    const first = await submit();
+    const original = await findTask(first, 'dung');
+    const result = await Promise.all([
+      schedule(accounts.binh),
+      schedule(accounts.binh),
+    ]);
+    const created = result.find((r) => r.status === 201)?.body as {
+      id: string;
+    };
+    delegationIds.push(created.id);
+    expect(result.map((r) => r.status).sort()).toEqual([201, 409]);
+    await agent('dung')
+      .post('/operations/sla/run')
+      .set(assignmentHeader, accounts.dung)
+      .expect(403);
+    await agent('an')
+      .post('/operations/sla/run')
+      .set(assignmentHeader, accounts.an)
+      .expect(201);
+    const moved = await findTask(first, 'binh');
+    expect(moved).toMatchObject({
+      id: original.id,
+      dueAt: original.dueAt,
+      delegationId: created.id,
+    });
+    const protectedForm = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(protectedForm, 1, [
+      {
+        name: 'Không gộp hai người duyệt',
+        mode: 'ALL',
+        approverRules: [
+          { type: 'DIRECT_MANAGER' },
+          { type: 'ASSIGNMENT', assignmentId: accounts.binh },
+        ],
+      },
+    ]);
+    const guarded = await openReadyDraft(protectedForm);
+    await submitDraft('ha', guarded.id, guarded.draftVersion).expect(200);
+    expect((await findTask(guarded.id, 'dung')).delegationId).toBeNull();
+    expect((await findTask(guarded.id, 'binh')).delegationId).toBeNull();
+    const second = await submit();
+    expect((await findTask(second, 'binh')).delegationId).toBe(created.id);
+    const comments = '/requests/' + first + '/comments';
+    await agent('ha')
+      .post(comments)
+      .set(assignmentHeader, accounts.ha)
+      .send({ body: '  ' })
+      .expect(400);
+    await agent('ha')
+      .post(comments)
+      .set(assignmentHeader, accounts.ha)
+      .send({ body: 'Xin xem giúp' })
+      .expect(201);
+    await agent('dung')
+      .get(comments)
+      .set(assignmentHeader, accounts.dung)
+      .expect(404);
+    const notes = await agent('binh')
+      .get(comments)
+      .set(assignmentHeader, accounts.binh)
+      .expect(200);
+    expect(notes.body).toMatchObject([{ body: 'Xin xem giúp' }]);
+    await approveTask('binh', moved.id).expect(200);
+    const range = {
+      from: new Date(Date.now() - 86400000).toISOString(),
+      to: new Date(Date.now() + 1000).toISOString(),
+    };
+    await agent('ha')
+      .get('/operations/metrics')
+      .query(range)
+      .set(assignmentHeader, accounts.ha)
+      .expect(403);
+    await agent('an')
+      .get('/operations/metrics')
+      .query({ ...range, to: range.from })
+      .set(assignmentHeader, accounts.an)
+      .expect(400);
+    const report = await agent('an')
+      .get('/operations/metrics')
+      .query(range)
+      .set(assignmentHeader, accounts.an)
+      .expect(200);
+    expect(report.body).toMatchObject({
+      bottlenecks: expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Duyệt theo ủy quyền',
+          samples: 2,
+          waiting: 1,
+          breached: 0,
+        }),
+      ]),
+    });
+    await agent('dung')
+      .post(path + '/' + created.id + '/revoke')
+      .set(assignmentHeader, accounts.dung)
+      .expect(201);
+    expect((await findTask(second, 'binh')).delegationId).toBe(created.id);
+    expect((await findTask(await submit(), 'dung')).delegationId).toBeNull();
+  }, 20000);
+
+  it('serves a batch directory and checks role visibility', async () => {
+    const list = await agent('an')
+      .get('/employees/directory/roles')
+      .set(assignmentHeader, accounts.an)
+      .expect(200);
+    expect(list.body).toMatchObject({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          assignments: expect.arrayContaining([
+            expect.objectContaining({
+              id: accounts.dung,
+              roleAssignments: expect.arrayContaining([
+                expect.objectContaining({
+                  systemRole: expect.objectContaining({
+                    code: 'REQUEST_APPROVER',
+                  }),
+                }),
+              ]),
+            }),
+          ]),
+        }),
+      ]),
+    });
+    await agent('ha')
+      .get('/employees/directory/roles')
+      .set(assignmentHeader, accounts.ha)
+      .expect(403);
+  });
+  it('allows a deputy to decide only delegated tasks and records both identities', async () => {
+    const form = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(form, 1, [
+      {
+        name: 'Duyệt thay',
+        mode: 'ALL',
+        approverRules: [{ type: 'DIRECT_MANAGER' }],
+      },
+    ]);
+    const requester = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'REQUESTER' },
+    });
+    const grant = await database.roleAssignment.create({
+      data: {
+        systemRoleId: requester.id,
+        employeeAssignmentId: accounts.minh,
+        validFrom: new Date(),
+        scopeType: 'ORGANIZATIONAL_UNIT',
+      },
+    });
+    const submit = async () => {
+      const requestId = randomUUID();
+      await agent('minh')
+        .post('/requests/submit')
+        .set(assignmentHeader, accounts.minh)
+        .send({
+          requestId,
+          formTemplateId: form,
+          templateVersion: 1,
+          values: readyValues,
+        })
+        .expect(201);
+      return requestId;
+    };
+    try {
+      const other = await findTask(await submit(), 'dung');
+      const schedule = await agent('dung')
+        .post('/operations/delegations')
+        .set(assignmentHeader, accounts.dung)
+        .send({
+          delegateAssignmentId: accounts.ha,
+          reason: 'Nghỉ phép',
+          startsAt: new Date(Date.now() - 1000).toISOString(),
+          endsAt: new Date(Date.now() + 3600000).toISOString(),
+        })
+        .expect(201);
+      const sid = (schedule.body as { id: string }).id;
+      delegationIds.push(sid);
+      const own = await openReadyDraft(form);
+      await submitDraft('ha', own.id, own.draftVersion).expect(200);
+      expect((await findTask(own.id, 'dung')).delegationId).toBeNull();
+      const id = await submit();
+      const task = await findTask(id, 'ha');
+      expect(task.delegationId).toBe(sid);
+      await getApprovalTask('ha', other.id).expect(404);
+      await approveTask('ha', other.id).expect(404);
+      await getApprovalTask('dung', task.id).expect(404);
+      const detail = await getApprovalTask('ha', task.id).expect(200);
+      expect(detail.body).toMatchObject({
+        canApprove: true,
+        canReject: true,
+        task: { delegatedBy: 'Dũng', delegatedTo: 'Hà' },
+      });
+      const access = await agent('ha')
+        .get('/employee-assignments/me/access')
+        .expect(200);
+      expect(access.body).toMatchObject({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            assignmentId: accounts.ha,
+            hasDelegatedTasks: true,
+          }),
+        ]),
+      });
+      const list = await agent('ha')
+        .get(inboxPath)
+        .set(assignmentHeader, accounts.ha)
+        .expect(200);
+      expect(list.body).toMatchObject({
+        data: [{ taskId: task.id, delegatedBy: 'Dũng' }],
+      });
+      await agent('ha')
+        .post('/requests/' + id + '/comments')
+        .set(assignmentHeader, accounts.ha)
+        .send({ body: 'Đã xem' })
+        .expect(201);
+      await agent('ha')
+        .get('/operations/directory')
+        .set(assignmentHeader, accounts.ha)
+        .expect(403);
+      const refused = await findTask(await submit(), 'ha');
+      await rejectTask('ha', refused.id, { reason: 'Thiếu thông tin' }).expect(
+        200,
+      );
+      const returned = await findTask(await submit(), 'ha');
+      await agent('ha')
+        .post('/approval-tasks/' + returned.id + '/request-revision')
+        .set(assignmentHeader, accounts.ha)
+        .send({ reason: 'Cần bổ sung' })
+        .expect(200);
+      for (const [decisionTask, status] of [
+        [refused, 'REJECTED'],
+        [returned, 'REVISION_REQUESTED'],
+      ] as const) {
+        const log = await database.auditLog.findUniqueOrThrow({
+          where: { approvalTaskId: decisionTask.id },
+        });
+        expect(log.details).toMatchObject({
+          decision: status,
+          delegatedBy: 'Dũng',
+          delegatedTo: 'Hà',
+          actingName: 'Hà',
+        });
+      }
+      await agent('dung')
+        .post('/operations/delegations/' + sid + '/revoke')
+        .set(assignmentHeader, accounts.dung)
+        .expect(201);
+      await approveTask('ha', task.id, { comment: 'Đồng ý' }).expect(200);
+      await approveTask('ha', task.id, { comment: 'Đồng ý' }).expect(200);
+      const history = await getRequestAuditLogs('an', id).expect(200);
+      expect(history.body).toMatchObject({
+        data: [
+          {
+            actorName: 'Hà',
+            eventType: 'APPROVAL_TASK_APPROVED',
+            details: {
+              delegationId: sid,
+              delegatedBy: 'Dũng',
+              actingName: 'Hà',
+              comment: 'Đồng ý',
+            },
+          },
+          {
+            actorName: 'Dũng',
+            eventType: 'TASK_TRANSFERRED',
+            details: { taskId: task.id, delegatedTo: 'Hà' },
+          },
+        ],
+      });
+      for (const [who, side] of [
+        ['dung', 'given'],
+        ['ha', 'received'],
+      ] as const) {
+        const records = await agent(who)
+          .get('/operations/delegations/history?side=' + side)
+          .set(assignmentHeader, accounts[who])
+          .expect(200);
+        expect(records.body).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              taskId: task.id,
+              status: 'APPROVED',
+              delegatedBy: 'Dũng',
+              delegatedTo: 'Hà',
+              comment: 'Đồng ý',
+            }),
+          ]),
+        );
+      }
+      const progress = await getProgress('minh', id).expect(200);
+      expect(JSON.stringify(progress.body)).toContain('"delegatedBy":"Dũng"');
+      expect((await findTask(await submit(), 'dung')).delegationId).toBeNull();
+    } finally {
+      await database.roleAssignment.delete({ where: { id: grant.id } });
+    }
+  }, 20000);
+  it('permits explicitly designated staff only for assigned tasks and stops transfers after expiry', async () => {
+    const form = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(form, 1);
+    const role = await database.systemRole.findUniqueOrThrow({
+      where: { code: 'DELEGATION_RECIPIENT' },
+    });
+    const grant = await database.roleAssignment.create({
+      data: {
+        systemRoleId: role.id,
+        employeeAssignmentId: accounts.minh,
+        validFrom: new Date(),
+        scopeType: 'ORGANIZATIONAL_UNIT',
+      },
+    });
+    try {
+      const schedule = await agent('dung')
+        .post('/operations/delegations')
+        .set(assignmentHeader, accounts.dung)
+        .send({
+          delegateAssignmentId: accounts.minh,
+          reason: 'Đi họp',
+          startsAt: new Date(Date.now() - 60000).toISOString(),
+          endsAt: new Date(Date.now() + 3600000).toISOString(),
+        })
+        .expect(201);
+      const sid = (schedule.body as { id: string }).id;
+      delegationIds.push(sid);
+      const submit = async () => {
+        const d = await openReadyDraft(form);
+        await submitDraft('ha', d.id, d.draftVersion).expect(200);
+        return d.id;
+      };
+      const task = await findTask(await submit(), 'minh');
+      const pending = await findTask(await submit(), 'minh');
+      await database.approvalDelegation.update({
+        where: { id: sid },
+        data: { endsAt: new Date(Date.now() - 1000) },
+      });
+      expect((await findTask(await submit(), 'dung')).delegationId).toBeNull();
+      await approveTask('minh', task.id).expect(200);
+      await database.roleAssignment.update({
+        where: { id: grant.id },
+        data: { revokedAt: new Date() },
+      });
+      await approveTask('minh', pending.id).expect(404);
+      await agent('minh')
+        .get('/requests/' + pending.requestId + '/comments')
+        .set(assignmentHeader, accounts.minh)
+        .expect(404);
+      await getApprovalTask('minh', task.id).expect(200);
+    } finally {
+      await database.roleAssignment.delete({ where: { id: grant.id } });
+    }
+  });
 });

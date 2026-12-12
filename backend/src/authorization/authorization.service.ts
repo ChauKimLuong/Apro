@@ -59,19 +59,28 @@ export class AuthorizationService {
       new Date(),
     );
     return {
-      data: assignments.map(({ id, organizationalUnit, roleAssignments }) => ({
-        assignmentId: id,
-        unit: organizationalUnit,
-        roles: roleAssignments.map(
-          ({ id: grantId, scopeType, validFrom, validUntil, systemRole }) => ({
-            grantId,
-            scopeType,
-            validFrom,
-            validUntil,
-            ...toRoleResponse(systemRole),
-          }),
-        ),
-      })),
+      data: assignments.map(
+        ({ id, organizationalUnit, roleAssignments, approvalTasks }) => ({
+          ...(approvalTasks?.length && { hasDelegatedTasks: true }),
+          assignmentId: id,
+          unit: organizationalUnit,
+          roles: roleAssignments.map(
+            ({
+              id: grantId,
+              scopeType,
+              validFrom,
+              validUntil,
+              systemRole,
+            }) => ({
+              grantId,
+              scopeType,
+              validFrom,
+              validUntil,
+              ...toRoleResponse(systemRole),
+            }),
+          ),
+        }),
+      ),
     };
   }
 

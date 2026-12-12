@@ -1,3 +1,4 @@
+import { DelegationsService } from './delegations.service';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { leaveDaysKey } from '../common/forms/leave-days';
 import type { Prisma, WorkflowStep } from '../generated/prisma/client';
@@ -73,7 +74,10 @@ function readSnapshotValues(
 
 @Injectable()
 export class WorkflowExecutionService {
-  constructor(private readonly approvers: WorkflowApproverResolver) {}
+  constructor(
+    private readonly approvers: WorkflowApproverResolver,
+    private readonly delegations: DelegationsService,
+  ) {}
 
   async startFirstStep(tx: Prisma.TransactionClient, input: OpenStepInput) {
     const step = await tx.workflowStep.findUnique({
@@ -122,7 +126,7 @@ export class WorkflowExecutionService {
         ? new Date(dueAt.getTime() - step.remindBeforeMinutes * 60_000)
         : null;
 
-    const run = await tx.workflowStepRun.create({
+    let run = await tx.workflowStepRun.create({
       data: {
         requestId,
         workflowId,
@@ -148,6 +152,12 @@ export class WorkflowExecutionService {
       select: stepRunSummary,
     });
     if (run.tasks.length > 0) {
+      if (await this.delegations.transfer(tx, run.id, at)) {
+        run = await tx.workflowStepRun.findUniqueOrThrow({
+          where: { id: run.id },
+          select: stepRunSummary,
+        });
+      }
       await tx.notification.createMany({
         data: run.tasks.map((task) => ({
           requestId,

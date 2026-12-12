@@ -116,6 +116,11 @@ export class AuthorizationRepository {
       select: {
         id: true,
         organizationalUnit: { select: { id: true, name: true } },
+        approvalTasks: {
+          where: { delegationId: { not: null }, status: { not: 'CANCELLED' } },
+          take: 1,
+          select: { id: true },
+        },
         roleAssignments: {
           where: effectiveRoleAssignmentWhere(now),
           orderBy: [{ systemRole: { name: 'asc' } }, { id: 'asc' }],

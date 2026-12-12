@@ -1,3 +1,4 @@
+import { CommentsController } from './comments.controller';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
@@ -20,7 +21,7 @@ import { RequestAiFillService } from './ai/request-ai-fill.service';
     GeminiAiModule,
     WorkflowExecutionModule,
   ],
-  controllers: [RequestsController, RequestAttachmentsController],
+  controllers: [CommentsController, RequestsController, RequestAttachmentsController],
   providers: [
     RequestsService,
     RequestAiFillService,

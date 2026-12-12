@@ -1,3 +1,5 @@
+import { delegationSelect, mayActForOwner } from './delegation-policy';
+import { DelegationsService } from './delegations.service';
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { DatabaseService } from '../database/database.service';
@@ -11,10 +13,12 @@ const batchSize = 100;
 export class ApprovalDeadlinesService {
   constructor(
     private readonly database: DatabaseService,
+    private readonly delegations: DelegationsService,
     private readonly authorization: AuthorizationRepository,
   ) {}
 
   async run(clock: Clock = () => new Date()) {
+    await this.delegations.run(clock());
     let lastId: string | undefined;
     while (true) {
       const at = clock();
@@ -65,6 +69,7 @@ export class ApprovalDeadlinesService {
             remindAt: true,
             assigneeAssignmentId: true,
             assigneeUserId: true,
+            delegation: { select: delegationSelect },
             stepRun: {
               select: {
                 request: {
@@ -96,13 +101,21 @@ export class ApprovalDeadlinesService {
           : { id: task.assigneeAssignmentId, userId: task.assigneeUserId };
         if (!recipient) return;
 
-        const allowed = await this.authorization.hasPermissionForUnit(
-          recipient.userId,
-          recipient.id,
-          'REQUEST_APPROVE',
-          request.requester.organizationalUnitId,
-          tx,
-        );
+        const allowed =
+          !overdue && task.delegation
+            ? await mayActForOwner(
+                tx,
+                this.authorization,
+                task.delegation,
+                request.requester.organizationalUnitId,
+              )
+            : await this.authorization.hasPermissionForUnit(
+                recipient.userId,
+                recipient.id,
+                'REQUEST_APPROVE',
+                request.requester.organizationalUnitId,
+                tx,
+              );
         if (!allowed) return;
 
         await tx.notification.createMany({

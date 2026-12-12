@@ -26,6 +26,13 @@ export class NotificationsRepository {
             id: true,
             requestId: true,
             approvalTaskId: true,
+            task: {
+              select: {
+                assigneeAssignmentId: true,
+                delegationId: true,
+                status: true,
+              },
+            },
             type: true,
             title: true,
             message: true,
@@ -34,7 +41,16 @@ export class NotificationsRepository {
           },
         });
 
-        return { kind: 'found', items } as const;
+        return {
+          kind: 'found',
+          items: items.map(({ task, ...item }) =>
+            task && task.assigneeAssignmentId !== actorAssignmentId
+              ? { ...item, canOpenTask: false }
+              : task?.delegationId && task.status !== 'CANCELLED'
+                ? { ...item, delegated: true }
+                : item,
+          ),
+        } as const;
       },
       { isolationLevel: 'RepeatableRead' },
     );
