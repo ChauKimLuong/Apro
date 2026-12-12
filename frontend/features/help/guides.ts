@@ -91,7 +91,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
           'Trong phần Thông tin yêu cầu, chọn thao tác phù hợp. Khi chọn Trả để bổ sung, điền Nhận xét và bấm Xác nhận trả bổ sung.',
           'Xác nhận quyết định rồi kiểm tra lại trạng thái và lịch sử xử lý.',
         ],
-        href: '/inbox', action: 'Mở hộp phê duyệt', permission: 'REQUEST_APPROVE',
+        href: '/inbox', action: 'Mở hộp phê duyệt', permission: 'INBOX_VIEW',
         illustration: { asset: 'approveRequest', alt: 'Hộp thoại Trả đơn để bổ sung với ô Nhận xét bắt buộc và nút Xác nhận trả bổ sung', width: 530, height: 433 },
       },
       {
@@ -100,7 +100,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         steps: [
           'Mở Ủy quyền phê duyệt và chọn Tạo lịch ủy quyền.',
           'Chọn người nhận ủy quyền, đặt thời điểm bắt đầu và kết thúc rồi kiểm tra lại thông tin.',
-          'Lưu lịch và xem lại danh sách để xác nhận người nhận và thời gian hiệu lực.',
+          'Lưu lịch. Đơn mới được chuyển khi mở bước duyệt. Đơn đang chờ được kiểm tra mỗi phút. Thu hồi lịch chỉ dừng các lần chuyển sau.',
         ],
         href: '/delegations', action: 'Mở ủy quyền phê duyệt', permission: 'TASK_DELEGATE',
       },
@@ -122,8 +122,8 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         steps: [
           'Mở Tạo mẫu đơn mới. Đặt tên, mã và mô tả để người dùng dễ tìm đúng mẫu.',
           'Trong Thiết kế biểu mẫu, thêm các trường cần thu thập. Đặt trường bắt buộc và kiểm tra thứ tự hiển thị.',
-          'Mở tab Bản in A4 để chọn bố cục và kiểm tra nội dung trên giấy.',
-          'Chọn Xem trước để điền thử và kiểm tra bản in. Sau khi lưu bản nháp, có thể gửi thẩm định từ thư viện.',
+          'Mở tab Thiết lập A4 để chọn bố cục và kiểm tra nội dung trên giấy.',
+          'Chọn Xem trước để điền thử và kiểm tra bản in. Chọn Lưu nháp, sau đó mở thư viện để gửi thẩm định hoặc ban hành. Thiết lập quy trình để nhận đơn.',
         ],
         href: '/forms/new', action: 'Mở trình thiết kế biểu mẫu', permission: 'FORM_CREATE',
         illustration: { asset: 'printWorkspace', alt: 'Tab Bản in A4 với các lựa chọn bố cục bên trái và bản in thử bên phải', width: 1600, height: 1000 },
@@ -189,11 +189,11 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         title: 'Tra cứu nhật ký hoạt động', icon: TbHistory,
         description: 'Đối chiếu ai đã thay đổi hồ sơ hoặc quy trình và vào lúc nào.',
         steps: [
-          'Mở Nhật ký hoạt động. Tìm theo mã đơn, biểu mẫu hoặc tên người thao tác.',
+          'Mở Nhật ký hoạt động. Xem tất cả sự kiện được phép hoặc tìm theo mã YC và ID đơn.',
           'Thu hẹp kết quả bằng bộ lọc rồi kiểm tra thời điểm, thao tác và đối tượng liên quan.',
           'Đối chiếu với lịch sử trong hồ sơ khi cần làm rõ diễn biến xử lý.',
         ],
-        href: '/audit', action: 'Mở nhật ký hoạt động', permission: 'AUDIT_VIEW',
+        href: '/audit', action: 'Mở nhật ký hoạt động', permission: 'AUDIT_LOG_VIEW',
       },
     ],
   },

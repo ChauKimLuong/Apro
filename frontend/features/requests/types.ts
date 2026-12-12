@@ -26,6 +26,9 @@ export type FormData = Record<string, FormValue>;
 export type RequestSummary = {
   id: string;
   request_code: string | null;
+  currentStep?:string;
+  dueAt?:string|null;
+  decidedAt?:string|null;
   status: RequestStatus;
   form_name: string;
   requester_name: string;
@@ -51,6 +54,8 @@ export type ApprovalTask = {
   round: number;
   step_name: string;
   assignee_assignment_id: string;
+  delegatedBy?:string;
+  delegatedAt?:string|null;
   assignee_snapshot: PersonSnapshot;
   due_at?: string | null;
   comment?: string | null;
@@ -97,6 +102,7 @@ export type RequestDetail = RequestSummary & {
   canCancel?: boolean;
   canApprove?: boolean;
   canReject?: boolean;
+  canRequestRevision?:boolean;
   leaveDaysConfig?: import('@/features/forms/catalog').LeaveDaysConfig | null;
   computedLeaveDays?: number;
   attachments?: import('./api').Attachment[];

@@ -1,12 +1,14 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { TbBell, TbX } from 'react-icons/tb';
 import { api } from '@/lib/api/client';
 import { useSession } from '@/features/auth/hooks/use-session';
+import {requestReference} from '@/features/requests/api';
 import type { NotificationItem } from './types';
 
 type ApiNotification = {
+  canOpenTask?:boolean; delegated?:boolean;
   id: string; type: string; title: string; message: string;
   createdAt: string; readAt: string | null; requestId: string | null; approvalTaskId: string | null;
 };
@@ -23,7 +25,10 @@ type Resource = {
 const NotificationsContext = createContext<Resource | null>(null);
 
 export function NotificationsProvider({ children, seen }: { children: ReactNode; seen: Map<string, Set<string>> }) {
-  const { actor } = useSession();
+  const { actor, refresh:refreshSession } = useSession();
+  const syncInbox=useEffectEvent(async (items:ApiNotification[])=>{
+    if(!actor.hasDelegatedTasks && !actor.permissions.REQUEST_APPROVE?.length && items.some(n=>n.delegated && n.canOpenTask!==false))await refreshSession();
+  });
   const router = useRouter();
   const assignment = actor.assignmentId;
   const [data, setData] = useState<NotificationItem[] | null>(null);
@@ -52,9 +57,11 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
       try {
         const result = await api<Inbox>('notifications', 'GET', undefined, { signal: lifecycle.signal });
         if (lifecycle.signal.aborted) return;
+        await syncInbox(result.data);
+        if(lifecycle.signal.aborted)return;
         const items = result.data.map((item): NotificationItem => ({
-          id: item.id, type: item.type, title: item.title, message: item.message,
-          created_at: item.createdAt, read_at: item.readAt, request_id: item.requestId, approval_task_id: item.approvalTaskId,
+          id: item.id, type: item.type, title: item.title, message: item.requestId ? requestReference(item.requestId)+' · '+item.message : item.message,
+          created_at: item.createdAt, read_at: item.readAt, request_id: item.canOpenTask===false?null:item.requestId, approval_task_id: item.canOpenTask===false?null:item.approvalTaskId,
         }));
         const known = seen.get(assignment);
         const fresh = known ? items.filter((item) => item.type === 'APPROVAL_REQUIRED' &&

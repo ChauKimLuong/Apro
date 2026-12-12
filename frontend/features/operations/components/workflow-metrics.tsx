@@ -6,7 +6,7 @@ import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
 import { useSession } from '@/features/auth/hooks/use-session';
-import { can } from '@/features/permissions/can';
+
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 import { normalizeSearchText } from '@/lib/format/search-text';
@@ -39,6 +39,7 @@ type Bottleneck = {
 };
 type PendingStep = {
   id: string;
+  canOpen:boolean; blocked:boolean;
   request_id: string;
   request_code: string;
   form_name: string;
@@ -140,11 +141,11 @@ export function WorkflowMetrics() {
   const pageActions = (
     <>
       <HelpPopover label="Cách đọc báo cáo thời hạn">
-        Báo cáo tính theo lượt chạy bước trong khoảng ngày đã áp dụng, không tính bước bỏ qua. Trung
+        Báo cáo tính theo lượt chạy bước trong khoảng ngày đã áp dụng, không tính bước bỏ qua hoặc đã hủy. Trung
         bình và p95 chỉ tính bước đã kết thúc; p95 là mốc mà 95% lượt hoàn tất không vượt quá. Thời
         gian chờ dài nhất chỉ tính bước đang chạy.
       </HelpPopover>
-      {can(actor, 'SLA_OPERATE') && (
+      {actor.permissions.SLA_OPERATE?.includes('ORGANIZATION') && (
         <button
           type="button"
           className="button"
@@ -275,7 +276,7 @@ export function WorkflowMetrics() {
                   <TbListDetails size={20} aria-hidden="true" />
                 </div>
                 <strong>{number.format(summary.steps)}</strong>
-                <p>Không gồm bước đã bỏ qua</p>
+                <p>Không gồm bước bỏ qua hoặc đã hủy</p>
               </article>
               <article className="panel cloud-surface metrics-kpi">
                 <div>
@@ -435,9 +436,9 @@ export function WorkflowMetrics() {
                           {pending.slice((current - 1) * 10, current * 10).map((item) => (
                             <tr key={item.id}>
                               <td>
-                                <Link className="table-title" href={'/requests/' + item.request_id}>
+                                {item.canOpen ? <Link className="table-title" href={'/requests/' + item.request_id}>
                                   {item.request_code}
-                                </Link>
+                                </Link> : <strong>{item.request_code}</strong>}
                                 <span className="subtext">{item.form_name}</span>
                               </td>
                               <td>{item.name}</td>
@@ -453,13 +454,13 @@ export function WorkflowMetrics() {
                                 </span>
                               </td>
                               <td>
-                                <Link
+                                {item.canOpen ? <Link
                                   className="icon-button"
                                   href={'/requests/' + item.request_id}
                                   aria-label={'Xem ' + item.request_code}
                                 >
                                   <TbArrowRight size={18} aria-hidden="true" />
-                                </Link>
+                                </Link> : item.blocked?'Bị chặn':'—'}
                               </td>
                             </tr>
                           ))}

@@ -8,6 +8,7 @@ import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 import { fmtDate } from '@/lib/format';
 import { downloadCsv } from '@/lib/format/csv';
+import { requestReference } from '@/features/requests/api';
 import { eventLabels } from '@/lib/format/labels';
 import { TbClock, TbDownload, TbGitBranch, TbShieldCheck } from 'react-icons/tb';
 import Link from 'next/link';
@@ -20,6 +21,7 @@ type AuditLog = {
   event_type: string;
   occurred_at: string;
   actor_name: string | null;
+  canOpenRequest: boolean;
   request_id: string | null;
   request_code: string | null;
   form_name: string | null;
@@ -29,20 +31,29 @@ type AuditPage = { items: AuditLog[]; total: number; page: number; pageSize: num
 
 async function loadAudit(path: string, signal?: AbortSignal): Promise<AuditPage> {
   const params = new URLSearchParams(path);
-  const requestId = params.get('requestId');
-  const event = params.get('event');
-  const page = Number(params.get('page')) || 1;
-  const pageSize = 10;
-  const response = await api<{ data: { id: string; actorName: string; eventType: string; occurredAt: string; details?: Record<string, unknown> }[] }>(
-    'requests/' + encodeURIComponent(requestId ?? '') + '/audit-logs', 'GET', undefined, { signal },
+  for (const key of ['event', 'requestId']) if (!params.get(key)) params.delete(key);
+  type Row = {
+    id: string; actorName: string; eventType: string; occurredAt: string;
+    canOpenRequest: boolean; requestId: string | null; templateName: string | null; details: AuditLog['details'];
+  };
+  const response = await api<Omit<AuditPage, 'items'> & {items: Row[]}>(
+    'requests/audit-logs?' + params, 'GET', undefined, { signal },
   );
-  const logs: AuditLog[] = response.data.filter((item) => !event || item.eventType === event).map((item) => ({
+  return { ...response, items: response.items.map((item) => ({
     id: item.id, event_type: item.eventType, occurred_at: item.occurredAt, actor_name: item.actorName,
-    request_id: requestId, request_code: requestId, form_name: null, details: item.details ?? null,
-  }));
-  return { items: logs.slice((page - 1) * pageSize, page * pageSize), total: logs.length, page, pageSize };
+    canOpenRequest: item.canOpenRequest, request_id: item.requestId, request_code: item.requestId ? requestReference(item.requestId) : null,
+    form_name: item.templateName, details: item.details,
+  })) };
 }
 const detailLabels: Record<string, string> = {
+  delegatedBy:'Người ủy quyền',delegatedTo:'Người nhận',actingName:'Người xử lý',decision:'Quyết định',
+  ownerCode:'Mã người ủy quyền',delegateCode:'Mã người nhận',delegatedAt:'Chuyển lúc',startsAt:'Bắt đầu',endsAt:'Kết thúc',
+  delegationId:'ID lịch',taskId:'ID nhiệm vụ',ownerAssignmentId:'Phân công gốc',delegateAssignmentId:'Phân công nhận',stepName:'Bước',stepIndex:'Thứ tự bước',
+  templateVersion: 'Phiên bản mẫu',
+  previousStatus: 'Trạng thái trước',
+  baseVersion: 'Phiên bản gốc',
+  targetOrganizationalUnitId: 'ID đơn vị áp dụng',
+  submittedAt: 'Thời gian gửi',
   comment: 'Nhận xét',
   reason: 'Lý do',
   status: 'Trạng thái',
@@ -56,7 +67,7 @@ const detailLabels: Record<string, string> = {
 export function Audit() {
   const [page, setPage] = useState(1),
     [event, setEvent] = useState(''),
-    [search, setSearch] = useState(''),
+    [search, setSearch] = useState(()=>typeof window==='undefined' ? '' : new URLSearchParams(window.location.search).get('requestId') ?? ''),
     [query, setQuery] = useState('');
   const action = useAction();
   useEffect(() => {
@@ -66,8 +77,8 @@ export function Audit() {
     }, 250);
     return () => clearTimeout(timer);
   }, [search]);
-  const validRequest = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query);
-  const resource = useResource<AuditPage>(validRequest
+  const validRequest = /^YC-[0-9a-f]{8}$/i.test(query) || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query);
+  const resource = useResource<AuditPage>(!query || validRequest
     ? new URLSearchParams({ page: String(page), event, requestId: query }).toString()
     : null, loadAudit);
   const loading = resource.loading || search.trim() !== query;
@@ -93,7 +104,7 @@ export function Audit() {
         if (rows.length >= result.total || !result.items.length) break;
       }
       downloadCsv(
-        'orva-nhat-ky.csv',
+        'apro-nhat-ky.csv',
         ['Thời gian', 'Người thao tác', 'Sự kiện', 'Mã yêu cầu', 'Biểu mẫu', 'Chi tiết'],
         rows.map((log) => [
           fmtDate(log.occurred_at, true),
@@ -109,7 +120,7 @@ export function Audit() {
   const pageActions = (
     <>
       <HelpPopover label="Cách tra cứu nhật ký hoạt động">
-        Dán ID từ đường dẫn chi tiết đơn để xem các sự kiện trong phạm vi được cấp quyền. Xuất CSV áp dụng cho toàn bộ kết quả đang lọc.
+        Nhật ký hiển thị các sự kiện trong phạm vi được cấp quyền. Nhập mã YC hoặc ID để lọc theo đơn. Xuất CSV áp dụng cho toàn bộ kết quả đang lọc.
       </HelpPopover>
       <button
         type="button"
@@ -125,13 +136,13 @@ export function Audit() {
   return (
     <section className="directory-page workspace-list activity-audit" aria-label="Nhật ký hoạt động">
       <h1 className="sr-only">Nhật ký hoạt động</h1>
-      <ErrorBox message={resource.error || action.error || (query && !validRequest ? 'Vui lòng nhập ID đơn hợp lệ.' : '')} />
+      <ErrorBox message={resource.error || action.error || (query && !validRequest ? 'Nhập mã dạng YC-1234ABCD hoặc ID đầy đủ của đơn.' : '')} />
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhật ký">
         <Search
           size="large"
           value={search}
           onChange={setSearch}
-          placeholder="Nhập ID đơn để xem nhật ký"
+          placeholder="Mã YC-… hoặc ID đầy đủ của đơn"
         />
         <FilterSelect
           size="large"
@@ -143,7 +154,7 @@ export function Audit() {
           }}
         >
           <option value="">Tất cả sự kiện</option>
-          {Object.entries(eventLabels).map(([value, label]) => (
+          {Object.entries(eventLabels).filter(([key])=>key==='TASK_TRANSFERRED' || key.startsWith('APPROVAL_TASK_') || key.startsWith('FORM_TEMPLATE_') || key==='WORKFLOW_STATUS_CHANGED' || key==='REQUEST_RESUBMITTED').map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
@@ -193,13 +204,20 @@ export function Audit() {
                       <time dateTime={log.occurred_at}>{fmtDate(log.occurred_at, true)}</time>
                     </div>
                     <div className="audit-event-meta">
-                      <strong>{log.actor_name || 'Hệ thống'}</strong>
+                      <strong>{String(log.details?.actingName ?? log.actor_name ?? 'Hệ thống')}</strong>
+                      {log.event_type==='TASK_TRANSFERRED' && typeof log.details?.delegatedTo==='string' && <span>Chuyển cho {log.details.delegatedTo}</span>}
+                      {log.event_type.startsWith('APPROVAL_TASK_') && typeof log.details?.delegatedBy==='string' && <span>Theo ủy quyền của {log.details.delegatedBy}</span>}
                       {log.form_name && <span>{log.form_name}</span>}
-                      {log.request_code && log.request_id && (
+                      {log.request_code && log.request_id && (log.canOpenRequest ? (
                         <Link href={'/requests/' + log.request_id} className="audit-request-link">
                           {log.request_code}
                         </Link>
-                      )}
+                      ) : (
+                        <button type="button" className="text-link" title="Lọc nhật ký theo đơn này"
+                          onClick={() => { setSearch(log.request_id!); setEvent(''); setPage(1); }}>
+                          {log.request_code}
+                        </button>
+                      ))}
                     </div>
                     {log.details && Object.keys(log.details).length > 0 && (
                       <details className="audit-event-details">

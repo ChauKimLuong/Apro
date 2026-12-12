@@ -1,4 +1,5 @@
 'use client';
+import { Comments } from './comments';
 import { RequestEditor } from '@/features/requests/components/request-editor';
 import { Paper } from '@/features/forms/components/paper';
 import { Badge, Empty, ErrorBox, Loading, Modal, PageHeader } from '@/components/shared';
@@ -220,6 +221,13 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               label: 'Tiến trình duyệt',
               content: r.instance ? (
                 <WorkflowProgress request={r} />
+              ) : r.taskId && r.tasks.length ? (
+                <div className="panel panel-pad"><h2>Vòng {r.submissionRound} · Bước {r.tasks[0].step_index}</h2>
+                  <p>{r.tasks[0].step_name} · {r.approver_name}</p>
+                  {r.tasks[0].delegatedBy && <p>Theo ủy quyền của {r.tasks[0].delegatedBy}</p>}
+                  <Badge status={r.tasks[0].status}/>
+                  <p className="helper">Hiển thị nhiệm vụ được giao cho bạn trong vòng này.</p>
+                </div>
               ) : (
                 <div className="panel">
                   <Empty
@@ -245,15 +253,17 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             },
             {
               id: 'collaboration',
-              label: 'Tệp đính kèm',
+              label: 'Tệp đính kèm ('+(r.attachments?.length ?? 0)+')',
               content: attachments.render(r, resource.reload),
             },
+            ...(r.submitted_at ? [{id:'comments',label:'Trao đổi',content:<Comments key={r.requestId??r.id} id={r.requestId??r.id}/>}] : []),
             {
               id: 'activity',
               label: 'Lịch sử',
               content: (
                 <section className="panel panel-pad request-detail-history">
                   <h2>Lịch sử hoạt động</h2>
+                  {r.submitted_at && can(actor,'AUDIT_LOG_VIEW') && <Link className="text-link" href={'/audit?requestId='+(r.requestId ?? r.id)}>Xem nhật ký đầy đủ</Link>}
                   {r.logs.length ? (
                     <ol className="timeline">
                       {r.logs.map((log) => (
@@ -286,6 +296,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             {reviewer && r.status === 'PENDING' && (
               <div className="request-detail-decisions">
                 <h3>Xử lý yêu cầu</h3>
+                {task.delegatedBy && <p className="info-banner">Bạn đang xử lý thay {task.delegatedBy}. Quyết định sẽ được ghi nhận dưới tên bạn.</p>}
                 <p className="helper">
                   {task.step_name}
                   {task.due_at ? ` · Hạn: ${fmtDate(task.due_at, true)}` : ''}
@@ -301,6 +312,8 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                     Phê duyệt bước này
                   </button>
                 )}
+                {r.canRequestRevision && <button type="button" className="button full-button" disabled={busy}
+                  onClick={()=>openDecision('RETURNED')}>Trả để bổ sung</button>}
                 {r.canReject && (
                   <button
                     className="button danger-outline full-button"
@@ -341,7 +354,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             </div>
             {r.decision_comment && (
               <div className={'decision-note ' + r.status.toLowerCase()}>
-                <b>Nhận xét của người duyệt</b>
+                <b>{r.status==='RETURNED' ? 'Nội dung cần bổ sung' : 'Nhận xét của người duyệt'}</b>
                 <p>{r.decision_comment}</p>
               </div>
             )}
@@ -394,7 +407,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           }}
         >
           <p className="modal-description">
-            {r.request_code} · {r.requester_name}
+            {r.request_code || r.form_name} · {r.requester_name}
             <br />
             {decision === 'RETURNED'
               ? 'Người gửi sẽ bổ sung rồi gửi lại từ bước đầu. Lịch sử và phiên bản quy trình được giữ.'
@@ -412,7 +425,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 await action.run(
                   async () => {
                     if (!task) return;
-                    const operation = decision === 'APPROVED' ? 'approve' : 'reject';
+                    const operation = decision === 'APPROVED' ? 'approve' : decision === 'RETURNED' ? 'request-revision' : 'reject';
                     const body = decision === 'APPROVED'
                       ? (comment.trim() ? { comment: comment.trim() } : {})
                       : { reason: comment.trim() };
@@ -438,7 +451,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 autoFocus
                 disabled={busy}
                 required={decision !== 'APPROVED'}
-                maxLength={2000}
+                maxLength={1000}
                 rows={4}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}

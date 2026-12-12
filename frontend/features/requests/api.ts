@@ -22,7 +22,7 @@ export async function suggestRequestValues(
   return data;
 }
 type FormSnapshot = {
-  template: { id: string; version: number; code?: string; name: string; fields: ApiField[]; leaveDaysConfig?: LeaveDaysConfig | null };
+  template: { description?:string; printConfig?:RequestDetail['template_snapshot']['print_config']; id: string; version: number; code?: string; name: string; fields: ApiField[]; leaveDaysConfig?: LeaveDaysConfig | null };
   values: FormData;
   computed?: { leaveDays: number };
 };
@@ -32,11 +32,12 @@ type RequestRecord = {
   draftVersion?: number; formData: FormSnapshot; workflow?: { id: string; version: number };
   requesterName?: string; requesterUnitName?: string; attachments?: Attachment[];
 };
-type RequestResponse = { request: RequestRecord; canEdit?: boolean; canSubmit?: boolean; canCancel?: boolean };
+type RequestResponse = { revisionReason?:string|null; request: RequestRecord; canEdit?: boolean; canSubmit?: boolean; canCancel?: boolean };
 type Round = { round: number; submittedAt: string; formData: FormSnapshot; attachments?: Attachment[] };
-type Assignee = {
+type DelegatedTask = {delegatedBy?:string;delegatedTo?:string;delegatedAt?:string|null;decisionComment?:string|null};
+type Assignee = DelegatedTask & {
   assigneeName: string; assigneePositionName?: string; assigneeUnitName?: string;
-  status: ApprovalTask['status'] | 'REVISION_REQUESTED'; decidedAt: string | null; rejectionReason?: string;
+  status: ApprovalTask['status'] | 'REVISION_REQUESTED'; decidedAt: string | null; rejectionReason?: string; revisionReason?:string;
 };
 type ProgressStep = {
   stepIndex: number; name: string; status: string; mode: 'ALL' | 'ANY'; tasks: Assignee[];
@@ -45,28 +46,29 @@ type Progress = {
   currentRound: number; steps: ProgressStep[]; workflowVersion: number;
   rounds: { round: number; submittedAt: string; steps: ProgressStep[] }[];
 };
-type InboxRow = {
+type InboxRow = { delegatedBy?:string; stepName?:string; dueAt?:string|null;
   taskId: string; requestId: string; templateName: string; requesterName: string;
   requesterUnitName: string; submittedAt: string;
 };
 type TaskResponse = {
-  task: { id: string; status: Assignee['status']; dueAt: string | null; decisionComment: string | null; decidedAt: string | null };
+  task: DelegatedTask & { id: string; status: Assignee['status']; dueAt: string | null; decisionComment: string | null; decidedAt: string | null };
   step: { id: string; stepIndex: number; name: string };
   request: RequestRecord;
   round: number;
   canApprove: boolean;
-  canReject: boolean;
+  canReject: boolean; canRequestRevision?:boolean;
 };
-type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt'> & { templateName: string };
+type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; approvers?:string[] };
 const normalizeStatus = (status: RequestRecord['status']): RequestStatus =>
   status === 'NEEDS_REVISION' ? 'RETURNED' : status;
 
+export const requestReference=(id:string)=>'YC-'+id.slice(0,8).toUpperCase();
 function ownSummary(row: OwnRow, actor: Actor): RequestSummary {
   return {
-    id: row.id, request_code: null, status: normalizeStatus(row.status), form_name: row.templateName,
+    id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: row.templateName,
     requester_name: actor.fullName, requester_assignment_id: actor.assignmentId,
-    unit_id: actor.unitId, unit_name: actor.unitName, approver_name: null,
-    created_at: row.createdAt ?? row.submittedAt ?? '', submitted_at: row.submittedAt ?? null,
+    unit_id: actor.unitId, unit_name: actor.unitName, approver_name: row.approvers?.join(', ') || null,
+    decidedAt:row.decidedAt, created_at: row.createdAt ?? row.submittedAt ?? '', submitted_at: row.submittedAt ?? null,
   };
 }
 
@@ -75,7 +77,7 @@ export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: Abo
   if (inbox) {
     const { data } = await api<{ data: InboxRow[] }>('approval-tasks/inbox', 'GET', undefined, { signal });
     return data.map((row): RequestSummary => ({
-      id: row.taskId, request_code: null, status: 'PENDING', form_name: row.templateName,
+      id: row.taskId, request_code: requestReference(row.requestId),currentStep:row.delegatedBy?row.stepName+' · '+row.delegatedBy+' ủy quyền':row.stepName,dueAt:row.dueAt, status: 'PENDING', form_name: row.templateName,
       requester_name: row.requesterName, requester_assignment_id: '', unit_id: '',
       unit_name: row.requesterUnitName, approver_name: actor.fullName,
       created_at: row.submittedAt, submitted_at: row.submittedAt,
@@ -93,7 +95,7 @@ export async function loadRequestList(path: string, actor: Actor, signal?: Abort
   const term = (query.get('search') ?? '').toLocaleLowerCase('vi');
   const status = query.get('status');
   const filtered = rows.filter((row) => (!status || row.status === status) &&
-    [row.form_name, row.requester_name, row.unit_name].some((value) => value.toLocaleLowerCase('vi').includes(term)));
+    [row.form_name, row.requester_name, row.unit_name, row.request_code ?? '',row.currentStep ?? ''].some((value) => value.toLocaleLowerCase('vi').includes(term)));
   const page = Math.max(1, Number(query.get('page')) || 1);
   const pageSize = 10;
   return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
@@ -108,7 +110,7 @@ function snapshot(request: RequestRecord, actor: Actor, owned: boolean): Request
     requester_position: owned ? actor.positionName : '',
     unit_name: owned ? actor.unitName : request.requesterUnitName ?? '',
     id: request.id, revision: request.draftVersion ?? 0, form_template_id: template.id,
-    form_code: template.code ?? '', form_description: '', template_snapshot: { version: request.templateVersion },
+    form_code: template.code ?? '', form_description: template.description ?? '', template_snapshot: { version: request.templateVersion,print_config:template.printConfig },
     approver_assignment_id: null, approver_position: null, workflow_id: request.workflow?.id ?? '',
     form_data: values, fields: template.fields.map(toField),
     leaveDaysConfig: template.leaveDaysConfig, computedLeaveDays: computed?.leaveDays,
@@ -123,21 +125,24 @@ function progressTasks(round: number, step: ProgressStep): ApprovalTask[] {
     id: [round, step.stepIndex, index].join('-'),
     status: task.status === 'REVISION_REQUESTED' ? 'RETURNED' : task.status,
     step_index: step.stepIndex, round, step_name: step.name, assignee_assignment_id: '',
-    assignee_snapshot: { name: task.assigneeName, position: task.assigneePositionName, unit: task.assigneeUnitName },
-    decided_at: task.decidedAt, comment: task.rejectionReason,
+    delegatedBy:task.delegatedBy, delegatedAt:task.delegatedAt,
+    assignee_snapshot: { name: task.delegatedTo??task.assigneeName, position: task.assigneePositionName, unit: task.assigneeUnitName },
+    decided_at: task.decidedAt, comment: task.decisionComment ?? task.revisionReason ?? task.rejectionReason,
   }));
 }
 
 export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSignal): Promise<RequestDetail> {
   const path = 'requests/' + encodeURIComponent(id);
   const get = <T>(suffix: string) => api<T>(path + suffix, 'GET', undefined, { signal });
-  try {
-    const draft = await get<RequestResponse>('/draft');
+  const draft = await get<RequestResponse>('/draft').catch((error:unknown) => {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  });
+  if (draft?.request.status === 'DRAFT') {
     return { ...snapshot(draft.request, actor, true), canEdit: draft.canEdit, canSubmit: draft.canSubmit, canCancel: draft.canCancel };
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 404) throw error;
   }
-  const [detail, progress] = await Promise.all([get<RequestResponse>('/submitted'), get<Progress>('/progress')]);
+  // A returned request has both editable values and immutable submission rounds.
+  const [detail, progress] = await Promise.all([draft ?? get<RequestResponse>('/submitted'), get<Progress>('/progress')]);
   const request = snapshot(detail.request, actor, true);
   const rounds = await Promise.all(progress.rounds.map(({ round }) => get<Round>('/submissions/' + round)));
   const submissions: Submission[] = rounds.map((item) => ({
@@ -155,10 +160,15 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
       ? [{ id: round + '-' + step.stepIndex, step_id: String(step.stepIndex), round, status: status as StepRun['status'] }]
       : [];
   }));
+  const tasks=progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step) => progressTasks(round, step)));
   return {
-    ...request, canCancel: detail.canCancel, submissions, steps: runs,
-    attachments: latest?.attachments ?? request.attachments,
-    tasks: progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step) => progressTasks(round, step))),
+    ...request, canCancel: detail.canCancel, canEdit: detail.canEdit, canSubmit: detail.canSubmit,
+    submitted_at: request.submitted_at ?? latest?.submittedAt ?? null,
+    decision_comment: detail.revisionReason ?? null, submissions, steps: runs,
+    approver_name:tasks.filter(t=>t.round===progress.currentRound && (request.status!=='PENDING' || t.status==='PENDING')).map(t=>t.assignee_snapshot.name).join(', ') || null,
+    logs:activity(submissions,tasks),
+    attachments: draft ? request.attachments : latest?.attachments ?? request.attachments,
+    tasks,
     instance: progress.workflowVersion ? {
       id: detail.request.workflow?.id ?? id, current_round: progress.currentRound,
       workflow_version: progress.workflowVersion,
@@ -168,22 +178,36 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
   };
 }
 
+function activity(submissions:Submission[],tasks:ApprovalTask[]):RequestDetail['logs'] {
+  return [
+    ...submissions.map(s=>({id:'submit-'+s.id,event_type:s.round===1?'REQUEST_SUBMITTED':'REQUEST_RESUBMITTED',actor_name:s.requester_snapshot.name,occurred_at:s.submitted_at})),
+    ...tasks.flatMap(t=>t.delegatedAt && t.delegatedBy ? [{id:'transfer-'+t.id,event_type:'TASK_TRANSFERRED',actor_name:t.delegatedBy+' → '+t.assignee_snapshot.name,occurred_at:t.delegatedAt}] : []),
+    ...tasks.flatMap(t=>t.decided_at ? [{id:t.id,event_type:'TASK_'+t.status,actor_name:t.assignee_snapshot.name+(t.delegatedBy?' · Theo ủy quyền của '+t.delegatedBy:''),occurred_at:t.decided_at,details:{comment:t.comment ?? undefined}}] : []),
+  ].sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at));
+}
+
 export async function loadTask(id: string, actor: Actor, signal?: AbortSignal) {
   const data = await api<TaskResponse>('approval-tasks/' + encodeURIComponent(id), 'GET', undefined, { signal });
   const { task, step } = data;
   const request = snapshot(data.request, actor, false);
-  return {
-    ...request, id, taskId: id, requestId: data.request.id, submissionRound: data.round,
+  const submissions:Submission[]=request.submitted_at ? [{
+    id:String(data.round),round:data.round,submitted_at:request.submitted_at,form_data_snapshot:request.form_data,
+    requester_snapshot:{name:request.requester_name,unit:request.unit_name}
+  }] : [];
+  const detail:RequestDetail={
+    ...request, submissions, canRequestRevision:data.canRequestRevision, id, taskId: id, requestId: data.request.id, submissionRound: data.round,
     canApprove: data.canApprove, canReject: data.canReject,
     approver_name: actor.fullName, approver_position: actor.positionName, decided_at: task.decidedAt,
     decision_comment: task.decisionComment,
     tasks: [{
       id: task.id, status: task.status === 'REVISION_REQUESTED' ? 'RETURNED' as const : task.status,
       step_index: step.stepIndex, round: data.round, step_name: step.name, assignee_assignment_id: actor.assignmentId,
-      assignee_snapshot: { name: actor.fullName, position: actor.positionName, unit: actor.unitName },
+      delegatedBy:task.delegatedBy,delegatedAt:task.delegatedAt,
+      assignee_snapshot: { name: task.delegatedTo??actor.fullName, position: actor.positionName, unit: actor.unitName },
       due_at: task.dueAt, decided_at: task.decidedAt, comment: task.decisionComment,
     }],
-  } satisfies RequestDetail;
+  };
+  return {...detail,logs:activity(submissions,detail.tasks)};
 }
 
 export function multipart(payload: object, files: File[]) {

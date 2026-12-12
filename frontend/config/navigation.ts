@@ -22,7 +22,7 @@ export const navigation = [
     items: [
       { path: '/dashboard', label: 'Tổng quan', icon: SquaresFour },
       { path: '/requests', label: 'Yêu cầu của tôi', icon: Files },
-      { path: '/inbox', label: 'Hộp phê duyệt', icon: CheckSquare, permission: 'REQUEST_APPROVE' },
+      { path: '/inbox', label: 'Hộp phê duyệt', icon: CheckSquare, permission: 'INBOX_VIEW' },
       {
         path: '/delegations',
         label: 'Ủy quyền phê duyệt',

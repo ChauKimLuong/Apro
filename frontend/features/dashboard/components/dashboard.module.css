@@ -608,3 +608,7 @@
   .create:hover,
   .create:active { transform: none; }
 }
+
+.indicators {margin:12px 0;font-size:14px}
+.indicators div {display:flex;justify-content:space-between;gap:10px;padding:7px 0}
+.indicators dd {margin:0;font-weight:700;white-space:nowrap}

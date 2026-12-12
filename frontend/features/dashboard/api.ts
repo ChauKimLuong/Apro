@@ -15,6 +15,8 @@ export type DashboardData = {
   byMonth: { month: string; count: number }[];
   byWeek?: { week: string; count: number }[];
   averageHours: number;
+  completedSamples?:number;
+  overdueInbox?:number;
   approvalRate: number;
 };
 const invalid = () => new Error('Dữ liệu tổng quan không hợp lệ. Vui lòng thử lại.');

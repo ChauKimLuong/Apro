@@ -10,7 +10,8 @@ const sectionIcons: Record<string, IconType> = {
   document: TbFileDescription,
   progress: TbGitBranch,
   submissions: TbVersions,
-  collaboration: TbMessages,
+  comments: TbMessages,
+  collaboration: TbFileDescription,
   activity: TbHistory,
 };
 
@@ -67,7 +68,7 @@ export function RequestDetailSections({ sections }: { sections: DetailSection[] 
             section.printable ? 'request-detail-document' : 'request-detail-section no-print'
           }
         >
-          {section.content}
+          {section.id !== 'comments' || selected === 'comments' ? section.content : null}
         </div>
       ))}
     </div>

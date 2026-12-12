@@ -65,10 +65,12 @@ export function RequestTable({
                 )}
                 <td>
                   <Badge status={r.status} />
+                  {r.currentStep && <span className="subtext">{r.currentStep}</span>}
+                  {r.dueAt && <span className="subtext">Hạn {fmtDate(r.dueAt,true)}</span>}
                 </td>
                 {showApprover && (
                   <td className="request-approver">
-                    {r.status === 'PENDING' ? r.approver_name || 'Đang phân công' : '—'}
+                    {r.status === 'PENDING' ? r.approver_name || 'Xem tiến trình' : '—'}
                   </td>
                 )}
                 <td className="nowrap muted">{fmtDate(r.created_at)}</td>

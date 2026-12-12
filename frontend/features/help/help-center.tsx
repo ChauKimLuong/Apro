@@ -47,6 +47,31 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
 
   return (
     <div className="help-center">
+        <section aria-labelledby="help-guides-title" className="help-section">
+          <h2 id="help-guides-title"><TbBook size={20} aria-hidden="true" /> Hướng dẫn nhanh</h2>
+          {availableGroups.map((group) => (
+            <div className="help-guide-group" key={group.title}>
+              <h3>{group.title}</h3>
+              <div className="help-guide-list">
+                {group.guides.map((guide) => (
+                  <details className="help-guide cloud-surface" key={guide.title}>
+                    <summary>
+                      <span className="help-icon"><guide.icon size={20} aria-hidden="true" /></span>
+                      <span><strong>{guide.title}</strong><span className="help-guide-description">{guide.description}</span></span>
+                      <TbChevronDown className="help-chevron" size={18} aria-hidden="true" />
+                    </summary>
+                    <div className="help-guide-body">
+                      <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+                      {guide.illustration && <HelpIllustration {...guide.illustration} />}
+                      <Link href={guide.href} className="help-action">{guide.action} <TbArrowRight size={16} aria-hidden="true" /></Link>
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+
         <section aria-labelledby="help-contacts-title" className="help-section">
           <h2 id="help-contacts-title"><TbMail size={20} aria-hidden="true" /> Liên hệ nội bộ</h2>
           <div className="help-contact-list">
@@ -79,31 +104,6 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
             )}
           </div>
           <p className="help-note">Khi gửi hỗ trợ, hãy kèm mã yêu cầu (nếu có), thao tác đang thực hiện và thông báo lỗi.</p>
-        </section>
-
-        <section aria-labelledby="help-guides-title" className="help-section">
-          <h2 id="help-guides-title"><TbBook size={20} aria-hidden="true" /> Hướng dẫn nhanh</h2>
-          {availableGroups.map((group) => (
-            <div className="help-guide-group" key={group.title}>
-              <h3>{group.title}</h3>
-              <div className="help-guide-list">
-                {group.guides.map((guide) => (
-                  <details className="help-guide cloud-surface" key={guide.title}>
-                    <summary>
-                      <span className="help-icon"><guide.icon size={20} aria-hidden="true" /></span>
-                      <span><strong>{guide.title}</strong><span className="help-guide-description">{guide.description}</span></span>
-                      <TbChevronDown className="help-chevron" size={18} aria-hidden="true" />
-                    </summary>
-                    <div className="help-guide-body">
-                      <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-                      {guide.illustration && <HelpIllustration {...guide.illustration} />}
-                      <Link href={guide.href} className="help-action">{guide.action} <TbArrowRight size={16} aria-hidden="true" /></Link>
-                    </div>
-                  </details>
-                ))}
-              </div>
-            </div>
-          ))}
         </section>
     </div>
   );

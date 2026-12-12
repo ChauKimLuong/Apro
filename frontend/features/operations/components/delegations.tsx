@@ -17,22 +17,24 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
+import { DelegationHistory } from './delegation-history';
 import { fmtDate } from '@/lib/format';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import { TbCalendarTime, TbPlus } from 'react-icons/tb';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import '@/components/shared/directory-page.css';
 import './operations-pages.css';
 
 type Delegation = {
   id: string;
   delegate_name: string;
+  transferred:number;
   starts_at: string;
   ends_at: string;
   revoked_at: string | null;
   reason: string;
 };
-type DelegatePerson = { id: string; name: string; position: string; unit: string };
+type DelegatePerson = { code:string; id: string; name: string; position: string; unit: string };
 const blankDateTime: DateTimeValue = { date: '', time: '' };
 const statusLabels = {
   ACTIVE: 'Đang hiệu lực',
@@ -50,11 +52,16 @@ export function Delegations() {
   const { actor, confirm } = useSession(),
     action = useAction();
   const list = useResource<Delegation[]>('operations/delegations');
-  const people = useResource<DelegatePerson[]>('operations/directory');
+  const { reload } = list;
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) reload(); }, 60000);
+    return () => clearInterval(timer);
+  }, [reload]);
   const [creating, setCreating] = useState(false),
     [search, setSearch] = useState(''),
     [status, setStatus] = useState(''),
     [page, setPage] = useState(1);
+  const people = useResource<DelegatePerson[]>(creating ? 'operations/directory' : null);
   const [person, setPerson] = useState(''),
     [starts, setStarts] = useState(blankDateTime),
     [ends, setEnds] = useState(blankDateTime),
@@ -87,10 +94,11 @@ export function Delegations() {
   const pageActions = (
     <>
       <HelpPopover label="Cách sử dụng ủy quyền phê duyệt">
-        Lên lịch để một người có quyền duyệt nhận nhiệm vụ thay bạn. Mỗi lịch tối đa 90 ngày và
+        Chọn quản lý cùng đơn vị hoặc người có quyền duyệt hay nhận ủy quyền. Mỗi lịch tối đa 90 ngày và
         không trùng lịch khác. Nhiệm vụ đã chuyển vẫn giữ lịch sử và thời hạn ban đầu; thu hồi chỉ
         dừng các lần chuyển tiếp theo.
       </HelpPopover>
+      <DelegationHistory side="given"/>
       {editable && (
         <button type="button" className="button primary" disabled={action.busy} onClick={create}>
           <TbPlus size={18} aria-hidden="true" />
@@ -171,7 +179,7 @@ export function Delegations() {
                         <td>
                           <div className="person-cell">
                             <Avatar name={item.delegate_name} small />
-                            <b>{item.delegate_name}</b>
+                            <div><b>{item.delegate_name}</b><small className="subtext">{item.transferred} nhiệm vụ đã chuyển</small></div>
                           </div>
                         </td>
                         <td>
@@ -328,11 +336,11 @@ export function Delegations() {
                   onChange={(event) => setPerson(event.target.value)}
                 >
                   <option value="">
-                    {people.loading ? 'Đang tải người nhận…' : 'Chọn người có quyền duyệt'}
+                    {people.loading ? 'Đang tải người nhận…' : 'Chọn người nhận ủy quyền'}
                   </option>
                   {people.data?.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name} · {item.position} · {item.unit}
+                      {item.code} · {item.name} · {item.position} · {item.unit}
                     </option>
                   ))}
                 </select>
@@ -370,7 +378,7 @@ export function Delegations() {
               </label>
               <p className="delegation-form-hint">
                 <TbCalendarTime size={16} aria-hidden="true" />
-                Tối đa 90 ngày, không trùng với lịch đang có.
+                Quản lý cùng đơn vị có thể nhận việc dù chưa có quyền duyệt thường trực. Mỗi lịch tối đa 90 ngày. Hệ thống kiểm tra việc đang chờ mỗi phút và bỏ qua đơn do người nhận tự lập.
               </p>
               <ErrorBox message={action.error} />
               <div className="modal-actions">

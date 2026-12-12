@@ -9,6 +9,7 @@ type Activity = {
   byWeek?: { week: string; count: number }[];
   approvalRate: number;
   averageHours: number;
+  completedSamples?:number;
 };
 const number = (value: number) => new Intl.NumberFormat('vi-VN').format(value);
 const shortDate = (date: Date) =>
@@ -251,16 +252,18 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
           <dl className={styles.metrics}>
             <div>
               <dt>Tỷ lệ chấp thuận</dt>
-              <dd>{activity.approvalRate}%</dd>
+              <dd>{activity.completedSamples===0?'—':activity.approvalRate+'%'}</dd>
             </div>
             <div>
               <dt>Xử lý trung bình</dt>
               <dd>
-                {number(activity.averageHours)} <small>giờ</small>
+                {activity.completedSamples===0 ? '—' : activity.averageHours<1
+                  ? (activity.averageHours<1/60 ? 'Dưới 1 phút' : number(Math.round(activity.averageHours*60))+' phút')
+                  : number(Math.round(activity.averageHours*10)/10)+' giờ'}
               </dd>
             </div>
           </dl>
-          <span className={styles.metricScope}>Hiệu suất trên toàn bộ hồ sơ đã xử lý</span>
+          <span className={styles.metricScope}>Từ lần gửi gần nhất đến khi duyệt hoặc từ chối · {activity.completedSamples??0} đơn của tôi</span>
         </div>
       </div>
     </section>

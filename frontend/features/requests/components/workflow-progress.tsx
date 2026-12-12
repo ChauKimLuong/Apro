@@ -60,6 +60,7 @@ export function WorkflowProgress({ request: r }: { request: RequestItem }) {
             {tasks.map((t) => (
               <div className="workflow-task-item" key={t.id}>
                 <b>{t.assignee_snapshot.name}</b>
+                {t.delegatedBy && <small>Theo ủy quyền của {t.delegatedBy}</small>}
                 <small>
                   {t.assignee_snapshot.position} · {t.assignee_snapshot.unit}
                 </small>

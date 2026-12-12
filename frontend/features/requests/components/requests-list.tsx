@@ -7,6 +7,7 @@ import { Empty, ErrorBox, Loading, Pagination, Search } from '@/components/share
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
+import { DelegationHistory } from '@/features/operations/components/delegation-history';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
 import { RequestTable } from '@/features/requests/components/request-table';
@@ -115,6 +116,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
   }
   const pageActions = (
     <>
+      {inbox && actor.hasDelegatedTasks && <DelegationHistory side="received"/>}
       <HelpPopover label={inbox ? 'Cách sử dụng hộp phê duyệt' : 'Cách theo dõi yêu cầu'}>
         {inbox
           ? 'Các yêu cầu đang chờ bạn xử lý xuất hiện tại đây. Mở yêu cầu để xem nội dung và phê duyệt, trả lại hoặc từ chối.'

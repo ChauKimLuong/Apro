@@ -26,7 +26,7 @@ const number = (value: number) => new Intl.NumberFormat('vi-VN').format(value);
 
 export function Dashboard() {
   const { actor } = useSession();
-  const approver = can(actor, 'REQUEST_APPROVE');
+  const permanent = can(actor, 'REQUEST_APPROVE');
   const loader = useCallback(
     (_path: string, signal: AbortSignal) => loadAproDashboard(actor, signal),
     [actor],
@@ -43,6 +43,7 @@ export function Dashboard() {
       </div>
     );
 
+  const approver = permanent || (actor.hasDelegatedTasks && d.pendingInbox>0);
   const queue = approver ? d.inbox : d.personalQueue;
   const stats = [
     {
@@ -79,7 +80,7 @@ export function Dashboard() {
         </dl>
       </header>
 
-      <WorkloadChart activity={d} />
+
 
       <div className={styles.workarea}>
         <section className={styles.focus} aria-labelledby="desk-focus-title">
@@ -164,6 +165,9 @@ export function Dashboard() {
           )}
         </section>
         <aside className={styles.rail} aria-label="Góc làm việc và thống kê">
+          {approver && <dl className={styles.indicators}>
+            <div><dt>Nhiệm vụ quá hạn</dt><dd>{d.overdueInbox??0}</dd></div>
+          </dl>}
           <section aria-labelledby="desk-shortcuts-title">
             <h2 id="desk-shortcuts-title" className={styles.railTitle}>
               Tiếp tục từ đây
@@ -185,6 +189,8 @@ export function Dashboard() {
                   <TbPlus size={18} aria-hidden="true" />
                 </Link>
               )}
+              {can(actor,'TASK_DELEGATE') && <Link href="/delegations">Ủy quyền phê duyệt<TbArrowUpRight size={18}/></Link>}
+              {can(actor,'METRICS_VIEW') && <Link href="/metrics">Báo cáo thời hạn<TbArrowUpRight size={18}/></Link>}
               <Link href="/notifications">
                 <span>Thông báo của bạn</span>
                 <TbArrowUpRight size={18} aria-hidden="true" />
@@ -255,6 +261,7 @@ export function Dashboard() {
           </div>
         )}
       </section>
+      <WorkloadChart activity={d} />
     </div>
   );
 }
