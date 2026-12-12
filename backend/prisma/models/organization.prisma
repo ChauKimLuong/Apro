@@ -82,6 +82,9 @@ model EmployeeAssignment {
   manager               EmployeeAssignment?  @relation("AssignmentManagement", fields: [managerAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_assignments_manager")
   directReports         EmployeeAssignment[] @relation("AssignmentManagement")
   roleAssignments       RoleAssignment[]
+  givenDelegations ApprovalDelegation[] @relation("GivenDelegations")
+  receivedDelegations ApprovalDelegation[] @relation("ReceivedDelegations")
+  comments RequestComment[]
   auditLogs             AuditLog[]
   createdFormTemplates  FormTemplate[]       @relation("FormCreator")
   reviewedFormTemplates FormTemplate[]       @relation("FormReviewer")

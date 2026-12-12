@@ -6,6 +6,7 @@ const { seedDefaultRoleCatalog } = require('./seed-roles.cjs');
 const {
   prepareOrganizationExample,
   seedOrganizationExample,
+  seedOrganizationCatalog,
   seedExampleRequesters,
   seedExampleApprovers,
 } = require('./seed-organization-example.cjs');
@@ -59,6 +60,21 @@ async function main() {
       console.log(
         'Đã cập nhật vai trò lập đơn cho phân công CEO của An và Phòng CNTT của Hà.',
       );
+      return;
+    }
+
+    if (process.argv.includes('--catalog')) {
+      const { presets, fields } = require('./seed-presets.json');
+      const roles = await prisma.$transaction(async (tx) => {
+        await seedOrganizationCatalog(tx);
+        await tx.formPreset.createMany({ data: presets, skipDuplicates: true });
+        await tx.formPresetField.createMany({ data: fields, skipDuplicates: true });
+        return seedDefaultRoleCatalog(tx);
+      }, { timeout: 15000 });
+      console.log('Danh mục đã đồng bộ', {
+        roles: Object.keys(roles).length, permissions: permissionCatalog.length,
+        presets: presets.length, fields: fields.length,
+      });
       return;
     }
 

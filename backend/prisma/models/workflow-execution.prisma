@@ -39,6 +39,7 @@ model WorkflowStepRun {
 
   @@unique([requestId, round, workflowStepId], map: "ux_step_runs_request_round_step")
   @@unique([id, requestId], map: "ux_step_runs_id_request")
+  @@index([enteredAt])
   @@map("workflow_step_runs")
 }
 
@@ -56,6 +57,11 @@ model ApprovalTask {
   decisionComment      String?            @map("decision_comment") @db.Text
   decidedAt            DateTime?          @map("decided_at") @db.Timestamptz(6)
 
+  delegatedAt DateTime? @map("delegated_at") @db.Timestamptz(6)
+  delegationSnapshot Json? @map("delegation_snapshot") @db.JsonB
+  delegationId String? @map("delegation_id") @db.Uuid
+  delegation ApprovalDelegation? @relation(fields:[delegationId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@index([delegationId])
   stepRun       WorkflowStepRun     @relation(fields: [stepRunId, requestId], references: [id, requestId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_step_run")
   assignee      EmployeeAssignment  @relation("ApprovalTaskAssignee", fields: [assigneeAssignmentId, assigneeUserId], references: [id, userId], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_assignee")
   actor         EmployeeAssignment? @relation("ApprovalTaskActor", fields: [actorAssignmentId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_approval_tasks_actor")

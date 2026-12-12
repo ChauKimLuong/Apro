@@ -19,7 +19,11 @@ const permissionNames = {
   REQUEST_CANCEL: 'Hủy đơn',
   REQUEST_APPROVE: 'Duyệt đơn',
   REQUEST_REJECT: 'Từ chối đơn',
-  AUDIT_LOG_VIEW: 'Xem nhật ký xử lý',
+  TASK_RECEIVE: 'Nhận ủy quyền xử lý nhiệm vụ',
+  TASK_DELEGATE: 'Ủy quyền phê duyệt',
+  METRICS_VIEW: 'Xem báo cáo thời hạn',
+  SLA_OPERATE: 'Chạy kiểm tra thời hạn toàn tổ chức',
+  AUDIT_LOG_VIEW: 'Xem nhật ký hoạt động',
 };
 
 const permissionCatalog = Object.entries(permissionNames).map(

@@ -103,7 +103,7 @@ async function prepareOrganizationExample(password) {
   );
 }
 
-async function seedOrganizationExample(tx, users, systemRoleId, effectiveFrom) {
+async function seedOrganizationCatalog(tx) {
   for (const unit of units) {
     await tx.organizationalUnit.upsert({
       where: { id: unit.id },
@@ -119,6 +119,10 @@ async function seedOrganizationExample(tx, users, systemRoleId, effectiveFrom) {
     });
   }
 
+}
+
+async function seedOrganizationExample(tx, users, systemRoleId, effectiveFrom) {
+  await seedOrganizationCatalog(tx);
   for (const {
     number,
     fullName,
@@ -235,6 +239,7 @@ async function seedExampleApprovers(tx, effectiveFrom) {
 }
 
 module.exports = {
+  seedOrganizationCatalog,
   prepareOrganizationExample,
   seedOrganizationExample,
   seedExampleRequesters,

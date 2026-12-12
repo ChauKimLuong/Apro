@@ -1,0 +1,169 @@
+{
+  "presets": [
+    {
+      "code": "COMPONENTS",
+      "kind": "PALETTE",
+      "name": "Thành phần",
+      "description": "",
+      "sortOrder": 1
+    },
+    {
+      "code": "LEAVE_REQUEST",
+      "kind": "STARTER",
+      "name": "Đơn xin nghỉ phép",
+      "description": "Loại nghỉ, thời gian và nội dung bàn giao.",
+      "sortOrder": 2
+    },
+    {
+      "code": "PURCHASE_REQUEST",
+      "kind": "STARTER",
+      "name": "Đề nghị mua sắm",
+      "description": "Thiết bị, nhà cung cấp, số lượng, chi phí và mục đích sử dụng.",
+      "sortOrder": 1
+    }
+  ],
+  "fields": [
+    {
+      "presetCode": "COMPONENTS",
+      "key": "short_text",
+      "label": "Văn bản ngắn",
+      "type": "TEXT",
+      "isRequired": false,
+      "options": [],
+      "sortOrder": 1
+    },
+    {
+      "presetCode": "COMPONENTS",
+      "key": "details",
+      "label": "Văn bản dài",
+      "type": "TEXTAREA",
+      "isRequired": false,
+      "options": [],
+      "sortOrder": 2
+    },
+    {
+      "presetCode": "COMPONENTS",
+      "key": "number",
+      "label": "Số",
+      "type": "NUMBER",
+      "isRequired": false,
+      "options": [],
+      "sortOrder": 3
+    },
+    {
+      "presetCode": "COMPONENTS",
+      "key": "date",
+      "label": "Ngày tháng",
+      "type": "DATE",
+      "isRequired": false,
+      "options": [],
+      "sortOrder": 4
+    },
+    {
+      "presetCode": "COMPONENTS",
+      "key": "choice",
+      "label": "Danh sách chọn",
+      "type": "SELECT",
+      "isRequired": false,
+      "options": [
+        "Lựa chọn 1",
+        "Lựa chọn 2"
+      ],
+      "sortOrder": 5
+    },
+    {
+      "presetCode": "COMPONENTS",
+      "key": "confirmed",
+      "label": "Ô xác nhận",
+      "type": "CHECKBOX",
+      "isRequired": false,
+      "options": [],
+      "sortOrder": 6
+    },
+    {
+      "presetCode": "LEAVE_REQUEST",
+      "key": "leave_type",
+      "label": "Loại nghỉ",
+      "type": "SELECT",
+      "isRequired": true,
+      "options": [
+        "Nghỉ phép năm",
+        "Nghỉ việc riêng",
+        "Nghỉ ốm"
+      ],
+      "sortOrder": 1
+    },
+    {
+      "presetCode": "LEAVE_REQUEST",
+      "key": "start_date",
+      "label": "Từ ngày",
+      "type": "DATE",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 2
+    },
+    {
+      "presetCode": "LEAVE_REQUEST",
+      "key": "end_date",
+      "label": "Đến ngày",
+      "type": "DATE",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 3
+    },
+    {
+      "presetCode": "LEAVE_REQUEST",
+      "key": "reason",
+      "label": "Lý do và bàn giao",
+      "type": "TEXTAREA",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 4
+    },
+    {
+      "presetCode": "PURCHASE_REQUEST",
+      "key": "item_name",
+      "label": "Thiết bị / hàng hóa",
+      "type": "TEXT",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 1
+    },
+    {
+      "presetCode": "PURCHASE_REQUEST",
+      "key": "supplier",
+      "label": "Nhà cung cấp",
+      "type": "TEXT",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 2
+    },
+    {
+      "presetCode": "PURCHASE_REQUEST",
+      "key": "quantity",
+      "label": "Số lượng",
+      "type": "NUMBER",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 3
+    },
+    {
+      "presetCode": "PURCHASE_REQUEST",
+      "key": "amount",
+      "label": "Tổng chi phí (VNĐ)",
+      "type": "NUMBER",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 4
+    },
+    {
+      "presetCode": "PURCHASE_REQUEST",
+      "key": "reason",
+      "label": "Mục đích sử dụng",
+      "type": "TEXTAREA",
+      "isRequired": true,
+      "options": [],
+      "sortOrder": 5
+    }
+  ]
+}

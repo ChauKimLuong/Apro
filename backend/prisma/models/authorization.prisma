@@ -20,6 +20,10 @@ enum PermissionCode {
   REQUEST_APPROVE
   REQUEST_REJECT
   AUDIT_LOG_VIEW
+  TASK_DELEGATE
+  TASK_RECEIVE
+  METRICS_VIEW
+  SLA_OPERATE
 
   @@map("permission_code")
 }
