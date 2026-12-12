@@ -280,6 +280,9 @@ html[data-theme='dark'] .workspace-shell {
   .workspace-shell:not(.sidebar-collapsed) .nav-item .sidebar-label { white-space: normal; }
 }
 @media screen and (min-width: 761px) {
+  .workspace-shell > :where(.main-shell) > :is(.main-content, .app-footer) {
+    padding-inline: var(--shell-gutter) calc(2 * var(--shell-gutter));
+  }
   .workspace-shell > .main-shell > .main-content:not(:has(> .form-studio, > .workflow-editor-page)) {
     max-width: none;
     padding-block: var(--shell-gutter);
