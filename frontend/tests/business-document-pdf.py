@@ -11,7 +11,9 @@ for kind, title, prefix, count in [('leave', 'ĐƠN XIN NGHỈ PHÉP', 'NP', 30)
         text = '\n'.join(page.get_text() for page in document)
         normalized = ' '.join(text.split())
         assert title in text, (kind, variant, 'title')
-        assert 'Nguyễn Minh Anh' in text, (kind, variant, 'requester')
+        assert 'Chuyên viên' not in text, (kind, variant, 'requester metadata')
+        if kind != 'travel':
+            assert 'Nguyễn Minh Anh' not in text, (kind, variant, 'requester metadata')
         assert 'NGƯỜI PHÊ DUYỆT' in text, (kind, variant, 'signature')
         checks += 3
         assert 'NV-00128' in text and 'Số:' in text and 'SỐ:' not in text, (kind, variant, 'employee/reference metadata')

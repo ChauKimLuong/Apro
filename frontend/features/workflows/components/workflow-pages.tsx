@@ -21,7 +21,7 @@ import { readEditorDraft, writeEditorDraft, removeEditorDraft } from '@/lib/edit
 import { isWorkflowDraft } from '../lib/workflow-draft';
 import { readWorkflowLayout, writeWorkflowLayout, type WorkflowLayout } from '../lib/workflow-layout';
 import { fmtDate } from '@/lib/format';
-import { formatMoneyValue } from '@/lib/format/money-input';
+import { AssignmentPicker } from '@/features/people/components/assignment-picker';
 import {
   TbRotateClockwise as ArrowClockwise,
   TbArrowBackUp as ArrowCounterClockwise,
@@ -64,12 +64,36 @@ const WorkflowCanvas = dynamic(() => import('./workflow-canvas').then((m) => m.W
     </div>
   ),
 });
+function StepChanges({before,after}:{before:Step[];after:Step[]}) {
+  // Copies receive new IDs. Match unique names first, then compare the same position.
+  const used=new Set<number>();
+  const rows=after.map((next,index)=>{
+    const previous=before.findIndex((step,i)=>!used.has(i) && step.id===next.id);
+    const named=before.findIndex((step,i)=>!used.has(i) && step.name===next.name);
+    const match=previous>=0 ? previous : named>=0 ? named :
+      before[index] && !used.has(index) && !after.some(s=>s.name===before[index].name) ? index : -1;
+    if(match<0) return <li key={next.id}>{next.name} · Đã thêm</li>;
+    used.add(match);
+    const old=before[match];
+    const changes=[
+      old.name!==next.name && 'tên bước',
+      match!==index && 'thứ tự',
+      old.mode!==next.mode && 'cách duyệt',
+      JSON.stringify(old.assignees)!==JSON.stringify(next.assignees) && 'người duyệt',
+      JSON.stringify(old.when)!==JSON.stringify(next.when) && 'điều kiện',
+      JSON.stringify(old.sla)!==JSON.stringify(next.sla) && 'thời hạn'
+    ].filter(Boolean);
+    return <li key={next.id}>{next.name} · {changes.length?'Đổi '+changes.join(', '):'Giữ nguyên'}</li>;
+  });
+  return <ul>{rows}{before.map((step,i)=>used.has(i)?null:<li key={step.id}>{step.name} · Đã bỏ</li>)}</ul>;
+}
+
 export function Workflows() {
   const { actor, confirm } = useSession(),
     action = useAction(),
     list = useResource<WorkflowListItem[]>('workflows', useCallback((_path: string, signal: AbortSignal) => loadWorkflows(actor, signal), [actor])),
     directory = useResource<WorkflowDirectory>(
-      can(actor, 'WORKFLOW_UPDATE') ? 'workflows/directory' : null,
+      can(actor, 'WORKFLOW_UPDATE') ? (can(actor,'USER_VIEW') ? 'workflows/directory/people' : 'workflows/directory') : null,
       loadWorkflowDirectory,
     );
   const simulationRevision = useRef(0);
@@ -129,7 +153,13 @@ export function Workflows() {
     return () => window.clearTimeout(timer);
   }, [playing, playbackStep, simulationStepCount]);
   useEffect(() => {
-    if (!selected || !definition || (!dirty && !note)) return;
+    if (!selected || !definition) return;
+    if (!dirty && !note) {
+      removeEditorDraft(draftPrefix + selected.id);
+      if (readEditorDraft(resumeKey, (value): value is string => typeof value === 'string') === selected.id)
+        removeEditorDraft(resumeKey);
+      return;
+    }
     writeEditorDraft(draftPrefix + selected.id, {
       definition, revision: selected.draft_revision, note,
     });
@@ -186,7 +216,9 @@ export function Workflows() {
       linkHandled.current = true;
       const form = new URLSearchParams(window.location.search).get('form');
       const resume = readEditorDraft(resumeKey, (value): value is string => typeof value === 'string');
-      const w = list.data.find((w) => form ? w.form_template_id === form : w.id === resume);
+      const matches = list.data.filter(w=>w.form_template_id===form);
+      const w = form ? matches.find(w=>w.template_version===matches[0]?.template_version && w.status==='DRAFT') ?? matches[0]
+        : list.data.find(w=>w.id===resume);
       if (w) openLinkedWorkflow(w.id);
     }
   }, [list.data, resumeKey]);
@@ -209,7 +241,8 @@ export function Workflows() {
   }
   function load(w: WorkflowDetail, restore = false) {
     clearSimulation();
-    const local = restore ? readEditorDraft(draftPrefix + w.id, isWorkflowDraft) : null;
+    const saved = restore && w.status === 'DRAFT' ? readEditorDraft(draftPrefix + w.id, isWorkflowDraft) : null;
+    const local = saved?.revision === w.draft_revision ? saved : null;
     if (!restore) {
       removeEditorDraft(draftPrefix + w.id);
       removeEditorDraft(resumeKey);
@@ -221,7 +254,7 @@ export function Workflows() {
     const next = local?.definition ?? baseline;
     const changed = JSON.stringify(next) !== savedDefinition.current;
     setLayout(readWorkflowLayout(layoutKey(w.id)));
-    setSelected(local && changed ? { ...w, draft_revision: local.revision } : w);
+    setSelected(w);
     setSelectedStepId((current) =>
       selected?.id === w.id && next.steps.some((s) => s.id === current)
         ? current
@@ -229,7 +262,7 @@ export function Workflows() {
     );
     setDefinition(next);
     setDirty(changed);
-    setRecovered(!!local);
+    setRecovered(!!local && changed);
     setNote(local?.note ?? '');
     list.reload();
   }
@@ -252,6 +285,8 @@ export function Workflows() {
   function change(next: Definition) {
     rememberEdit();
     setDefinition(next);
+    if (!next.steps.length) inspect('step');
+    action.setError('');
     setDirty(JSON.stringify(next) !== savedDefinition.current);
     clearSimulation();
   }
@@ -285,14 +320,37 @@ export function Workflows() {
     if (!definition) return;
     change({ ...definition, steps: definition.steps.map((s, i) => (i === index ? next : s)) });
   }
+  function removeStep(index:number) {
+    if(!definition) return;
+    if(index===0 && definition.steps[1]?.when){
+      action.setError('Bỏ điều kiện ở bước 2 trước khi xóa bước đầu tiên.');
+      return;
+    }
+    const steps=definition.steps.filter((_,i)=>i!==index);
+    change({...definition,steps});
+    setSelectedStepId(steps[Math.min(index,steps.length-1)]?.id ?? '');
+  }
   function reorder(index: number, delta: number) {
     if (!definition || index + delta < 0 || index + delta >= definition.steps.length) return;
     const steps = [...definition.steps];
+    if ((index===0 && steps[1]?.when) || (index+delta===0 && steps[index].when)) {
+      action.setError('Bước đầu phải luôn chạy. Hãy bỏ điều kiện trước khi đổi thứ tự.');
+      return;
+    }
     [steps[index], steps[index + delta]] = [steps[index + delta], steps[index]];
     change({ ...definition, steps });
   }
   async function save(): Promise<WorkflowDetail | null> {
     if (!selected || !definition) return null;
+    const invalid = definition.steps.findIndex((step,i)=> !step.name.trim() || (i===0 && step.when) ||
+      step.assignees.some(rule=> (rule.type==='ASSIGNMENT' && !rule.assignmentId) ||
+        (rule.type==='ROLE' && !rule.roleId) || (rule.type==='POSITION' && !rule.positionId)) ||
+      (step.sla && (step.sla.minutes<1 || step.sla.minutes>43200 || step.sla.remindBeforeMinutes<0 || step.sla.remindBeforeMinutes>=step.sla.minutes)) ||
+      step.when?.conditions.some(rule=>!rule.field || rule.value==='' || (Array.isArray(rule.value) && rule.value.some(v=>!v))));
+    if(invalid>=0) {
+      action.setError('Kiểm tra bước '+(invalid+1)+'. Cần tên, người duyệt và giá trị hợp lệ. Bước đầu luôn chạy, thời gian nhắc phải ngắn hơn hạn.');
+      setSelectedStepId(definition.steps[invalid].id); inspect('step');return null;
+    }
     let result: WorkflowDetail | null = null;
     const ok = await action.run(async () => {
       result = await saveWorkflow(selected, definition);
@@ -316,7 +374,15 @@ export function Workflows() {
     );
   const edit = selected.status === 'DRAFT' && can(actor, 'WORKFLOW_UPDATE'),
     dir = directory.data ?? emptyDirectory;
-  const published = selected.versions.find((v) => v.id === selected.published_version_id);
+  const related = (list.data ?? []).filter(v=>v.form_template_id===selected.form_template_id && v.template_version===selected.template_version);
+  const existingDraft=related.find(v=>v.status==='DRAFT');
+  const versions = related.flatMap(v=>v.published_definition && v.published_version ? [{
+    id:v.id,version:v.published_version,template_version:v.template_version,
+    definition:v.published_definition, published_at:v.created_at ?? '', publisher_name:null, change_note:null
+  }] : []);
+  const published = versions.find(v=>related.some(row=>row.status==='ACTIVE' && row.id===v.id));
+  const testFields = fields.filter(field=>definition.steps.some(step=>step.when?.conditions.some(rule=>rule.field===field.key)));
+  const empty = definition.steps.length===0;
   const activeIndex = Math.max(
     0,
     definition.steps.findIndex((s) => s.id === selectedStepId),
@@ -443,7 +509,8 @@ export function Workflows() {
           <div className="actions wf-document-actions">
             <div className="wf-document-status" role="group" aria-label="Trạng thái nhận đơn">
               <Badge status={selected.status} />
-              {selected.status === 'ACTIVE' && can(actor, 'WORKFLOW_UPDATE') && (
+              {selected.status === 'ACTIVE' && existingDraft && <button className="button" onClick={()=>open(existingDraft.id)}>Mở bản nháp</button>}
+              {selected.status === 'ACTIVE' && !existingDraft && can(actor, 'WORKFLOW_UPDATE') && (
                 <button
                   className={
                     'button wf-receiving-toggle ' +
@@ -475,7 +542,7 @@ export function Workflows() {
             {edit && (
               <button
                 className="button wf-save-draft"
-                disabled={action.busy || !dirty}
+                disabled={!dirty || action.busy}
                 onClick={save}
               >
                 <FloppyDisk size={17} /> Lưu nháp
@@ -484,12 +551,12 @@ export function Workflows() {
             {(selected.status === 'DRAFT' && can(actor, 'WORKFLOW_MANAGE')) && (
               <button
                 className="button primary"
-                disabled={action.busy}
+                disabled={action.busy || empty}
                 onClick={() => {
                   inspect('publish');
                 }}
               >
-                <RocketLaunch size={17} /> Ban hành
+                <RocketLaunch size={17} /> Kiểm tra và ban hành
               </button>
             )}
           </div>
@@ -554,7 +621,7 @@ export function Workflows() {
                   className="button icon"
                   aria-label="Đưa bước đang chọn xuống sau"
                   title="Đưa bước đang chọn xuống sau"
-                  disabled={action.busy || playbackStep !== null || activeIndex === definition.steps.length - 1}
+                  disabled={empty || action.busy || playbackStep !== null || activeIndex === definition.steps.length - 1}
                   onClick={() => reorder(activeIndex, 1)}
                 >
                   <TbArrowDown size={18} aria-hidden="true" />
@@ -565,7 +632,7 @@ export function Workflows() {
               <div className="wf-tool-group">
                 <button
                   className="button wf-simulate"
-                  disabled={action.busy}
+                  disabled={action.busy || empty}
                   onClick={() => inspect('simulation')}
                 >
                   <Play size={17} /> Mô phỏng
@@ -638,12 +705,17 @@ export function Workflows() {
                 </button>
               </div>
             </div>
-            {viewMode === 'flow' ? (
+            {empty ? <div className="wf-empty">
+              <GitBranch size={40} />
+              <h2>Chưa có bước phê duyệt</h2>
+              <p>Bước đầu tiên luôn chạy khi nhân viên gửi đơn.</p>
+              {edit && <button className="button primary" disabled={action.busy} onClick={addStep}><Plus size={17}/>Thêm bước duyệt đầu tiên</button>}
+            </div> : viewMode === 'flow' ? (
               <WorkflowCanvas
                 definition={definition}
                 directory={dir}
                 fields={fields}
-                simulation={simulation}
+                simulation={visibleSimulation}
                 selectedStepId={definition.steps[activeIndex].id}
                 playbackStep={playbackStep}
                 layout={layout}
@@ -660,7 +732,7 @@ export function Workflows() {
                   <details
                     className="wf-step-accordion"
                     key={step.id}
-                    open={openSteps[step.id] ?? index === 0}
+                    open={openSteps[step.id] ?? index === activeIndex}
                     onToggle={(event) => {
                       const isOpen = event.currentTarget.open;
                       setOpenSteps((current) =>
@@ -694,12 +766,7 @@ export function Workflows() {
                       busy={action.busy}
                       onChange={(next) => stepChange(index, next)}
                       onMove={(delta) => reorder(index, delta)}
-                      onRemove={() =>
-                        change({
-                          ...definition,
-                          steps: definition.steps.filter((_, i) => i !== index),
-                        })
-                      }
+                      onRemove={()=>removeStep(index)}
                     />
                   </details>
                 ))}
@@ -743,6 +810,7 @@ export function Workflows() {
                         <button
                           type="button"
                           key={id}
+                          disabled={empty && ['publish','simulation'].includes(id)}
                           aria-pressed={inspector === id}
                           onClick={() => setInspector(id)}
                         >
@@ -752,10 +820,11 @@ export function Workflows() {
                       );
                     })}
                 </div>
-                {inspector === 'step' && (
+                {empty && <p className="helper panel-pad">Thêm một bước để chọn người duyệt, đặt thời hạn và mô phỏng.</p>}
+                {!empty && inspector === 'step' && (
                   <div className="wf-inspector-step">
                     <label className="field-label wf-step-picker">
-                      Cấu hình bước
+                      Kéo để đổi vị trí hiển thị · ↑ ↓ đổi thứ tự duyệt
                       <select
                         value={definition.steps[activeIndex].id}
                         onChange={(e) => setSelectedStepId(e.target.value)}
@@ -777,21 +846,42 @@ export function Workflows() {
                       busy={action.busy}
                       onChange={(next) => stepChange(activeIndex, next)}
                       onMove={(delta) => reorder(activeIndex, delta)}
-                      onRemove={() =>
-                        change({
-                          ...definition,
-                          steps: definition.steps.filter((_, i) => i !== activeIndex),
-                        })
-                      }
+                      onRemove={()=>removeStep(activeIndex)}
                     />
-                    <p className="helper wf-order-note">
-                      Nút lên/xuống đổi thứ tự thực thi. Kéo node trên canvas chỉ đổi vị trí trình
-                      bày.
-                    </p>
+
                   </div>
                 )}
               </>
             )}
+            {edit && !empty && <section className="panel panel-pad wf-simulation" data-inspector-panel="simulation"
+              hidden={viewMode==='flow' && inspector!=='simulation'}>
+              <h2>Mô phỏng quy trình</h2>
+              <p className="helper">Dùng bản đã lưu. Thử dữ liệu để xem ai sẽ duyệt, không tạo đơn hay gửi thông báo.</p>
+              <AssignmentPicker label="Người gửi thử" items={dir.assignments} value={sender}
+                onChange={id=>{clearSimulation();setSender(id)}}/>
+              {testFields.length>0 && <FormInputs fields={testFields} values={data} onChange={(key,value)=>{
+                clearSimulation();setData(old=>({...old,[key]:value}));
+              }}/>}
+              {dirty ? <button className="button full-button" disabled={action.busy} onClick={save}>Lưu nháp để mô phỏng</button> :
+              <button className="button primary full-button" disabled={!sender || action.busy}
+                onClick={()=>action.run(async()=>{
+                  clearSimulation();
+                  const rev=simulationRevision.current;
+                  const values=Object.fromEntries(testFields.map(field=>[field.key,data[field.key] ?? (field.type==='CHECKBOX'?false:undefined)]));
+                  const result=await api<{data:WorkflowSimulation}>('workflows/'+selected.id+'/simulate','POST',{requesterAssignmentId:sender,values});
+                  if(rev===simulationRevision.current)setSimulation(result.data);
+                })}><Play/>Chạy mô phỏng</button>}
+              {simulation && <div aria-live="polite">
+                <h3>{simulation.valid ? 'Lộ trình dự kiến' : 'Cần kiểm tra cấu hình'}</h3>
+                {simulation.steps.map((step,i)=><div key={step.id} className="wf-sim-result">
+                  <b>{i+1}. {step.name}</b>
+                  <div>{step.error || (step.condition.matched ? 'Đi qua · '+step.assignees.map(a=>a.name).join(', ') : 'Bỏ qua · Không thỏa điều kiện')}</div>
+                  {definition.steps[i]?.when && <small>{definition.steps[i].when?.conditions.map(rule=>
+                    [fields.find(field=>field.key===rule.field)?.label,operatorLabels[rule.operator] ?? rule.operator,String(rule.value),'(thử '+String(data[rule.field] ?? 'trống')+')'].join(' ')).join(' · ')}</small>}
+                </div>)}
+                {playback}
+              </div>}
+            </section>}
             <section
               className="panel panel-pad"
               data-inspector-panel="publish"
@@ -801,18 +891,8 @@ export function Workflows() {
               <p className="helper">
                 Đơn đã gửi giữ phiên bản đã chốt. Lưu nháp chỉ thay bản đang soạn.
               </p>
-              {edit && (
-                <>
-                  <button
-                    className="button full-button wf-save-draft"
-                    disabled={action.busy || !dirty}
-                    onClick={save}
-                  >
-                    <FloppyDisk size={18} />
-                    Lưu bản nháp
-                  </button>
-                </>
-              )}
+              <h3>{definition.steps.length} bước · Mẫu v{selected.template_version}</h3>
+              <StepChanges before={published?.definition.steps ?? []} after={definition.steps}/>
               {(selected.status === 'DRAFT' && can(actor, 'WORKFLOW_MANAGE')) && (
                 <>
                   <button
@@ -847,7 +927,9 @@ export function Workflows() {
               hidden={viewMode === 'flow' && inspector !== 'versions'}
             >
               <h2>Lịch sử phiên bản</h2>
-              {selected.versions.map((v) => (
+              {edit && <p>Bản nháp v{selected.draft_revision} · {definition.steps.length} bước {dirty && '· Chưa lưu'}</p>}
+              {!versions.length && <p className="helper">Chưa có phiên bản đã ban hành.</p>}
+              {versions.map((v) => (
                 <button
                   className={'workflow-version-item ' + (version?.id === v.id ? 'selected' : '')}
                   key={v.id}
@@ -855,11 +937,11 @@ export function Workflows() {
                 >
                   <b>
                     v{v.version} · Mẫu v{v.template_version}
-                    {v.id === selected.published_version_id ? ' · Đang dùng' : ''}
+                    {v.id === published?.id ? ' · Đang dùng' : ''}
                   </b>
                   <span>{v.change_note}</span>
                   <small>
-                    {v.publisher_name || 'Chuyển đổi dữ liệu cũ'} · {fmtDate(v.published_at, true)}
+                    {v.definition.steps.length} bước · Tạo ngày {fmtDate(v.published_at, true)}
                   </small>
                 </button>
               ))}
@@ -876,34 +958,7 @@ export function Workflows() {
                   </ol>
                   <details>
                     <summary>So sánh với bản đang soạn</summary>
-                    <ul>
-                      {Array.from(
-                        new Set<string>([
-                          ...version.definition.steps.map((s) => s.id),
-                          ...definition.steps.map((s) => s.id),
-                        ]),
-                      ).map((id) => {
-                        const old = version.definition.steps.find((s) => s.id === id),
-                          next = definition.steps.find((s) => s.id === id);
-                        return (
-                          <li key={id}>
-                            {next?.name || old?.name}:{' '}
-                            {!old
-                              ? 'Đã thêm'
-                              : !next
-                                ? 'Đã bỏ'
-                                : JSON.stringify(old) !== JSON.stringify(next)
-                                  ? 'Đã sửa'
-                                  : 'Giữ nguyên'}
-                            {old &&
-                            next &&
-                            version.definition.steps.indexOf(old) !== definition.steps.indexOf(next)
-                              ? ' · Đổi thứ tự'
-                              : ''}
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    <StepChanges before={version.definition.steps} after={definition.steps}/>
                   </details>
                 </div>
               )}

@@ -28,10 +28,12 @@ const context = requestDocumentContext({
     { round: 1, requester_snapshot: { name: 'Tên vòng 1' } },
   ],
 });
-assert.equal(context.requester, 'Tên lúc gửi');
-assert.equal(context.unit, 'Kho cũ');
-assert.equal(context.position, 'Thủ kho');
-assert.equal(context.templateVersion, 2);
+assert.deepEqual(context, {
+  code: 'YC-1',
+  status: 'APPROVED',
+  date: '2026-11-30',
+  templateVersion: 2,
+});
 const approvals = requestApprovalRecords({
   instance: { current_round: 2 },
   tasks: [
@@ -56,5 +58,5 @@ assert.equal(
   null,
 );
 console.log(
-  '20 document checks passed: dates, numbers, legacy defaults, requester snapshots and actual approval timestamps.',
+  '17 document checks passed: dates, numbers, legacy defaults, print metadata and actual approval timestamps.',
 );

@@ -5,7 +5,7 @@ import { Children, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import { ColumnResizer } from '@/components/shared/column-resizer';
 
 type Mode = 'flow' | 'list';
-const defaults = { flow: 340, list: 360 };
+const defaults = { flow: 414, list: 392 };
 const storageKey = (mode: Mode) => `orva:workflow-column-width:${mode}`;
 
 export function WorkflowSplitPane({

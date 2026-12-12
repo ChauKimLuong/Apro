@@ -44,9 +44,6 @@ export function SampleDocument({
         code: 'PGN-2026-00128',
         date: '2026-11-30',
         status: 'APPROVED',
-        requester: 'Nguyễn Minh Anh',
-        unit: 'Phòng kho vận',
-        position: 'Nhân viên kho',
         templateVersion: 1,
       }}
       values={{

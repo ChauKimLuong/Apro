@@ -1,8 +1,9 @@
 'use client';
+import { useState } from 'react';
+import { AssignmentPicker } from '@/features/people/components/assignment-picker';
 import { MoneyInput } from '@/components/shared/money-input';
 import type { Field } from '@/features/forms/types';
 import { isMoneyField } from '@/lib/format/money-input';
-import { workflowStepName } from '../lib/workflow-graph';
 import { selectorLabels, operatorLabels, ops, initialValue } from '../lib/workflow-editor';
 import type { Selector, Rule, Step, WorkflowDirectory } from '../types';
 import {
@@ -12,6 +13,19 @@ import {
   TbPlus as Plus,
 } from 'react-icons/tb';
 
+function Duration({label,minutes,max,onChange}:{label:string;minutes:number;max:number;onChange:(minutes:number)=>void}) {
+  const [unit,setUnit]=useState(minutes && minutes%60===0 ? 60 : 1);
+  return <div className="wf-duration">
+    <label className="field-label">{label}
+      <input type="number" min={0} max={max/unit} step="any" required value={minutes/unit}
+        onChange={e=>onChange(Math.round(Number(e.target.value)*unit))}/>
+    </label>
+    <select aria-label={'Đơn vị '+label} value={unit} onChange={e=>setUnit(Number(e.target.value))}>
+      <option value={1}>Phút</option><option value={60}>Giờ</option><option value={1440}>Ngày</option>
+    </select>
+  </div>
+}
+const durationText=(minutes:number)=>minutes%60 ? minutes+' phút' : minutes/60+' giờ';
 type Props = {
   step: Step;
   index: number;
@@ -45,8 +59,8 @@ export function WorkflowStepEditor({
           Tên bước
           <input
             disabled={!edit || busy}
-            value={workflowStepName(s.name)}
-            maxLength={150}
+            value={s.name}
+            maxLength={120}
             onChange={(e) => onChange({ ...s, name: e.target.value })}
           />
         </label>
@@ -71,7 +85,7 @@ export function WorkflowStepEditor({
             <button
               className="button icon danger-outline"
               aria-label={`Xóa bước ${index + 1}`}
-              disabled={stepCount === 1 || busy}
+              disabled={busy}
               onClick={onRemove}
             >
               <Trash size={18} />
@@ -80,11 +94,13 @@ export function WorkflowStepEditor({
         )}
       </div>
       <fieldset disabled={!edit || busy} className="workflow-fieldset">
+        <details className="wf-group" open>
+        <summary>Người duyệt · {s.assignees.length} quy tắc</summary>
         <label className="field-label">
           Cách kết hợp quyết định
           <select value={s.mode} onChange={(e) => onChange({ ...s, mode: e.target.value })}>
-            <option value="ALL">ALL — Tất cả người được giao phải đồng ý</option>
-            <option value="ANY">ANY — Một người đồng ý là đủ</option>
+            <option value="ALL">Tất cả đồng ý</option>
+            <option value="ANY">Một người đồng ý</option>
           </select>
         </label>
         <p className="helper">
@@ -93,7 +109,7 @@ export function WorkflowStepEditor({
             : 'Chỉ từ chối khi tất cả đều từ chối; nhiệm vụ dư được hủy khi đã có một đồng ý.'}{' '}
           Trả bổ sung sẽ dừng vòng xử lý hiện tại.
         </p>
-        <h3>Người duyệt</h3>
+
         {s.assignees.map((x, i) => {
           const patch = (next: Selector) =>
             onChange({
@@ -132,62 +148,18 @@ export function WorkflowStepEditor({
                   />
                 </label>
               )}
-              {['POSITION', 'ASSIGNMENT', 'ROLE'].includes(x.type) && (
-                <label className="field-label">
-                  {x.type === 'POSITION'
-                    ? 'Chức danh'
-                    : x.type === 'ROLE'
-                      ? 'Vai trò'
-                      : 'Nhân sự / phân công'}
-                  <select
-                    value={x.positionId || x.assignmentId || x.roleId || ''}
-                    onChange={(e) =>
-                      patch({
-                        ...x,
-                        ...(x.type === 'POSITION'
-                          ? { positionId: e.target.value }
-                          : x.type === 'ROLE'
-                            ? { roleId: e.target.value }
-                            : { assignmentId: e.target.value }),
-                      })
-                    }
-                  >
-                    <option value="">Chọn…</option>
-                    {(x.type === 'POSITION'
-                      ? dir.positions
-                      : x.type === 'ROLE'
-                        ? dir.roles
-                        : dir.assignments
-                    ).map((a: any) => (
-                      <option key={a.id} value={a.id}>
-                        {a.full_name
-                          ? `${a.full_name} · ${a.position_name} · ${a.unit_name}`
-                          : a.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {['POSITION', 'ROLE', 'UNIT_HEAD'].includes(x.type) && (
-                <label className="field-label">
-                  Đơn vị
-                  <select
-                    value={x.unitId || ''}
-                    onChange={(e) => patch({ ...x, unitId: e.target.value || undefined })}
-                  >
-                    <option value="">
-                      {x.type === 'UNIT_HEAD'
-                        ? 'Đơn vị gần nhất có trưởng đơn vị'
-                        : 'Không giới hạn đơn vị'}
-                    </option>
-                    {dir.units.map((u: any) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              {x.type === 'ASSIGNMENT' && <AssignmentPicker label="Nhân sự / phân công" items={dir.assignments}
+                value={x.assignmentId || ''} onChange={assignmentId=>patch({...x,assignmentId})}/>}
+              {['POSITION','ROLE'].includes(x.type) && <label className="field-label">
+                {x.type==='POSITION'?'Chức danh':'Vai trò'}
+                <select value={x.positionId || x.roleId || ''} onChange={e=>patch(
+                  x.type==='POSITION'?{type:x.type,positionId:e.target.value}:{type:x.type,roleId:e.target.value}
+                )}>
+                  <option value="">Chọn…</option>
+                  {(x.type==='POSITION'?dir.positions:dir.roles).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>}
+
               <button
                 className="button icon danger-outline"
                 aria-label={`Xóa quy tắc người duyệt ${i + 1}`}
@@ -217,6 +189,9 @@ export function WorkflowStepEditor({
           <Plus size={17} />
           Thêm người / nhóm duyệt
         </button>
+        </details>
+        <details className="wf-group">
+          <summary>Thời hạn · {s.sla ? durationText(s.sla.minutes) : 'Chưa đặt'}</summary>
         <div className="operations-sla-editor">
           <label className="checkbox-label">
             <input
@@ -233,58 +208,12 @@ export function WorkflowStepEditor({
           </label>
           {s.sla && (
             <div className="operations-grid">
-              <label className="field-label">
-                Hạn xử lý (phút)
-                <input
-                  type="number"
-                  min={1}
-                  max={43200}
-                  value={s.sla.minutes}
-                  onChange={(e) =>
-                    onChange({
-                      ...s,
-                      sla: { ...s.sla!, minutes: Number(e.target.value) },
-                    })
-                  }
-                />
-              </label>
-              <label className="field-label">
-                Nhắc trước hạn (phút)
-                <input
-                  type="number"
-                  min={0}
-                  max={s.sla.minutes}
-                  value={s.sla.remindBeforeMinutes}
-                  onChange={(e) =>
-                    onChange({
-                      ...s,
-                      sla: { ...s.sla!, remindBeforeMinutes: Number(e.target.value) },
-                    })
-                  }
-                />
-              </label>
-              <label className="field-label">
-                Chuyển cấp khi quá hạn
-                <select
-                  value={s.sla.escalationAssignmentId || ''}
-                  onChange={(e) =>
-                    onChange({
-                      ...s,
-                      sla: {
-                        ...s.sla!,
-                        escalationAssignmentId: e.target.value || undefined,
-                      },
-                    })
-                  }
-                >
-                  <option value="">Chỉ nhắc và ghi nhận quá hạn</option>
-                  {dir.assignments.map((person: any) => (
-                    <option key={person.id} value={person.id}>
-                      {person.full_name} · {person.position_name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Duration label="Hạn xử lý" minutes={s.sla.minutes} max={43200}
+                onChange={minutes=>onChange({...s,sla:{...s.sla!,minutes}})}/>
+              <Duration label="Nhắc trước hạn" minutes={s.sla.remindBeforeMinutes} max={s.sla.minutes}
+                onChange={remindBeforeMinutes=>onChange({...s,sla:{...s.sla!,remindBeforeMinutes}})}/>
+              <AssignmentPicker label="Người nhận khi quá hạn" items={dir.assignments} placeholder="Chỉ nhắc và ghi nhận quá hạn"
+                value={s.sla.escalationAssignmentId ?? ''} onChange={id=>onChange({...s,sla:{...s.sla!,escalationAssignmentId:id || undefined}})}/>
             </div>
           )}
           <p className="helper">
@@ -292,8 +221,10 @@ export function WorkflowStepEditor({
             quyền và độc lập với người gửi.
           </p>
         </div>
+        </details>
+        <details className="wf-group">
+        <summary>Điều kiện · {s.when ? s.when.conditions.length + ' điều kiện' : 'Luôn chạy'}</summary>
         <div className="workflow-condition-heading">
-          <h3>Điều kiện chạy bước</h3>
           {index === 0 ? (
             <span className="helper">Bước đầu luôn chạy</span>
           ) : (
@@ -488,6 +419,7 @@ export function WorkflowStepEditor({
             <p className="helper">Không thỏa điều kiện: lưu bước bỏ qua, tiếp tục bước sau.</p>
           </>
         )}
+        </details>
       </fieldset>
     </section>
   );

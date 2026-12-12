@@ -78,28 +78,6 @@ export function DocumentPaper({
             <b>Kính gửi:</b> {config.recipient}
           </p>
         )}
-        {(info.requester || info.unit || info.position) && (
-          <dl className="document-person">
-            {info.requester && (
-              <div>
-                <dt>Người lập</dt>
-                <dd>{info.requester}</dd>
-              </div>
-            )}
-            {info.unit && (
-              <div>
-                <dt>Đơn vị</dt>
-                <dd>{info.unit}</dd>
-              </div>
-            )}
-            {info.position && (
-              <div>
-                <dt>Chức danh</dt>
-                <dd>{info.position}</dd>
-              </div>
-            )}
-          </dl>
-        )}
         {config.introduction && <p className="document-introduction">{config.introduction}</p>}
         <div className="document-fields">
           {fields.map((field) => {

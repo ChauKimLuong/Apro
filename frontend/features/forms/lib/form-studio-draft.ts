@@ -9,8 +9,7 @@ export type FormStudioDraft = {
   fields: Field[];
   printConfig: PrintConfig;
   version: number | null;
-  approverType: string;
-  targetPositionId: string;
+  targetUnit?:string;
 };
 
 export function isFormStudioDraft(value: unknown): value is FormStudioDraft {
@@ -18,8 +17,7 @@ export function isFormStudioDraft(value: unknown): value is FormStudioDraft {
     typeof value.name === 'string' && typeof value.code === 'string' &&
     typeof value.description === 'string' && isPrintConfig(value.printConfig) &&
     (value.version === null || Number.isInteger(value.version)) &&
-    ['DIRECT_MANAGER', 'POSITION'].includes(String(value.approverType)) &&
-    typeof value.targetPositionId === 'string' && Array.isArray(value.fields) &&
+    (value.targetUnit === undefined || typeof value.targetUnit === 'string') && Array.isArray(value.fields) &&
     value.fields.every((field) => isRecord(field) && typeof field.key === 'string' &&
       typeof field.label === 'string' && typeof field.type === 'string' &&
       typeof field.is_required === 'boolean' && typeof field.full_width === 'boolean' &&

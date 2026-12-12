@@ -88,9 +88,9 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   }, [mobile]);
   useEffect(() => {
     try {
-      setCollapsed(localStorage.getItem('orva:sidebar-collapsed') === 'true');
+      setCollapsed(path === '/workflows' || path.startsWith('/forms/') || localStorage.getItem('orva:sidebar-collapsed') === 'true');
     } catch {}
-  }, []);
+  }, [path]);
   function toggleCollapsed() {
     const next = !collapsed;
     setCollapsed(next);
@@ -126,7 +126,8 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
       <div className="empty">
         <TbShieldCheck size={40} />
         <h1>Bạn chưa có quyền truy cập</h1>
-        <p>Liên hệ quản trị viên để được cấp vai trò phù hợp.</p>
+        <p>Liên hệ quản trị viên để được cấp quyền {active.label} ({active.permission}).</p>
+        <Link className="button" href="/dashboard">Về tổng quan</Link>
       </div>
     );
   return (

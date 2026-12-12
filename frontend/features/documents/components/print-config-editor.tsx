@@ -14,6 +14,7 @@ export function PrintConfigEditor({
     onChange({ ...value, ...patch });
   }
   return (
+    <>
     <details className="document-config" open>
       <summary>Bố cục bản in</summary>
       <div className="document-layout-options" role="radiogroup" aria-label="Mẫu trình bày bản in">
@@ -47,6 +48,9 @@ export function PrintConfigEditor({
           <option value="compact">Gọn cho đơn nhiều thông tin</option>
         </select>
       </label>
+    </details>
+    <details className="document-config">
+      <summary>Đầu trang và nhận diện</summary>
       <label className="field-label">
         Tên đơn vị trên giấy
         <input
@@ -110,6 +114,9 @@ export function PrintConfigEditor({
           có màu khi xem trước.
         </small>
       </fieldset>
+    </details>
+    <details className="document-config" open>
+      <summary>Nội dung đơn</summary>
       <label className="field-label">
         Kính gửi
         <input
@@ -128,6 +135,9 @@ export function PrintConfigEditor({
           onChange={(e) => change({ introduction: e.target.value })}
         />
       </label>
+    </details>
+    <details className="document-config">
+      <summary>Chữ ký và chân trang</summary>
       <label className="field-label">
         Các vị trí ký
         <textarea
@@ -150,5 +160,6 @@ export function PrintConfigEditor({
         />
       </label>
     </details>
+    </>
   );
 }

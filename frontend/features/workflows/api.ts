@@ -7,7 +7,7 @@ import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import type { Definition, Selector, Step, WorkflowDetail, WorkflowDirectory, WorkflowListItem } from './types';
 
-type Row = { id: string; version: number; templateVersion: number; status: string; createdAt: string; templateRevision: { name: string } };
+type Row = { steps?: ApiStep[]; id: string; version: number; templateVersion: number; status: string; createdAt: string; templateRevision: { name: string } };
 type ApiStep = {
   id: string; name: string; mode: string; approverRules: Selector[];
   slaMinutes?: number; remindBeforeMinutes?: number; escalationAssignmentId?: string;
@@ -25,10 +25,11 @@ type Detail = Omit<Row, 'templateRevision'> & {
 
 function rowFor(row: Row, template: { id: string; code: string; status: string }): WorkflowListItem {
   return {
-    id: row.id, code: template.code, name: row.templateRevision.name, status: row.status,
+    id: row.id, created_at:row.createdAt, code: template.code, name: row.templateRevision.name, status: row.status,
     form_status: template.status, form_template_id: template.id, template_version: row.templateVersion,
     published_version: row.status === 'DRAFT' ? null : row.version,
-    draft_definition: null, published_definition: null,
+    draft_definition: row.status === 'DRAFT' ? { schemaVersion:1,steps:row.steps?.map(toStep) ?? [] } : null,
+    published_definition: row.status !== 'DRAFT' && row.steps ? { schemaVersion:1,steps:row.steps.map(toStep) } : null,
   };
 }
 
@@ -41,7 +42,7 @@ export async function loadWorkflows(actor: Actor, signal?: AbortSignal) {
         'workflows?' + new URLSearchParams({ formTemplateId: template.id }), 'GET', undefined, { signal },
       );
       const rows = data.map((row) => rowFor(row, template));
-      if (template.status === 'ACTIVE' && can(actor, 'WORKFLOW_MANAGE') && !data.some((row) => row.templateVersion === template.version)) {
+      if (template.status === 'ACTIVE' && can(actor, 'WORKFLOW_UPDATE') && !data.some((row) => row.templateVersion === template.version)) {
         rows.unshift(rowFor({
           id: 'new:' + template.id, version: 0, templateVersion: template.version, status: 'DRAFT',
           createdAt: '', templateRevision: { name: template.name },
@@ -122,7 +123,8 @@ export async function saveWorkflow(current: WorkflowDetail, definition: Definiti
   const stored = new Map(initial.map((step) => [step.id, step]));
   const order = initial.map((step) => step.id);
   const selected = new Set(definition.steps.map((step) => step.id));
-  const nextIds = [];
+  const nextIds: string[] = [];
+  const changes: {id:string; step:Step}[] = [];
   for (const step of definition.steps) {
     const previous = stored.get(step.id);
     const payload = stepPayload(step);
@@ -134,20 +136,26 @@ export async function saveWorkflow(current: WorkflowDetail, definition: Definiti
     } else if (JSON.stringify(payload) !== JSON.stringify(stepPayload(previous))) {
       await api(path + '/' + id, 'PATCH', payload);
     }
-    if (JSON.stringify(step.when) !== JSON.stringify(previous?.when)) {
-      await api(path + '/' + id + '/conditions', 'PUT', {
-        conditionMode: step.when?.mode ?? 'ALL',
-        conditions: step.when?.conditions.map(({ field, ...condition }) => ({ fieldKey: field, ...condition })) ?? null,
-      });
-    }
+    if (JSON.stringify(step.when) !== JSON.stringify(previous?.when)) changes.push({ id, step });
     nextIds.push(id);
   }
-  for (const step of initial.filter(({ id }) => !selected.has(id))) {
-    await api(path + '/' + step.id, 'DELETE');
-    order.splice(order.indexOf(step.id), 1);
+  // Clear conditions before promoting a step. Apply new conditions only after
+  // the final first step is in place, including when the old first step is removed.
+  for (const {id,step} of changes) {
+    if (!step.when) await api(path+'/'+id+'/conditions','PUT',{conditionMode:'ALL',conditions:null});
   }
-  if (nextIds.some((id, index) => id !== order[index])) {
-    await api(path + '/order', 'PATCH', { expectedStepIds: order, stepIds: nextIds });
+  const removed = order.filter(id=>stored.has(id) && !selected.has(id));
+  const ordered = [...nextIds, ...removed];
+  if (ordered.some((id,index)=>id!==order[index])) {
+    await api(path+'/order','PATCH',{expectedStepIds:order,stepIds:ordered});
+  }
+  for (const id of removed.reverse()) await api(path+'/'+id,'DELETE');
+  for (const {id,step} of changes) {
+    if (!step.when) continue;
+    await api(path+'/'+id+'/conditions','PUT',{
+      conditionMode:step.when.mode,
+      conditions:step.when.conditions.map(({field,...condition})=>({fieldKey:field,...condition})),
+    });
   }
   return loadWorkflow(current.id);
 }
@@ -161,20 +169,22 @@ export async function loadWorkflowDirectory(_path: string, signal: AbortSignal):
       throw error;
     }
   };
-  const [org, roles] = await Promise.all([
+  const [org, roles, employees] = await Promise.all([
     loadOrganization('organization', signal).catch((error) => {
       if (error instanceof ApiError && error.status === 403) return { positions: [], units: [], chart: [] };
       throw error;
     }),
-    read('system-roles'),
+    read('workflows/role-options'),
+    _path.endsWith('/people') ? api<{data:{id:string;email:string}[]}>('employees','GET',undefined,{signal}).then(result=>result.data) : [],
   ]);
+  const emailById=new Map(employees.map(person=>[person.id,person.email]));
   const flatten = (units: typeof org.chart): WorkflowDirectory['assignments'] =>
     units.flatMap((unit) => [
       ...unit.members.flatMap((member) => member.assignments.map((assignment) => ({
-        id: assignment.id, name: member.fullName, full_name: member.fullName,
+        id: assignment.id, employeeCode: member.employeeCode, email:emailById.get(member.employeeId), isPrimary: assignment.isPrimary, name: member.fullName, full_name: member.fullName,
         position_name: assignment.position.name, unit_name: unit.name,
       }))),
       ...flatten(unit.children),
     ]);
-  return { units: org.units, positions: org.positions, roles: roles.filter((role) => role.isActive), assignments: flatten(org.chart) };
+  return { units: org.units, positions: org.positions, roles, assignments: flatten(org.chart) };
 }

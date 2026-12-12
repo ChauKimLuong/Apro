@@ -42,11 +42,17 @@ export function WorkflowLibrary({
 }) {
   const { search, status, page } = filters;
   const query = normalizeSearchText(search.trim());
-  const rows = workflows.filter(
+  const filtered = workflows.filter(
     (item) =>
       normalizeSearchText(item.name + ' ' + item.code).includes(query) &&
       (!status || (status === 'UNPUBLISHED' ? !item.published_version : item.status === status)),
   );
+  const groups = new Map<string,WorkflowListItem[]>();
+  for (const item of filtered) {
+    const key=item.form_template_id+':'+item.template_version;
+    groups.set(key,[...(groups.get(key) ?? []),item]);
+  }
+  const rows = Array.from(groups.values());
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 6)));
   const hasFilters = Boolean(query || status);
   function clearFilters() {
@@ -108,11 +114,10 @@ export function WorkflowLibrary({
       ) : rows.length ? (
         <>
           <div className="workflow-catalog-grid">
-            {rows.slice((current - 1) * 6, current * 6).map((item) => {
+            {rows.slice((current - 1) * 6, current * 6).map((versions) => {
+              const item = versions.find(v=>v.status==='ACTIVE') ?? versions.find(v=>v.status==='DRAFT') ?? versions[0];
+              const drafts = versions.filter(v=>v.status==='DRAFT' && v.id!==item.id);
               const steps = (item.published_definition || item.draft_definition)?.steps ?? [];
-              const changed =
-                Boolean(item.draft_definition) &&
-                JSON.stringify(item.draft_definition) !== JSON.stringify(item.published_definition);
               const available = ['ACTIVE', 'INACTIVE'].includes(item.form_status);
               return (
                 <article className="cloud-card workflow-catalog-card" key={item.id}>
@@ -164,24 +169,22 @@ export function WorkflowLibrary({
                       Chưa có bước phê duyệt được cấu hình.
                     </p>
                   )}
-                  <p className={'workflow-catalog-note' + (changed ? ' has-draft' : '')}>
-                    {!available
-                      ? 'Biểu mẫu cần được thẩm định trước khi cấu hình.'
-                      : item.form_status === 'INACTIVE'
-                        ? 'Biểu mẫu đang ngừng hoạt động.'
-                        : !item.published_version
-                          ? 'Cấu hình và ban hành để sử dụng quy trình.'
-                          : changed
-                            ? 'Có bản nháp khác phiên bản đang dùng'
-                            : 'Bản nháp đồng bộ với phiên bản đang dùng'}
+                  <p className="workflow-catalog-note">
+                    {item.form_status === 'INACTIVE' ? 'Biểu mẫu đang ngừng hoạt động.' :
+                      item.status==='DRAFT' ? 'Lưu nháp và ban hành để nhận đơn.' :
+                      item.status==='ACTIVE' ? 'Đang nhận đơn' : 'Đã ngừng nhận đơn'}
                   </p>
+                  {drafts.map(d=><button key={d.id} type="button" className="button primary"
+                    disabled={busy} onClick={()=>onOpen(d.id)}>
+                    {canEdit ? 'Tiếp tục sửa nháp' : 'Xem nháp'} · {d.draft_definition?.steps.length} bước
+                  </button>)}
                   <button
                     type="button"
                     className="button workflow-catalog-open"
                     disabled={busy || !available}
                     onClick={() => onOpen(item.id)}
                   >
-                    {canEdit ? 'Cấu hình quy trình' : 'Xem quy trình'}
+                    {item.status==='ACTIVE' ? 'Xem bản đang dùng' : canEdit && item.status==='DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
                     <TbArrowRight size={17} aria-hidden="true" />
                   </button>
                 </article>

@@ -20,6 +20,7 @@ export type Step = {
 export type Definition = { schemaVersion: number; steps: Step[] };
 
 export type WorkflowListItem = {
+  created_at?: string;
   id: string;
   name: string;
   code: string;
@@ -66,6 +67,9 @@ export type WorkflowSimulation = {
 export type DirectoryItem = {
   id: string;
   name: string;
+  employeeCode?: string;
+  email?: string;
+  isPrimary?: boolean;
   full_name?: string;
   position_name?: string;
   unit_name?: string;

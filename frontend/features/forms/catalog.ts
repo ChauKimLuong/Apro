@@ -5,9 +5,9 @@ export type LeaveDaysConfig = { startFieldKey: string; endFieldKey: string; meth
 export const persistedFormFieldTypes = new Set(['TEXT', 'TEXTAREA', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']);
 export type ApiField = {
   id?: string; key: string; label: string; type: string;
-  isRequired: boolean; options?: string[]; order?: number; sortOrder?: number;
+  fullWidth?: boolean | null; isRequired: boolean; options?: string[]; order?: number; sortOrder?: number;
 };
-type ActiveTemplate = { id: string; version: number; code?: string; name: string; leaveDaysConfig?: LeaveDaysConfig | null;
+type ActiveTemplate = { workflowReady?: boolean; description?: string; printConfig?: Template["print_config"]; id: string; version: number; code?: string; name: string; leaveDaysConfig?: LeaveDaysConfig | null;
   fields?: ApiField[]; fieldCount?: number; canCreateRequest?: boolean; canSubmitRequest?: boolean;
 };
 
@@ -15,14 +15,14 @@ export function toField(field: ApiField): Field {
   return {
     id: field.id, key: field.key, label: field.label, type: field.type,
     is_required: field.isRequired, options: field.options ?? [],
-    full_width: field.type === 'TEXTAREA', sort_order: field.sortOrder ?? field.order,
+    full_width: field.fullWidth ?? (field.type === 'TEXTAREA'), sort_order: field.sortOrder ?? field.order,
   };
 }
 
 function toTemplate(form: ActiveTemplate): Template {
   return {
     id: form.id, code: form.code ?? '', name: form.name, version: form.version, status: 'ACTIVE',
-    description: '', can_edit: false, workflow_id: '', workflow_status: 'ACTIVE', approver_type: '',
+    fieldCount:form.fieldCount, print_config:form.printConfig, description: form.description ?? '', can_edit: false, workflow_id: '', workflow_status: form.workflowReady === false ? 'MISSING' : 'ACTIVE', approver_type: '',
     request_count: 0, fields: (form.fields ?? []).map(toField),
     leaveDaysConfig: form.leaveDaysConfig, canSubmitRequest: form.canSubmitRequest,
   };

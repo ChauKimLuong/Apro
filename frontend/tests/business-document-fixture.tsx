@@ -24,9 +24,6 @@ export function BusinessDocument({
         code: `YC-${kind.toUpperCase()}-2026-001`,
         date: '2026-11-30',
         status: 'PENDING',
-        requester: 'Nguyễn Minh Anh',
-        unit: 'Phòng vận hành',
-        position: 'Chuyên viên',
         templateVersion: 1,
       }}
     />

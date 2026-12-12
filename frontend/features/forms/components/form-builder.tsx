@@ -36,11 +36,9 @@ import {
   TbSquareCheck as CheckSquare,
   TbCopy as Copy,
   TbEye as Eye,
-  TbFileDescription as FileText,
   TbDeviceFloppy as FloppyDisk,
   TbHash as Hash,
   TbListDetails as ListBullets,
-  TbShieldCheck as ShieldCheck,
   TbAlignLeft as TextAlignLeft,
   TbTextSize as TextT,
   TbTrash as Trash,
@@ -51,9 +49,7 @@ import {
   TbMaximize,
   TbMinimize,
   TbPencil,
-  TbRocket,
-  TbChevronDown,
-  TbSparkles,
+  TbSparkles, TbChevronDown,
 } from 'react-icons/tb';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -67,34 +63,21 @@ const fieldTypes = [
   { type: 'DATE', label: 'Ngày tháng', icon: Calendar },
   { type: 'SELECT', label: 'Danh sách chọn', icon: ListBullets },
   { type: 'CHECKBOX', label: 'Xác nhận', icon: CheckSquare },
-  { type: 'SECTION', label: 'Tiêu đề nhóm', icon: FileText },
-  { type: 'TABLE', label: 'Bảng chi tiết', icon: ListBullets },
 ];
 const defaultFormName = 'Biểu mẫu mới';
-const defaultFormCode = 'BM-MOI';
+const defaultFormCode = 'BM_MOI';
+const newCode = () => 'BM_' + crypto.randomUUID().slice(0,8).toUpperCase();
 const fieldLabelLimit = 120;
 function fieldLabelError(label: string) {
   if (typeof label !== 'string' || !label.trim()) return 'Nhập nhãn hiển thị.';
   if (label.length > fieldLabelLimit) return `Rút ngắn nhãn xuống tối đa ${fieldLabelLimit} ký tự.`;
   return '';
 }
-function toPayload(fields: Field[]) {
-  return fields.map((f) => ({
-    key: f.key,
-    label: f.label,
-    type: f.type,
-    isRequired: f.is_required,
-    fullWidth: f.full_width,
-    options: f.options,
-    columns: f.columns ?? [],
-  }));
-}
 export function FormBuilder({ id }: { id?: string }) {
   const { actor, confirm } = useSession(),
     router = useRouter(),
     resource = useResource<Template[]>(id ?? null, useCallback(async (templateId: string) => [await loadEditableForm(templateId, actor)], [actor])),
     targetUnits = useResource('target-units', loadTargetUnits),
-    directory = { data: null } as { error?: string; data: { positions: { id: string; name: string; status: string }[] } | null },
     action = useAction();
   const [name, setName] = useState(defaultFormName),
     [code, setCode] = useState(defaultFormCode),
@@ -103,8 +86,6 @@ export function FormBuilder({ id }: { id?: string }) {
     [selected, setSelected] = useState(''),
     [preview, setPreview] = useState(false),
     [loaded, setLoaded] = useState(false),
-    [approverType, setApproverType] = useState('DIRECT_MANAGER'),
-    [targetPositionId, setTargetPositionId] = useState(''),
     [dirty, setDirty] = useState(false);
   const [layout, setLayout] = useState({ components: true, properties: true });
   const [focused, setFocused] = useState(false);
@@ -115,7 +96,6 @@ export function FormBuilder({ id }: { id?: string }) {
   const [canvasZoom, setCanvasZoom] = useState(100);
   const [referencesOpen, setReferencesOpen] = useState(false);
   const [aiDraftScope, setAiDraftScope] = useState<string | null>(null);
-  const [publishSettingsOpen, setPublishSettingsOpen] = useState(false);
   const [formInfo, setFormInfo] = useState<FormInfo | null>(null);
   const [targetUnit, setTargetUnit] = useState('');
   const [baseVersion, setBaseVersion] = useState<number | null>(null);
@@ -193,7 +173,7 @@ export function FormBuilder({ id }: { id?: string }) {
   }
   function openFormInfo(trigger: HTMLButtonElement) {
     formInfoTrigger.current = trigger;
-    setFormInfo({ name, code, description });
+    setFormInfo({ name, code, description, targetUnit });
   }
   useEffect(() => {
     if (loaded) return;
@@ -210,9 +190,11 @@ export function FormBuilder({ id }: { id?: string }) {
         }
       } catch {}
     }
+    if (!id && !f) setCode(newCode());
     if (f) {
       setName(f.name + (id ? '' : ' (bản sao)'));
-      setCode(f.code + (id ? '' : '-COPY'));
+      setCode(id ? f.code : newCode());
+      setTargetUnit(id ? f.targetUnitId ?? '' : '');
       setDescription(f.description);
       setFields(f.fields);
       setPrintConfig(resolvePrintConfig(f.print_config));
@@ -230,8 +212,7 @@ export function FormBuilder({ id }: { id?: string }) {
       setSelected(restored.fields[0]?.key ?? '');
       setPrintConfig(resolvePrintConfig(restored.printConfig));
       setBaseVersion(restored.version);
-      setApproverType(restored.approverType);
-      setTargetPositionId(restored.targetPositionId);
+      setTargetUnit(restored.targetUnit ?? f?.targetUnitId ?? '');
       setDirty(true);
       setRecovered(true);
     }
@@ -241,11 +222,11 @@ export function FormBuilder({ id }: { id?: string }) {
     if (!loaded || !dirty) return;
     writeEditorDraft(draftKey, {
       name, code, description, fields, printConfig, version: baseVersion,
-      approverType, targetPositionId,
+      targetUnit,
     });
-  }, [loaded, dirty, draftKey, name, code, description, fields, printConfig, baseVersion, approverType, targetPositionId]);
+  }, [loaded, dirty, draftKey, name, code, description, fields, printConfig, baseVersion, targetUnit]);
   useUnsavedNavigation(() => dirty);
-  const snapshot = (): StudioSnapshot => ({ fields, printConfig, name, code, description });
+  const snapshot = (): StudioSnapshot => ({ fields, printConfig, name, code, description, targetUnit });
   function rememberEdit() {
     history.current.push(snapshot());
     if (history.current.length > 60) history.current.shift();
@@ -265,6 +246,7 @@ export function FormBuilder({ id }: { id?: string }) {
     setName(next.name);
     setCode(next.code);
     setDescription(next.description);
+    setTargetUnit(next.targetUnit ?? '');
     setDirty(true);
   }
   function undo() {
@@ -282,7 +264,7 @@ export function FormBuilder({ id }: { id?: string }) {
     return true;
   }
   function add(type: string, index = fields.length) {
-    if (fields.length >= 60) return;
+    if (fields.length >= 50) return;
     const f: Field = {
       key: 'field_' + Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36).padStart(7, '0')).join(''),
       label: fieldTypes.find((x) => x.type === type)!.label,
@@ -333,12 +315,7 @@ export function FormBuilder({ id }: { id?: string }) {
     });
     edit(next);
     setName(draft.name);
-    if (!id && code === defaultFormCode) {
-      const suffix = Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) =>
-        byte.toString(16).padStart(2, '0'),
-      ).join('').toUpperCase();
-      setCode('BM_' + suffix);
-    }
+
     setSelected(next.some((field) => field.key === selected) ? selected : next[0]?.key ?? '');
     setPreviewValues({});
     setStudioView('fields');
@@ -346,7 +323,7 @@ export function FormBuilder({ id }: { id?: string }) {
   }
   function update(field: Partial<Field>) {
     edit(fields.map((f) => (f.key === selected ? { ...f, ...field } : f)));
-    if (field.key) setSelected(field.key);
+    if (field.key !== undefined) setSelected(field.key);
   }
   function move(index: number, to: number) {
     if (to < 0 || to >= fields.length || index === to) return;
@@ -357,11 +334,32 @@ export function FormBuilder({ id }: { id?: string }) {
   }
   const current = fields.find((f) => f.key === selected);
   const currentLabelError = current ? fieldLabelError(current.label) : '';
-  const invalidLabelIndex = preview ? fields.findIndex((field) => fieldLabelError(field.label)) : -1;
+  const invalidLabelIndex = fields.findIndex((field) => fieldLabelError(field.label));
   const invalidField = fields[invalidLabelIndex];
   const template = id ? resource.data?.find((item) => item.id === id) : undefined;
-  const missingApproverPosition =
-    !id && can(actor, 'FORM_PUBLISH') && approverType === 'POSITION' && !targetPositionId;
+  function saveDraft() {
+    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(code) || !name.trim()) {
+      setPreview(false);
+      setFormInfo({name,code,description,targetUnit});
+      return;
+    }
+    const invalid = invalidField ?? fields.find(field =>
+      !/^[a-z][a-z0-9_]{0,63}$/.test(field.key) || fields.filter(f=>f.key===field.key).length>1 ||
+      (field.type==='SELECT' && (!field.options.length || field.options.length>50 ||
+        field.options.some(o=>!o.trim()||o.trim().length>120) || new Set(field.options.map(o=>o.trim())).size!==field.options.length)));
+    if(invalid) {
+      setPreview(false); setStudioView('fields'); setSelected(invalid.key);
+      setLayout(old=>({...old,properties:true}));
+      action.setError('Kiểm tra trường “'+invalid.label+'”. Nhãn và mã phải hợp lệ. Các lựa chọn phải khác nhau và không để trống.');
+      return;
+    }
+    void action.run(async ()=>{
+      await saveForm({existing:template,name,code,description,printConfig,fields,targetUnitId:targetUnit || undefined});
+      removeEditorDraft(draftKey);
+      setDirty(false);
+      router.push('/forms');
+    },'Đã lưu mẫu nháp vào thư viện.');
+  }
   if (!can(actor, 'FORM_CREATE')) return <Empty title="Bạn chưa có quyền thiết kế biểu mẫu" />;
   if (id && resource.loading) return <Loading />;
   if (id && (!template || resource.error))
@@ -472,7 +470,7 @@ export function FormBuilder({ id }: { id?: string }) {
               tabIndex={studioView === 'print' ? 0 : -1}
               onClick={() => setStudioView('print')}
             >
-              Bản in A4
+              Thiết lập A4
             </button>
           </div>
           <div className="actions studio-header-actions">
@@ -488,46 +486,7 @@ export function FormBuilder({ id }: { id?: string }) {
               <TbSparkles size={17} aria-hidden="true" />
               <span>Soạn bằng AI</span>
             </button>
-            <details
-              className="studio-options"
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node))
-                  event.currentTarget.open = false;
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && event.currentTarget.open) {
-                  event.preventDefault();
-                  event.currentTarget.open = false;
-                  event.currentTarget.querySelector('summary')?.focus();
-                }
-              }}
-            >
-              <summary>
-                Tùy chọn <TbChevronDown size={14} aria-hidden="true" />
-              </summary>
-              <div className="studio-options-panel" role="group" aria-label="Tùy chọn biểu mẫu">
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.currentTarget.closest('details')?.removeAttribute('open');
-                    setReferencesOpen(true);
-                  }}
-                >
-                  Mẫu tham khảo
-                </button>
-                {!id && can(actor, 'FORM_PUBLISH') && (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.currentTarget.closest('details')?.removeAttribute('open');
-                      setPublishSettingsOpen(true);
-                    }}
-                  >
-                    Người duyệt yêu cầu
-                  </button>
-                )}
-              </div>
-            </details>
+            <button type="button" className="button" onClick={()=>setReferencesOpen(true)}>Từ mẫu có sẵn</button>
             <div className="studio-layout-controls" role="group" aria-label="Lịch sử chỉnh sửa">
               <button
                 type="button"
@@ -597,7 +556,7 @@ export function FormBuilder({ id }: { id?: string }) {
             </div>
             <button
               type="button"
-              className="button primary"
+              className="button"
               onClick={() => {
                 setPreview(true);
               }}
@@ -605,8 +564,12 @@ export function FormBuilder({ id }: { id?: string }) {
               <Eye size={18} />
               Xem trước
             </button>
+            <button type="button" className="button primary" disabled={!loaded || action.busy} onClick={saveDraft}>
+              <FloppyDisk size={17}/> Lưu nháp
+            </button>
           </div>
         </header>
+        {!preview && <ErrorBox message={action.error}/>}
         {studioView === 'fields' ? (
           <div
             className="studio-fields-panel"
@@ -631,7 +594,7 @@ export function FormBuilder({ id }: { id?: string }) {
                     <HelpPopover label="Cách thêm và bố trí thành phần">
                       Kéo thành phần vào vị trí muốn chèn hoặc bấm để thêm cuối biểu mẫu. Giữ và kéo
                       cả khối trên biểu mẫu để đổi thứ tự. Trên màn hình cảm ứng, nhấn giữ rồi kéo.
-                      Có thể thêm tối đa 60 thành phần.
+                      Có thể thêm tối đa 50 thành phần.
                     </HelpPopover>
                   </div>
                   <button
@@ -649,7 +612,7 @@ export function FormBuilder({ id }: { id?: string }) {
                     <button
                       type="button"
                       key={t.type}
-                      disabled={fields.length >= 60}
+                      disabled={fields.length >= 50}
                       onPointerDown={(event) => drag.start(event, {
                         type: 'palette', fieldType: t.type, label: t.label,
                       })}
@@ -668,7 +631,7 @@ export function FormBuilder({ id }: { id?: string }) {
                   data-drop-empty={drag.target?.index === 0 && fields.length === 0 || undefined}
                 >
                   <div className="builder-sheet-heading">
-                    <span>FLOWPILOT CORPORATION</span>
+                    {printConfig.organization && <span>{printConfig.organization}</span>}
                     <button
                       type="button"
                       className="studio-sheet-code"
@@ -837,20 +800,29 @@ export function FormBuilder({ id }: { id?: string }) {
                         </small>
                       )}
                     </label>
-                    <div className="field-label">
+                    <details className="field-label"><summary>Nâng cao · Mã trường</summary>
                       <div className="studio-label-help">
                         <label htmlFor="studio-field-key">Mã trường dữ liệu</label>
                         <HelpPopover label="Quy tắc đặt mã trường">
-                          Dùng chữ, số và dấu gạch dưới. Mỗi trường cần một mã riêng.
+                          Bắt đầu bằng chữ thường. Chỉ dùng a–z, số và dấu gạch dưới. Mỗi trường cần một mã riêng.
                         </HelpPopover>
                       </div>
                       <input
                         id="studio-field-key"
                         value={current.key}
-                        maxLength={60}
-                        onChange={(e) => update({ key: e.target.value })}
+                        maxLength={64}
+                        aria-invalid={!/^[a-z][a-z0-9_]*$/.test(current.key)}
+                        onChange={(e) => {
+                          const key = e.target.value.toLowerCase();
+                          if (fields.some(item=>item!==current && item.key===key)) {
+                            action.setError('Mã trường đã tồn tại. Hãy chọn mã khác.');
+                            return;
+                          }
+                          action.setError('');
+                          update({key});
+                        }}
                       />
-                    </div>
+                    </details>
                     <label className="field-label">
                       Loại thành phần
                       <select
@@ -1014,6 +986,7 @@ export function FormBuilder({ id }: { id?: string }) {
                     <button
                       type="button"
                       className="button full-button"
+                      disabled={fields.length>=50}
                       onClick={() => {
                         const f = {
                           ...current,
@@ -1058,71 +1031,6 @@ export function FormBuilder({ id }: { id?: string }) {
         </div>,
         document.body,
       )}
-      {publishSettingsOpen && (
-        <Modal title="Thiết lập người duyệt yêu cầu" onClose={() => setPublishSettingsOpen(false)}>
-          {!id && can(actor, 'FORM_PUBLISH') && (
-            <details className="studio-settings studio-publish" open>
-              <summary>
-                <ShieldCheck size={17} aria-hidden="true" />
-                Ban hành trực tiếp
-              </summary>
-              <div className="studio-settings-content">
-                <div className="field-label">
-                  <div className="studio-label-help">
-                    <label htmlFor="studio-approver-type">Người duyệt yêu cầu</label>
-                    <HelpPopover label="Cách chọn người duyệt">
-                      Mẫu dùng được ngay sau khi ban hành. Chọn quản lý trực tiếp hoặc một chức danh
-                      để duyệt yêu cầu.
-                    </HelpPopover>
-                  </div>
-                  <select
-                    id="studio-approver-type"
-                    value={approverType}
-                    onChange={(e) => {
-                      setApproverType(e.target.value);
-                      setDirty(true);
-                    }}
-                  >
-                    <option value="DIRECT_MANAGER">Quản lý trực tiếp</option>
-                    <option value="POSITION">Theo chức danh</option>
-                  </select>
-                </div>
-                {approverType === 'POSITION' && (
-                  <label className="field-label">
-                    Chức danh *
-                    <select
-                      value={targetPositionId}
-                      onChange={(e) => {
-                        setTargetPositionId(e.target.value);
-                        setDirty(true);
-                      }}
-                    >
-                      <option value="">Chọn chức danh</option>
-                      {directory.data?.positions
-                        ?.filter((p: any) => p.status === 'ACTIVE')
-                        .map((p: any) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-                <ErrorBox message={directory.error} />
-              </div>
-            </details>
-          )}
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="button primary"
-              onClick={() => setPublishSettingsOpen(false)}
-            >
-              Xong
-            </button>
-          </div>
-        </Modal>
-      )}
       {referencesOpen && (
         <Modal title="Bắt đầu từ mẫu tham khảo" wide onClose={() => setReferencesOpen(false)}>
           <ReferenceTemplates
@@ -1152,14 +1060,17 @@ export function FormBuilder({ id }: { id?: string }) {
       {formInfo && (
         <FormInfoDialog
           initialValue={formInfo}
+          units={targetUnits.data ?? []}
+          disableUnit={!!template && !['DRAFT','RETURNED'].includes(template.status)}
           disableCode={!!id}
           onClose={closeFormInfo}
           onSave={(next) => {
-            if (next.name !== name || next.code !== code || next.description !== description) {
+            if (next.name !== name || next.code !== code || next.description !== description || next.targetUnit!==targetUnit) {
               rememberEdit();
               setName(next.name);
               setCode(next.code);
               setDescription(next.description);
+              setTargetUnit(next.targetUnit ?? '');
               setDirty(true);
             }
             closeFormInfo();
@@ -1223,17 +1134,6 @@ export function FormBuilder({ id }: { id?: string }) {
               ) : (
                 <ErrorBox message={action.error} />
               )}
-              {missingApproverPosition && (
-                <p className="studio-preview-requirement">
-                  Chọn chức danh người duyệt trong trình thiết kế để ban hành mẫu.
-                </p>
-              )}
-              <label className="field-label">Đơn vị áp dụng
-                <select value={targetUnit || template?.targetUnitId || ''} onChange={(event) => setTargetUnit(event.target.value)}>
-                  <option value="">Theo phân công hiện tại</option>
-                  {targetUnits.data?.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-                </select>
-              </label>
               <div className="document-preview-actions">
                 <button
                   type="button"
@@ -1253,35 +1153,8 @@ export function FormBuilder({ id }: { id?: string }) {
                 <button
                   type="button"
                   className="button primary"
-                  disabled={action.busy || missingApproverPosition || Boolean(invalidField)}
-                  onClick={() =>
-                    action.run(
-                      async () => {
-                        await saveForm({ existing: template, name, code, fields, targetUnitId: targetUnit || template?.targetUnitId });
-                        removeEditorDraft(draftKey);
-                        setDirty(false);
-                        router.push('/forms');
-                      },
-                      id
-                        ? 'Đã cập nhật biểu mẫu.'
-                        : can(actor, 'FORM_PUBLISH')
-                          ? 'Đã ban hành mẫu dùng chung.'
-                          : 'Đã lưu mẫu nháp. Mở thư viện để gửi kiểm duyệt.',
-                    )
-                  }
-                >
-                  {!id && can(actor, 'FORM_PUBLISH') ? (
-                    <TbRocket className="tactile-icon" size={18} aria-hidden="true" />
-                  ) : (
-                    <FloppyDisk size={18} aria-hidden="true" />
-                  )}
-                  {action.busy
-                    ? 'Đang lưu…'
-                    : id
-                      ? 'Lưu phiên bản mới'
-                      : can(actor, 'FORM_PUBLISH')
-                        ? 'Ban hành mẫu'
-                        : 'Lưu mẫu nháp'}
+                  disabled={action.busy || Boolean(invalidField)} onClick={saveDraft}>
+                  <FloppyDisk size={18}/> Lưu mẫu nháp
                 </button>
               </div>
             </>

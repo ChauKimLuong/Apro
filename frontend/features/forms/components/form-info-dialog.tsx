@@ -2,15 +2,15 @@
 import { useState } from 'react';
 import { Modal } from '@/components/shared';
 
-export type FormInfo = { name: string; code: string; description: string };
+export type FormInfo = { name: string; code: string; description: string; targetUnit?: string };
 type Props = {
   initialValue: FormInfo;
-  disableCode: boolean;
+  disableCode: boolean; units:{id:string;name:string}[]; disableUnit:boolean;
   onClose: () => void;
   onSave: (value: FormInfo) => void;
 };
 
-export function FormInfoDialog({ initialValue, disableCode, onClose, onSave }: Props) {
+export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, onClose, onSave }: Props) {
   const [value, setValue] = useState(initialValue);
   return (
     <Modal title="Thông tin biểu mẫu" onClose={onClose}>
@@ -18,7 +18,7 @@ export function FormInfoDialog({ initialValue, disableCode, onClose, onSave }: P
         className="studio-form-info"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(value);
+          onSave({...value,name:value.name.trim()});
         }}
       >
         <label className="field-label">
@@ -26,17 +26,18 @@ export function FormInfoDialog({ initialValue, disableCode, onClose, onSave }: P
           <input
             id="studio-form-name"
             value={value.name}
-            maxLength={150}
+            required pattern=".*\S.*" title="Nhập tên biểu mẫu" maxLength={120}
             onChange={(e) => setValue({ ...value, name: e.target.value })}
           />
         </label>
         <label className="field-label">
           Mã biểu mẫu
+          <small>Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới.</small>
           <input
             id="studio-form-code"
             value={value.code}
             disabled={disableCode}
-            maxLength={30}
+            required maxLength={64} pattern="[A-Z][A-Z0-9_]*" title="Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới"
             onChange={(e) => setValue({ ...value, code: e.target.value.toUpperCase() })}
           />
         </label>
@@ -50,6 +51,12 @@ export function FormInfoDialog({ initialValue, disableCode, onClose, onSave }: P
             onChange={(e) => setValue({ ...value, description: e.target.value })}
             placeholder="Biểu mẫu này dùng để làm gì?"
           />
+        </label>
+        <label className="field-label">Đơn vị áp dụng
+          <select disabled={disableUnit} value={value.targetUnit ?? ''} onChange={e=>setValue({...value,targetUnit:e.target.value})}>
+            <option value="">Theo phân công hiện tại</option>
+            {units.map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
+          </select>
         </label>
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>

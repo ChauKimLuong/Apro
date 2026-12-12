@@ -1136,3 +1136,13 @@
     max-width: 100%;
   }
 }
+
+.form-studio .builder-properties textarea { border-radius: 10px; min-height: 92px; resize: vertical; }
+.form-studio .builder-properties details summary { cursor:pointer; color:var(--muted); padding-block: 6px; }
+@container (min-width: 1160px) {
+  .form-studio .studio-header { gap:10px; padding-inline:12px; }
+  .form-studio .studio-header-actions { gap:6px; }
+  .form-studio .studio-header-actions .button { padding-inline:11px; font-size:13px; }
+  .form-studio .studio-layout-controls { gap:2px; }
+  .form-studio .studio-layout-controls .icon-button { width:32px; }
+}

@@ -4,7 +4,7 @@ import { Children, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import { ColumnResizer } from '@/components/shared/column-resizer';
 
 type Panel = 'components' | 'properties';
-const defaults = { components: 244, properties: 244 };
+const defaults = { components: 212, properties: 292 };
 const minimums = { components: 200, properties: 244 };
 const storageKey = (panel: Panel) => `orva:form-column-width:${panel}`;
 

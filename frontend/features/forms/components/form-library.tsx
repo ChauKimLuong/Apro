@@ -136,15 +136,16 @@ export function FormLibrary() {
     if (committed && !resource.loading && !resource.error && page !== activePage) correctPage();
   }, [committed, resource.loading, resource.error, page, activePage]);
 
-  function clone(f: Template) {
-    sessionStorage.setItem('flowpilot:template-copy', JSON.stringify(f));
+  async function clone(f: Template) {
+    const detail = await loadFormDetails(f);
+    sessionStorage.setItem('flowpilot:template-copy', JSON.stringify(detail));
     router.push('/forms/new');
   }
   const pageActions = (
     <>
       <HelpPopover label="Cách sử dụng thư viện biểu mẫu">
         {publisher
-          ? 'Mẫu được dùng ngay sau khi ban hành. Khi chỉnh sửa mẫu dùng chung, yêu cầu đã tạo vẫn giữ phiên bản cũ.'
+          ? 'Sau khi ban hành, hãy thiết lập quy trình để nhận đơn. Khi chỉnh sửa mẫu dùng chung, yêu cầu đã tạo vẫn giữ phiên bản cũ.'
           : creator
             ? 'Tạo mẫu nháp, sau đó chọn người thẩm định. Mẫu được duyệt sẽ xuất hiện trong thư viện dùng chung.'
             : 'Mở Xem mẫu để đọc nội dung, hoặc chọn Sử dụng trên mẫu đang hoạt động để tạo yêu cầu nếu bạn có quyền.'}
@@ -210,14 +211,12 @@ export function FormLibrary() {
                 <div className="form-card-facts">
                   <span>
                     <ListBullets size={16} aria-hidden="true" />
-                    {f.fields.filter((x) => x.type !== 'SECTION').length} trường thông tin
+                    {f.fieldCount ?? f.fields.length} trường thông tin
                   </span>
                   {['ACTIVE', 'INACTIVE'].includes(f.status) && (
                     <span>
                       <GitBranch size={16} aria-hidden="true" />
-                      {f.approver_type === 'POSITION'
-                        ? f.target_position_name || 'Theo chức danh'
-                        : 'Quản lý trực tiếp'}
+                      {f.workflow_status === 'ACTIVE' ? 'Đã có quy trình' : 'Chưa có quy trình'}
                     </span>
                   )}
                 </div>
@@ -242,6 +241,8 @@ export function FormLibrary() {
                     <Eye size={17} aria-hidden="true" />
                     Xem mẫu
                   </button>
+                  {f.status==='ACTIVE' && f.workflow_status==='MISSING' && can(actor,'WORKFLOW_UPDATE') &&
+                    <Link href={'/workflows?form='+f.id} className="button primary small-button">Thiết lập quy trình</Link>}
                   {f.status === 'ACTIVE' &&
                     f.workflow_status === 'ACTIVE' &&
                     can(actor, 'REQUEST_CREATE') && (
@@ -263,7 +264,7 @@ export function FormLibrary() {
                           setProposal(f);
                         }}
                       >
-                        Gửi thẩm định{' '}
+                        {publisher ? 'Thẩm định / Ban hành' : 'Gửi thẩm định'}{' '}
                         <TbSend className="tactile-icon" size={16} aria-hidden="true" />
                       </button>
                     )}
@@ -303,7 +304,7 @@ export function FormLibrary() {
                             className="button form-card-menu-item"
                             aria-label={'Nhân bản ' + f.name}
                             title="Nhân bản"
-                            onClick={() => clone(f)}
+                            onClick={() => action.run(()=>clone(f))}
                           >
                             <Copy size={18} aria-hidden="true" /> Nhân bản
                           </button>
@@ -418,7 +419,7 @@ export function FormLibrary() {
         </Suspense>
       )}
       {proposal && (
-        <Modal title={'Gửi thẩm định · ' + proposal.name} onClose={() => setProposal(null)}>
+        <Modal title={(publisher ? 'Thẩm định hoặc ban hành · ' : 'Gửi thẩm định · ') + proposal.name} onClose={() => setProposal(null)}>
           <ErrorBox message={action.error} />
           <p>Người có quyền kiểm duyệt trong phạm vi đơn vị áp dụng sẽ thấy mẫu trong hàng chờ.</p>
           <div className="modal-actions">
@@ -430,6 +431,7 @@ export function FormLibrary() {
             }, 'Đã gửi mẫu đi kiểm duyệt.')}>Gửi thẩm định</button>
             {publisher && <button type="button" className="button primary" disabled={action.busy} onClick={() => action.run(async () => {
               await submitTemplate(proposal, true);
+              if(can(actor,'WORKFLOW_UPDATE')) router.push('/workflows?form='+proposal.id);
               setProposal(null);
               resource.reload();
             }, 'Đã ban hành mẫu.')}>Ban hành mẫu</button>}

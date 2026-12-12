@@ -17,9 +17,6 @@ export type DocumentContext = {
   code?: string | null;
   status?: string;
   date?: string | null;
-  requester?: string;
-  unit?: string;
-  position?: string;
   templateVersion?: number;
 };
 

@@ -1041,3 +1041,48 @@
   position: relative;
   z-index: 0;
 }
+
+.workflow-editor-page .wf-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 320px;
+  height: 100%;
+  text-align: center;
+  background: radial-gradient(var(--cloud-border) 1px, transparent 1px) 0 0 / 22px 22px;
+}
+.wf-empty p { color: var(--muted); }
+.workflow-editor-page .workflow-step-header { grid-template-columns: 1fr; gap: 4px; margin-bottom: 6px; }
+.workflow-editor-page .workflow-step-header .actions { justify-content: flex-end; }
+.workflow-editor-page .wf-step-picker {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: 10px;
+  background: var(--cloud-panel);
+  color: var(--muted);
+  font-size: 12px;
+}
+.workflow-editor-page .workflow-fieldset { display: grid; min-width: 0; gap: 10px; }
+.wf-group { border: 1px solid var(--cloud-border); border-radius: 12px; min-width:0; padding: 0 12px; }
+.wf-group[open] { padding-bottom: 12px; }
+.wf-group summary { padding-block: 14px; cursor: pointer; font-weight: 650; font-size: 14px; }
+.wf-group .field-label { margin-bottom: 8px; }
+.wf-group .helper { margin-block: 6px; font-size: 13px; }
+.workflow-editor-page .wf-group :is(.operations-grid,.workflow-selector) { display:grid; grid-template-columns:minmax(0,1fr); padding:6px; gap:6px; }
+.wf-group .workflow-selector > .button { justify-self:end; }
+.wf-duration { display: grid; grid-template-columns: minmax(0,1fr) 98px; align-items:end; gap:8px; }
+.wf-duration select { margin-bottom:8px; }
+.workflow-editor-page .wf-simulation > * + * { margin-top: 14px; }
+.workflow-editor-page .wf-simulation .form-fields { display:block; }
+.wf-sim-result { padding-block: 10px; border-bottom: 1px solid var(--cloud-border); font-size:14px; overflow-wrap:anywhere; }
+.wf-sim-result small { color:var(--muted); }
+.workflow-editor-page .assignment-picker { display:grid; gap:7px; min-width:0; }
+.workflow-editor-page .assignment-picker :is(input,select) { width:100%; min-width:0; }
+.workflow-editor-page .wf-inspector-tabs button:disabled { opacity:.5; cursor:not-allowed; }
+
+.workflow-editor-page .workflow-visual-layout .workflow-step-header .actions .button:not(.danger-outline) { display:none; }
+.workflow-editor-page .workflow-visual-layout .workflow-step-header { position:relative; }
+.workflow-editor-page .workflow-visual-layout .workflow-step-header .actions { position:absolute; top:0; right:0; }
+.workflow-editor-page .workflow-visual-layout .workflow-step-header label { gap:14px; padding-top:4px; }

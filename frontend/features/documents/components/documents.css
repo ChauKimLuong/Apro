@@ -74,25 +74,6 @@
   text-align: center;
   margin-bottom: 6mm;
 }
-.document-person {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2mm 6mm;
-  padding-bottom: 5mm;
-  margin-bottom: 6mm !important;
-  border-bottom: 0.2mm solid #bdc5cc;
-}
-.document-person > div {
-  display: flex;
-  gap: 2mm;
-}
-.document-person dt {
-  font-weight: bold;
-  flex-shrink: 0;
-}
-.document-person dd {
-  min-width: 0;
-}
 .document-paper .document-introduction {
   white-space: pre-wrap;
   margin-bottom: 6mm;
@@ -268,12 +249,6 @@
   margin-top: 2mm;
   font-size: 9pt;
 }
-.document-delivery .document-person {
-  gap: 1mm 5mm;
-  padding-bottom: 3mm;
-  margin-bottom: 4mm !important;
-  font-size: 10.5pt;
-}
 .document-delivery .document-fields {
   gap: 3mm 6mm;
 }
@@ -321,12 +296,6 @@
 .document-compact .document-heading {
   margin-block: 5mm;
 }
-.document-compact .document-person {
-  font-size: 11pt;
-  gap: 1mm 6mm;
-  padding-bottom: 3mm;
-  margin-bottom: 4mm !important;
-}
 .document-compact .document-fields {
   gap: 3mm 6mm;
 }
@@ -365,11 +334,6 @@
 }
 .document-business.document-compact .document-recipient {
   margin-bottom: 3mm;
-}
-.document-business.document-compact .document-person {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2mm;
-  font-size: 10pt;
 }
 .document-business.document-compact .document-fields {
   gap: 1.5mm 6mm;

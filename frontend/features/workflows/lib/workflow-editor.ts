@@ -7,15 +7,14 @@ export const selectorLabels: Record<string, string> = {
   POSITION: 'Chức danh',
   ASSIGNMENT: 'Nhân sự cụ thể',
   ROLE: 'Nhóm vai trò',
-  UNIT_HEAD: 'Trưởng đơn vị',
 };
 export const operatorLabels: Record<string, string> = {
   EQ: 'Bằng',
   NE: 'Khác',
   GT: 'Lớn hơn',
-  GTE: 'Từ mức này',
+  GTE: 'Lớn hơn hoặc bằng (≥)',
   LT: 'Nhỏ hơn',
-  LTE: 'Đến mức này',
+  LTE: 'Nhỏ hơn hoặc bằng (≤)',
   IN: 'Thuộc danh sách',
   IS_EMPTY: 'Chưa điền',
   IS_NOT_EMPTY: 'Đã điền',
@@ -27,8 +26,7 @@ export function ops(f?: Field) {
       : ['NUMBER', 'DATE'].includes(f?.type || '')
         ? ['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE']
         : ['EQ', 'NE', 'IN']),
-    'IS_EMPTY',
-    'IS_NOT_EMPTY',
+
   ];
 }
 export function initialValue(f?: Field) {

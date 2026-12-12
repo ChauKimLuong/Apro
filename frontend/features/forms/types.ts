@@ -18,6 +18,7 @@ export type Field = {
   sort_order?: number;
 };
 export type Template = {
+  fieldCount?: number;
   print_config?: PrintConfig;
   leaveDaysConfig?: import('./catalog').LeaveDaysConfig | null;
   canSubmitRequest?: boolean;

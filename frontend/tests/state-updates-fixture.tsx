@@ -384,7 +384,7 @@ function Fixture() {
     >
       {scenario === 'notifications' ? (
         <>
-          <NotificationsProvider>
+          <NotificationsProvider seen={new Map()}>
             <NotificationMenu />
             <Notifications />
           </NotificationsProvider>

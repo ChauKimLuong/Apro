@@ -6,7 +6,7 @@ export type WorkflowDraft = { definition: Definition; revision: number; note: st
 export function isWorkflowDraft(value: unknown): value is WorkflowDraft {
   return isRecord(value) && Number.isInteger(value.revision) && typeof value.note === 'string' &&
     isRecord(value.definition) && typeof value.definition.schemaVersion === 'number' &&
-    Array.isArray(value.definition.steps) && value.definition.steps.length > 0 &&
+    Array.isArray(value.definition.steps) && value.definition.steps.length <= 30 &&
     value.definition.steps.every((step) => isRecord(step) && typeof step.id === 'string' &&
       typeof step.name === 'string' && typeof step.mode === 'string' &&
       Array.isArray(step.assignees) && step.assignees.every((assignee) =>
