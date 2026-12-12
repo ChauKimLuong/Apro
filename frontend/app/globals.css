@@ -2858,6 +2858,9 @@ tbody tr:hover {
   .main-content {
     padding: 38px 42px;
   }
+  .app-footer {
+    padding-inline: 42px;
+  }
   .topbar {
     padding: 0 42px;
   }
@@ -2906,6 +2909,9 @@ tbody tr:hover {
   }
   .main-content {
     padding: 27px 24px;
+  }
+  .app-footer {
+    padding-inline: 24px;
   }
   .topbar {
     padding: 0 24px;
@@ -3086,6 +3092,9 @@ tbody tr:hover {
   }
   .main-content {
     padding: 25px 20px;
+  }
+  .app-footer {
+    padding-inline: 20px;
   }
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);

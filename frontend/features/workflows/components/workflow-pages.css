@@ -184,15 +184,14 @@
 }
 .main-content:has(> .workflow-editor-page) {
   max-width: none;
-  padding: 0;
-}
-.main-content:has(> .workflow-editor-page[data-expanded='false']) {
   padding-block: var(--shell-gutter);
-  padding-inline-end: var(--shell-gutter);
+}
+.main-content:has(> .workflow-editor-page[data-expanded='true']) {
+  padding: 0;
 }
 @media (max-width: 760px) {
   .main-content:has(> .workflow-editor-page[data-expanded='false']) {
-    padding-inline-start: var(--shell-gutter);
+    padding-inline: var(--shell-gutter);
   }
 }
 .workspace-shell:has(.workflow-editor-page) .app-footer {

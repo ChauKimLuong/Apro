@@ -255,15 +255,14 @@
 }
 .main-content:has(> .form-studio) {
   max-width: none;
-  padding: 0;
+  padding-block: var(--shell-gutter);
 }
-.main-content:has(> .form-studio[data-navigation-open='true']) {
-  padding-block: var(--shell-gutter, 12px);
-  padding-inline-end: var(--shell-gutter, 12px);
+.main-content:has(> .form-studio[data-navigation-open='false']) {
+  padding: 0;
 }
 @media (max-width: 760px) {
   .main-content:has(> .form-studio[data-navigation-open='true']) {
-    padding-inline-start: var(--shell-gutter, 8px);
+    padding-inline: var(--shell-gutter);
   }
 }
 .form-studio {
