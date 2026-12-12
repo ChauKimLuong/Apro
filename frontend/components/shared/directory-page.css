@@ -65,7 +65,7 @@
   padding: 1px 6px;
   border-radius: 5px;
   background: #ffffff26;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .directory-tabs button:not([aria-pressed='true']) .directory-tab-count {
@@ -137,7 +137,7 @@
   overflow-wrap: anywhere;
 }
 .directory-results .subtext {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 .directory-results .row-button {
@@ -158,7 +158,7 @@
   display: block;
   margin-top: 5px;
   color: var(--primary);
-  font-size: 11px;
+  font-size: 12px;
 }
 .directory-results .tag-wrap {
   max-width: 250px;

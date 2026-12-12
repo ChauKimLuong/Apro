@@ -274,7 +274,30 @@ html[data-theme='dark'] .workspace-shell {
   to { opacity: 1; transform: translateY(0); }
 }
 #profile, #assignment, #security { scroll-margin-top: 24px; }
-@media (min-width: 761px) and (max-width: 1250px) { .workspace-shell { --sidebar-width: 224px; } }
+@media (min-width: 761px) and (max-width: 1250px) {
+  .workspace-shell { --sidebar-width: 224px; }
+  .workspace-shell:not(.sidebar-collapsed) .nav-item { padding-inline: 7px; gap: 8px; }
+  .workspace-shell:not(.sidebar-collapsed) .nav-item .sidebar-label { white-space: normal; }
+}
+@media screen and (min-width: 761px) {
+  .workspace-shell > .main-shell > .main-content:not(:has(> .form-studio, > .workflow-editor-page)) {
+    max-width: none;
+    padding: var(--shell-gutter) var(--shell-gutter) var(--shell-gutter) 0;
+  }
+  .workspace-shell .app-footer {
+    margin-inline-end: var(--shell-gutter);
+    padding: var(--shell-gutter) 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .workspace-shell .topbar { padding-inline: 8px; }
+  .workspace-shell .topbar-left { gap: 6px; }
+  .workspace-shell .breadcrumb { font-size: 13px; }
+  .workspace-shell .workspace-date { font-size: 12px; }
+  .workspace-shell .nav-group > p { font-size: 12px; line-height: 1.5; letter-spacing: .05em; }
+  .workspace-shell .brand-subtitle { font-size: 12px; letter-spacing: .01em; text-transform: none; }
+  .workspace-shell :is(.badge, .tag, .directory-count, .account-menu-assignment small) { font-size: 12px; }
+}
 @media (min-width: 761px) {
   .workspace-shell.sidebar-collapsed { --sidebar-width: 76px; }
   .sidebar-collapsed > .sidebar { padding-inline: 9px; }

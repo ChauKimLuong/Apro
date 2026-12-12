@@ -2,9 +2,9 @@
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
-    minmax(min(100%, max(300px, calc((100% - 32px) / 3))), 1fr)
+    minmax(min(100%, max(300px, calc((100% - 2 * var(--shell-gutter, 12px)) / 3))), 1fr)
   );
-  gap: 16px;
+  gap: var(--shell-gutter, 12px);
 }
 .workflow-catalog-card {
   display: flex;
@@ -40,7 +40,7 @@
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .workflow-catalog-top .badge {
   margin-inline-start: auto;
@@ -100,7 +100,7 @@
   border-radius: 50%;
   background: var(--cloud-panel);
   color: var(--primary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .workflow-catalog-steps li > div {
@@ -120,13 +120,13 @@
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
 }
 .workflow-catalog-steps .workflow-catalog-more {
   padding-left: 34px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .workflow-catalog-no-steps {
   margin-bottom: 12px;
@@ -142,7 +142,7 @@
   padding-top: 9px;
   border-top: 1px solid var(--cloud-border);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
 }
 .workflow-catalog-note.has-draft {
@@ -269,7 +269,7 @@
   align-items: center;
   gap: 2px 8px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
   margin: 3px 0 0;
 }
@@ -294,7 +294,7 @@
   white-space: nowrap;
 }
 .workflow-editor-page .wf-document-status .button {
-  font-size: 11px;
+  font-size: 12px;
   min-height: 32px;
   padding: 6px 9px;
 }
@@ -319,7 +319,7 @@
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   margin-inline: 4px;
 }
 .wf-save-state::before {
@@ -475,7 +475,7 @@
 }
 .workflow-editor-page .workflow-version-item small {
   margin-top: 5px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .workflow-editor-page .workflow-list-layout {
   grid-template-columns: minmax(0, 1fr) 8px var(--wf-inspector-width, 360px);
@@ -507,11 +507,11 @@
 }
 .workflow-list-layout .workflow-section-heading .button {
   min-height: 32px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 5px 8px;
 }
 .workflow-list-layout .workflow-section-heading .helper {
-  font-size: 11px;
+  font-size: 12px;
 }
 .wf-step-accordions {
   display: grid;
@@ -567,7 +567,7 @@
 }
 .wf-step-summary-title small {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 3px;
 }
@@ -639,7 +639,7 @@
 }
 .workflow-editor-page .wf-canvas-footer {
   padding: 10px 14px;
-  font-size: 10px;
+  font-size: 12px;
   gap: 6px;
   background: transparent;
   border: 0;
@@ -665,7 +665,7 @@
   width: auto;
   padding-inline: 12px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text);
 }
 .workflow-editor-page .wf-inspector-tabs {
@@ -680,7 +680,7 @@
   min-width: 0;
   gap: 4px;
   min-height: 42px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 8px 2px;
   border-radius: 0;
   border-bottom: 2px solid transparent;
@@ -751,7 +751,7 @@
     gap: 5px;
   }
   .workflow-editor-page .wf-inspector-tabs button {
-    font-size: 10px;
+    font-size: 12px;
   }
   .workflow-editor-page .wf-document-actions {
     gap: 4px;
@@ -940,7 +940,7 @@
     margin-right: auto;
   }
   .wf-document-facts {
-    font-size: 11px;
+    font-size: 12px;
   }
   .wf-view-tools {
     flex-wrap: wrap;

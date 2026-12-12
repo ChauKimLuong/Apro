@@ -1,9 +1,9 @@
 .workspace-shell .main-content:has(> .workspace-list) {
-  padding-block-start: clamp(12px, 1.4vw, 20px);
+  padding-block-start: var(--shell-gutter, 12px);
 }
 
 .workspace-shell .workspace-list {
-  --list-gap: clamp(12px, 1.4vw, 18px);
+  --list-gap: var(--shell-gutter, 12px);
   --list-control-radius: 999px;
   min-width: 0;
 }
@@ -37,7 +37,7 @@
   padding: 5px 9px;
   border-radius: 999px;
   background: var(--cloud-tint);
-  font-size: 11px;
+  font-size: 12px;
   white-space: normal;
 }
 
