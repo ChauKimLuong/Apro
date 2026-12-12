@@ -15,7 +15,7 @@ import { useEffect, useState, type PointerEvent } from 'react';
 import { login, register as registerAccount } from '../api';
 import type { Session } from '../types';
 
-export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
+export function Login({ onSuccess, isQA }: { isQA?: boolean; onSuccess: (value: Session) => void }) {
   const register = usePathname() === '/register';
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
@@ -109,16 +109,17 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
       <section className="auth-form-panel" aria-labelledby="auth-title">
         <div className="auth-form-wrap" key={register ? 'register-form' : 'login-form'}>
           <div className="auth-heading">
-            <span className="auth-eyebrow">Apro WORKSPACE</span>
+            <span className="auth-eyebrow">{isQA ? 'APRO · KIỂM THỬ QA' : 'Apro WORKSPACE'}</span>
             <h1 id="auth-title">{register ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
             <p>
               {register
                 ? 'Đăng ký để bắt đầu sử dụng Apro.'
+                : isQA ? 'Đây là bản kiểm thử, dùng tài khoản QA riêng.'
                 : 'Đăng nhập vào không gian làm việc của bạn.'}
             </p>
           </div>
 
-          {!register && <Link className="text-link" href="/forgot-password">Quên mật khẩu?</Link>}
+
           {complete && (
             <div className="info-banner" role="status">
               Đăng ký thành công. Tài khoản sẽ được kích hoạt sau khi quản trị viên phân quyền.{' '}
@@ -126,6 +127,9 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
             </div>
           )}
 
+          {isQA && <p className="info-banner">Dùng tài khoản chính trên máy này?{' '}
+            <a className="text-link" href="http://127.0.0.1:3000/login">Mở Apro chính</a>
+          </p>}
           <form
             className="auth-form"
             onSubmit={async (event) => {
@@ -172,7 +176,9 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
               />
             </label>
             <label className="field-label">
-              Mật khẩu
+              <span style={{display:'flex',justifyContent:'space-between'}}>Mật khẩu
+                {!register && <Link className="text-link" href="/forgot-password">Quên mật khẩu?</Link>}
+              </span>
               <span className="password-field">
                 <input
                   type={show ? 'text' : 'password'}
@@ -221,10 +227,7 @@ export function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
           </form>
 
           <p className="auth-switch">
-            {register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
-            <Link href={register ? '/login' : '/register'}>
-              {register ? 'Đăng nhập' : 'Đăng ký'}
-            </Link>
+            Chưa có tài khoản? Liên hệ quản trị viên của đơn vị để được cấp tài khoản.
           </p>
         </div>
       </section>

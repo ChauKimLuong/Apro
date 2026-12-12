@@ -1,5 +1,6 @@
 export type Actor = {
   userId: string;
+  employeeCode?: string;
   assignmentId: string;
   fullName: string;
   email: string;
@@ -8,6 +9,7 @@ export type Actor = {
   positionName: string;
   permissions: Record<string, string[]>;
   roles: string[];
+  hasDelegatedTasks?:boolean;
 };
 export type Assignment = {
   id: string;

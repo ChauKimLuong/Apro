@@ -7,7 +7,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     return NextResponse.json({ message: 'Đường dẫn API không hợp lệ.' }, { status: 400 });
   }
   const url =
-    (process.env.APRO_API_URL || 'http://127.0.0.1:3005').replace(/\/+$/, '') +
+    (process.env.APRO_API_URL || 'http://127.0.0.1:3002').replace(/\/+$/, '') +
     '/' +
     path.map(encodeURIComponent).join('/') +
     req.nextUrl.search;

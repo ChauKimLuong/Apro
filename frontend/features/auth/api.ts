@@ -2,7 +2,7 @@ import { api, setApiAssignment } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import type { Assignment, Session } from './types';
 
-type Account = { id: string; email: string; fullName: string; mustChangePassword?: boolean };
+type Account = { employeeCode?: string; id: string; email: string; fullName: string; mustChangePassword?: boolean };
 type AssignmentRecord = {
   id: string;
   organizationalUnit: { id: string; name: string };
@@ -11,9 +11,11 @@ type AssignmentRecord = {
   canAct: boolean;
 };
 type Access = {
+  hasDelegatedTasks?:boolean;
   assignmentId: string;
   roles: {
     code: string;
+    name: string;
     scopeType: 'GLOBAL' | 'ORGANIZATIONAL_UNIT';
     permissions: { code: string }[];
   }[];
@@ -44,7 +46,8 @@ export async function getSession(preferred?: string): Promise<Session> {
   const selected = usable.find((a) => a.id === preferredId);
   if (preferred && !selected) throw new ApiError('Phân công này hiện không thể thao tác.', 403);
   const active = selected ?? usable.find((a) => a.isPrimary) ?? usable[0];
-  const roles = access.data.find((item) => item.assignmentId === active?.id)?.roles ?? [];
+  const selectedAccess=access.data.find(item=>item.assignmentId===active?.id);
+  const roles = selectedAccess?.roles ?? [];
   const permissions: Record<string, string[]> = {};
   for (const role of roles) {
     const scope = role.scopeType === 'GLOBAL' ? 'ORGANIZATION' : role.scopeType;
@@ -56,10 +59,10 @@ export async function getSession(preferred?: string): Promise<Session> {
     assignments: usable,
     mustChangePassword: account.mustChangePassword,
     actor: {
-      userId: account.id, email: account.email, fullName: account.fullName,
+      userId: account.id, employeeCode: account.employeeCode, email: account.email, fullName: account.fullName,
       assignmentId: active?.id ?? '', unitId: active?.unitId ?? '',
       unitName: active?.unitName ?? '', positionName: active?.positionName ?? 'Chưa có phân công',
-      permissions, roles: roles.map((role) => role.code),
+      hasDelegatedTasks:!!selectedAccess?.hasDelegatedTasks, permissions, roles: [...new Set(roles.map((role) => role.name || role.code))],
     },
   };
 }

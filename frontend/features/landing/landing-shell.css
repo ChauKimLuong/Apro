@@ -496,7 +496,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #071b3a66, #071b3a26 58%, #dceafa 100%);
+  background: linear-gradient(180deg, #071b3a88, #071b3a75 58%, #dceafa 100%);
 }
 .lp-hero :focus-visible { outline-color: white; }
 .lp-surface,

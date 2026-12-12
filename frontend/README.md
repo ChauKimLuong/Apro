@@ -4,7 +4,7 @@ Giao diện Next.js của ProjectDemo kết nối với backend NestJS Apro. Dù
 
 ## Chạy local
 
-Đặt `APRO_API_URL` trong `frontend/.env.local`. Với BE chung, dùng URL do đội Apro cấp. Với BE riêng, dùng `http://127.0.0.1:3005` và tạo `backend/.env` theo tài liệu bàn giao.
+Đặt `APRO_API_URL` trong `frontend/.env.local`. Với BE chung, dùng URL do đội Apro cấp. Với BE riêng, dùng `http://127.0.0.1:3002` và tạo `backend/.env` theo tài liệu bàn giao.
 
 Trong `backend/`:
 
@@ -23,8 +23,10 @@ Trong `frontend/`:
 
 ```sh
 npm ci
-npm run dev -- --hostname 127.0.0.1 --port 3010
+npm run dev -- --hostname 127.0.0.1 --port 3000
 ```
+
+Trang chính ở `http://127.0.0.1:3000/login`. Bản QA dùng database riêng. Đặt `APRO_ENV=qa` khi chạy frontend kiểm thử để hiện nhãn trên trang đăng nhập.
 
 ## Kiểm thử
 
