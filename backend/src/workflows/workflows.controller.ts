@@ -23,6 +23,7 @@ import { ListWorkflowsQueryDto } from './dto/list-workflows-query.dto';
 import { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 import { UpdateWorkflowConditionsDto } from './dto/update-workflow-conditions.dto';
 import { UpdateWorkflowStepDto } from './dto/update-workflow-step.dto';
+import { SimulateWorkflowDto } from './dto/simulate-workflow.dto';
 import { WorkflowsService } from './workflows.service';
 
 const workflowIdPipe = new ParseUUIDPipe({
@@ -63,6 +64,15 @@ export class WorkflowsController {
     );
   }
 
+  @Get('role-options')
+  @Header('Cache-Control', 'no-store')
+  listRoleOptions(@Req() request: AuthenticatedRequest) {
+    return this.workflows.listRoleOptions(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get(':workflowId')
   @Header('Cache-Control', 'no-store')
   getDetail(
@@ -73,6 +83,21 @@ export class WorkflowsController {
       workflowId,
       request.authUser.id,
       readActorAssignmentId(request),
+    );
+  }
+
+  @Post(':workflowId/simulate')
+  @Header('Cache-Control', 'no-store')
+  simulate(
+    @Param('workflowId', workflowIdPipe) id: string,
+    @Body() body: SimulateWorkflowDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.workflows.simulate(
+      id,
+      body,
+      req.authUser.id,
+      readActorAssignmentId(req),
     );
   }
 

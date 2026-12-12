@@ -71,7 +71,7 @@ describe('Workflow drafts (local e2e)', () => {
 
     const scopedRole = await database.systemRole.create({
       data: {
-        code: 'WORKFLOW_MANAGER',
+        code: 'TEST_WORKFLOW_MANAGER',
         name: 'Workflow drafts test manager',
         rolePermissions: {
           create: [
@@ -93,6 +93,22 @@ describe('Workflow drafts (local e2e)', () => {
     });
     scopedRoleId = scopedRole.id;
   }, 15000);
+
+  it('provides only active role names and IDs to workflow editors', async () => {
+    const path = workflowsPath + '/role-options';
+    const result = await agents.quang
+      .get(path)
+      .set(assignmentHeader, assignments.quang)
+      .expect(200);
+    expect(result.body).toEqual({
+      data: await database.systemRole.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+    });
+    await agents.ha.get(path).set(assignmentHeader, assignments.ha).expect(403);
+  });
 
   afterAll(async () => {
     if (!app) return;

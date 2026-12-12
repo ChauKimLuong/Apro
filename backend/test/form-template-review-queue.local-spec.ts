@@ -977,7 +977,7 @@ describe('Form template review queue (local e2e)', () => {
     beforeAll(async () => {
       const role = await database.systemRole.create({
         data: {
-          code: 'WORKFLOW_MANAGER',
+          code: 'TEST_TEMPLATE_MANAGER',
           name: 'Scoped template manager',
           rolePermissions: {
             create: { permission: { connect: { code: 'FORM_MANAGE' } } },

@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
+import type { SimulateWorkflowDto } from './dto/simulate-workflow.dto';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateWorkflowStepDto } from './dto/create-workflow-step.dto';
 import { readApproverRules, type ApproverRule } from './workflow-approvers';
@@ -140,6 +141,13 @@ function invalidWorkflowApprover(
 export class WorkflowsService {
   constructor(private readonly workflows: WorkflowsRepository) {}
 
+  async listRoleOptions(userId: string, assignmentId: string) {
+    const data = await this.workflows.listRoleOptions(userId, assignmentId);
+    if (!data)
+      throw new ForbiddenException('Bạn không có quyền cấu hình quy trình.');
+    return { data };
+  }
+
   async list(
     formTemplateId: string,
     userId: string,
@@ -173,6 +181,21 @@ export class WorkflowsService {
       code: 'WORKFLOW_NOT_FOUND',
       message: 'Không tìm thấy quy trình đã chọn.',
     });
+  }
+
+  async simulate(
+    id: string,
+    body: SimulateWorkflowDto,
+    userId: string,
+    actor: string,
+  ) {
+    return readWorkflowResult(
+      await this.workflows.simulate(id, body, userId, actor),
+      {
+        code: 'WORKFLOW_NOT_FOUND',
+        message: 'Không tìm thấy quy trình hoặc người gửi đang làm việc.',
+      },
+    );
   }
 
   async addStep(

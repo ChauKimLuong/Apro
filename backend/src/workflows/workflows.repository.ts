@@ -1,3 +1,6 @@
+import type { SimulateWorkflowDto } from './dto/simulate-workflow.dto';
+import { WorkflowApproverResolver } from '../workflow-execution/workflow-approver-resolver';
+import { evaluateWorkflowConditions } from './workflow-conditions';
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { DatabaseService } from '../database/database.service';
@@ -138,8 +141,26 @@ async function createNextDraft(
 export class WorkflowsRepository {
   constructor(
     private readonly database: DatabaseService,
+    private readonly resolver: WorkflowApproverResolver,
     private readonly authorization: AuthorizationRepository,
   ) {}
+
+  listRoleOptions(userId: string, assignmentId: string) {
+    return this.database.$transaction(async (tx) => {
+      const grants = await this.authorization.findAssignmentPermissionScopes(
+        userId,
+        assignmentId,
+        'WORKFLOW_UPDATE',
+        tx,
+      );
+      if (!grants.length) return null;
+      return tx.systemRole.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      });
+    });
+  }
 
   listByTemplate(
     formTemplateId: string,
@@ -176,6 +197,7 @@ export class WorkflowsRepository {
             version: true,
             status: true,
             createdAt: true,
+            steps: { orderBy: { stepIndex: 'asc' } },
             templateRevision: { select: { name: true } },
           },
         });
@@ -183,6 +205,107 @@ export class WorkflowsRepository {
           kind: 'found',
           data,
           template: { version: template.version, status: template.status },
+        } as const;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  simulate(
+    id: string,
+    input: SimulateWorkflowDto,
+    userId: string,
+    actor: string,
+  ) {
+    return this.database.$transaction(
+      async (tx) => {
+        const workflow = await tx.workflow.findUnique({
+          where: { id },
+          select: {
+            ...workflowWithConditionFields,
+            steps: { orderBy: { stepIndex: 'asc' } },
+          },
+        });
+        if (!workflow) return { kind: 'not-found' } as const;
+        const unit =
+          workflow.templateRevision.template.targetOrganizationalUnitId;
+        for (const permission of [
+          'WORKFLOW_VIEW',
+          'WORKFLOW_UPDATE',
+          'ORGANIZATION_VIEW',
+        ] as const) {
+          if (
+            !(await this.authorization.hasPermissionForUnit(
+              userId,
+              actor,
+              permission,
+              unit,
+              tx,
+            ))
+          )
+            return { kind: 'forbidden' } as const;
+        }
+        const at = new Date();
+        const requester = await tx.employeeAssignment.findFirst({
+          where: {
+            id: input.requesterAssignmentId,
+            user: { status: 'ACTIVE' },
+            startedAt: { lte: at },
+            OR: [{ endedAt: null }, { endedAt: { gt: at } }],
+          },
+          select: { id: true },
+        });
+        if (!requester) return { kind: 'not-found' } as const;
+        const fields = workflowConditionFields(workflow.templateRevision);
+        const steps = [];
+        for (const step of workflow.steps) {
+          const result = evaluateWorkflowConditions(
+            step.conditions,
+            step.conditionMode,
+            fields,
+            input.values,
+          );
+          const rules = readApproverRules(step.approverRules);
+          const matched =
+            result.kind === 'evaluated' && result.matched !== false;
+          let error: string | null = null;
+          let assignees: { name: string }[] = [];
+          if (result.kind === 'invalid')
+            error = 'Thiếu dữ liệu thử hoặc điều kiện không hợp lệ.';
+          else if (rules.kind !== 'valid')
+            error = 'Quy tắc duyệt không hợp lệ.';
+          else if (matched) {
+            const resolution = await this.resolver.resolve(
+              tx,
+              rules.rules,
+              step.mode,
+              requester.id,
+              at,
+            );
+            if (resolution.blocked)
+              error = 'Chưa tìm đủ người duyệt có quyền và khác người gửi.';
+            const users = await tx.user.findMany({
+              where: { id: { in: resolution.assignees.map((a) => a.userId) } },
+              select: { fullName: true, employeeCode: true },
+            });
+            assignees = users.map((u) => ({
+              name: u.fullName + ' · ' + u.employeeCode,
+            }));
+          }
+          steps.push({
+            id: step.id,
+            name: step.name,
+            error,
+            assignees,
+            condition: { matched, conditions: [] },
+          });
+        }
+        return {
+          kind: 'found',
+          data: {
+            valid: steps.length > 0 && steps.every((s) => !s.error),
+            steps,
+          },
         } as const;
       },
       { isolationLevel: 'RepeatableRead' },
