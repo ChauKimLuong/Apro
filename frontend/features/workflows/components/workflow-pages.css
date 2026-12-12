@@ -156,7 +156,7 @@
   color: var(--primary);
 }
 .workflow-catalog-pagination {
-  margin-top: 20px;
+  margin-top: var(--shell-gutter, 12px);
 }
 .workflow-catalog-pagination .pagination {
   border-top: 0;

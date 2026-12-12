@@ -2,8 +2,6 @@
 .account-settings {
   --account-padding: clamp(16px, 2.8vw, 32px);
   width: 100%;
-  max-width: 1040px;
-  margin-inline: auto;
   container: account-layout / inline-size;
 }
 .account-tabs button:focus-visible,

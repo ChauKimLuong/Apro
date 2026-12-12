@@ -1,9 +1,7 @@
 .help-center {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(24px, 4vw, 36px);
-  max-width: 920px;
-  margin-inline: auto;
+  gap: var(--shell-gutter, 12px);
 }
 
 .help-section h2 {

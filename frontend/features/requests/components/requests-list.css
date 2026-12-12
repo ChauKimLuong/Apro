@@ -1,15 +1,12 @@
 .requests-list {
   min-width: 0;
 }
-.requests-list[data-inbox='false'] .requests-toolbar {
-  margin-bottom: 16px;
-}
 .requests-toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 22px;
+  margin-bottom: var(--shell-gutter, 12px);
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;

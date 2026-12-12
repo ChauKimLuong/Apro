@@ -3,7 +3,7 @@
   margin-bottom: 12px;
 }
 .request-picker .page-heading {
-  margin-bottom: 22px;
+  margin-bottom: var(--shell-gutter, 12px);
 }
 .request-picker .page-heading h1 {
   font-weight: 700;
@@ -19,7 +19,7 @@
 .request-picker-controls {
   display: grid;
   gap: 12px;
-  margin-bottom: 24px;
+  margin-bottom: var(--shell-gutter, 12px);
   padding: 14px;
 }
 .request-picker-controls .filter-search {
@@ -28,7 +28,7 @@
   max-width: 540px;
 }
 .request-recent {
-  margin-bottom: 24px;
+  margin-bottom: var(--shell-gutter, 12px);
 }
 .request-recent h2 {
   display: flex;
@@ -44,9 +44,9 @@
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
-    minmax(min(100%, max(265px, calc((100% - 32px) / 3))), 1fr)
+    minmax(min(100%, max(265px, calc((100% - 2 * var(--shell-gutter, 12px)) / 3))), 1fr)
   );
-  gap: 16px;
+  gap: var(--shell-gutter, 12px);
 }
 .workspace-shell .request-recent-list .request-recent-item {
   justify-content: start;
@@ -157,7 +157,7 @@
   grid-template-columns: minmax(0, 1fr) clamp(235px, 23vw, 285px);
   grid-template-areas: 'form actions';
   align-items: start;
-  gap: 20px;
+  gap: var(--shell-gutter, 12px);
 }
 .request-compose-canvas {
   grid-area: form;

@@ -97,7 +97,7 @@
   align-items: end;
   flex-wrap: wrap;
   gap: 10px 12px;
-  margin-bottom: 16px;
+  margin-bottom: var(--shell-gutter, 12px);
   padding: 10px 12px;
 }
 .metrics-date-range {
@@ -192,8 +192,8 @@
 .metrics-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--shell-gutter, 12px);
+  margin-bottom: var(--shell-gutter, 12px);
 }
 .workspace-shell .metrics-page .panel.metrics-kpi {
   min-width: 0;

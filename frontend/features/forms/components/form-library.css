@@ -1,5 +1,5 @@
 .form-library .page-heading {
-  margin-bottom: 22px;
+  margin-bottom: var(--shell-gutter, 12px);
 }
 .form-library .page-heading h1 {
   font-weight: 700;
@@ -22,7 +22,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: var(--shell-gutter, 12px);
   padding: 12px;
 }
 .form-library-toolbar :is(.filter-search, .filter-select) {
@@ -204,7 +204,7 @@
 }
 
 .form-library .pagination {
-  margin-top: 18px;
+  margin-top: var(--shell-gutter, 12px);
   padding-inline: 0;
   flex-wrap: wrap;
 }

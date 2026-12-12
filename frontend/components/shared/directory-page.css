@@ -27,7 +27,7 @@
   display: inline-flex;
   gap: 6px;
   padding: 5px;
-  margin-bottom: 18px;
+  margin-bottom: var(--shell-gutter, 12px);
   border: 1px solid #d7e2ef;
   border-radius: 11px;
   background: #edf2f9;
@@ -76,7 +76,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: var(--shell-gutter, 12px);
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
