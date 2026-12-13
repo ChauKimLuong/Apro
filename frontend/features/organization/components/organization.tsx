@@ -150,12 +150,10 @@ export function Organization() {
             <span className="directory-tab-count">{resource.data.positions.length}</span>
           )}
         </button>
+        {tab==='units' && <button type="button" aria-pressed={hierarchical} disabled={hasFilters}
+          title={hasFilters ? 'Bỏ bộ lọc để xem phân cấp' : undefined}
+          onClick={()=>{setTree(!tree);setPage(1)}}>{hierarchical?'Xem bảng phẳng':'Xem phân cấp'}</button>}
       </div>
-      {tab==='units' && <div className="actions">
-        <button type="button" className="button" aria-pressed={hierarchical} disabled={hasFilters}
-          onClick={()=>{setTree(!tree);setPage(1)}}>{hierarchical?'Xem bảng phẳng':'Xem phân cấp'}</button>
-        {hasFilters && <small>Bỏ bộ lọc để xem phân cấp.</small>}
-      </div>}
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
         <Search
           size="large"
