@@ -108,6 +108,7 @@ export function Roles() {
   const action = useAction();
   const [tab, setTab] = useState<'assignments' | 'catalog'>('assignments');
   const [grant, setGrant] = useState(false);
+  const [permissionSearch,setPermissionSearch]=useState('');
   const [roleEditor, setRoleEditor] = useState<{ id?: string; code: string; name: string; description: string; permissions: string[] } | null>(null);
   const permissionCatalog = useResource(roleEditor ? 'system-roles/permissions/catalog' : null, loadPermissionCatalog);
   const [form, setForm] = useState(blankForm);
@@ -187,6 +188,7 @@ export function Roles() {
     <>
       {tab === 'catalog' && <button type="button" className="button" onClick={() => {
         action.setError('');
+        setPermissionSearch('');
         setRoleEditor({ code: '', name: '', description: '', permissions: [] });
       }}>Tạo vai trò</button>}
       <HelpPopover label="Cách quản lý vai trò và quyền">
@@ -516,6 +518,7 @@ export function Roles() {
                   {selectedRole.code.startsWith('CUSTOM_') && <div className="actions">
                     <button type="button" className="button" onClick={() => {
                       action.setError('');
+                      setPermissionSearch('');
                       setRoleEditor({ id: selectedRole.id, code: selectedRole.code, name: selectedRole.name, description: selectedRole.description ?? '', permissions: selectedRole.permissions.map((item) => item.code) });
                     }}>Sửa vai trò</button>
                     <button type="button" className="button" disabled={action.busy} onClick={async () => {
@@ -560,15 +563,23 @@ export function Roles() {
               <textarea maxLength={500} value={roleEditor.description} onChange={(event) => setRoleEditor({ ...roleEditor, description: event.target.value })} />
             </label>
             <fieldset disabled={action.busy || permissionCatalog.loading}>
-              <legend>Quyền có thể cấp</legend>
-              {permissionCatalog.data?.filter((item) => item.assignable).map((item) => (
+              <legend>Quyền có thể cấp · Đã chọn {roleEditor.permissions.length}</legend>
+              <input aria-label="Tìm quyền" type="search" placeholder="Tên hoặc mã quyền" value={permissionSearch} onChange={e=>setPermissionSearch(e.target.value)}/>
+              <div className="role-permission-options">
+              {Object.entries(Object.groupBy((permissionCatalog.data ?? []).filter(item=>item.assignable &&
+                (item.name+' '+item.code).toLowerCase().includes(permissionSearch.trim().toLowerCase())),item=>{
+                  const groups:Record<string,string>={FORM:'Biểu mẫu',WORKFLOW:'Quy trình',TASK:'Nhiệm vụ',REQUEST:'Yêu cầu',USER:'Nhân sự',ROLE:'Vai trò',ORGANIZATION:'Cơ cấu',AUDIT:'Nhật ký',METRICS:'Báo cáo',SLA:'Thời hạn'};
+                  return groups[item.code.split('_')[0]] || 'Khác';
+                })).map(([group,items])=><section key={group}><strong>{group}</strong>
+                {items?.map((item) => (
                 <label className="checkbox-label" key={item.code}>
                   <input type="checkbox" checked={roleEditor.permissions.includes(item.code)} onChange={(event) => {
                     const permissions = event.target.checked ? [...roleEditor.permissions, item.code] : roleEditor.permissions.filter((code) => code !== item.code);
                     setRoleEditor({ ...roleEditor, permissions });
                   }} /> {item.name}
                 </label>
-              ))}
+              ))}</section>)}
+              </div>
             </fieldset>
             <ErrorBox message={action.error || permissionCatalog.error} />
             <div className="modal-actions">
