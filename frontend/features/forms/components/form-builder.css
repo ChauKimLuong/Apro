@@ -1145,3 +1145,12 @@
   .form-studio .studio-layout-controls { gap:2px; }
   .form-studio .studio-layout-controls .icon-button { width:32px; }
 }
+
+.form-studio .studio-header [hidden]{display:none}
+.form-studio .studio-document-name h1{max-width:100%;margin:0}
+@container (min-width:1160px) and (max-width:1380px){
+.form-studio .studio-header{gap:8px;padding-inline:10px}
+.form-studio .studio-header-actions .button{padding-inline:9px;font-size:13px}
+.form-studio .studio-header-actions{gap:6px}
+.form-studio .studio-view-tabs button{padding-inline:10px}
+}

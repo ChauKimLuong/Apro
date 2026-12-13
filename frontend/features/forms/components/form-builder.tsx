@@ -408,7 +408,7 @@ export function FormBuilder({ id }: { id?: string }) {
                   <button
                     type="button"
                     className="studio-title-button"
-                    title="Chỉnh sửa thông tin biểu mẫu"
+                    title={name || "Chỉnh sửa thông tin biểu mẫu"}
                     aria-haspopup="dialog"
                     onClick={(e) => openFormInfo(e.currentTarget)}
                   >
@@ -529,7 +529,7 @@ export function FormBuilder({ id }: { id?: string }) {
               </button>
               <button
                 ref={componentsToggle}
-                hidden={studioView !== 'fields'}
+                hidden={studioView !== 'fields' || layout.components}
                 type="button"
                 className="icon-button"
                 aria-label={layout.components ? 'Thu gọn bảng Thành phần' : 'Mở bảng Thành phần'}
@@ -542,7 +542,7 @@ export function FormBuilder({ id }: { id?: string }) {
               </button>
               <button
                 ref={propertiesToggle}
-                hidden={studioView !== 'fields'}
+                hidden={studioView !== 'fields' || layout.properties}
                 type="button"
                 className="icon-button"
                 aria-label={layout.properties ? 'Thu gọn bảng Thuộc tính' : 'Mở bảng Thuộc tính'}
