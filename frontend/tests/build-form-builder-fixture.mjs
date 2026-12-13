@@ -23,7 +23,7 @@ await build({
         }));
         build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
           contents:
-            'const router={push(){},replace(){},refresh(){},prefetch(){}};export const useRouter=()=>router;',
+            'const router={push(){},replace(){},refresh(){},prefetch(){}};export const useRouter=()=>router;export const usePathname=()=>"/forms/new";',
           loader: 'js',
         }));
       },
