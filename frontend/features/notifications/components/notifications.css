@@ -60,7 +60,7 @@
 }
 .notice-unread-label {
   color: var(--primary);
-  font-size: 11px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .notice-unread-label::before {
@@ -80,7 +80,7 @@
 }
 .notice-content time {
   color: #7a8ba0;
-  font-size: 11px;
+  font-size: 13px;
 }
 .notice-arrow {
   align-self: center;
@@ -103,3 +103,4 @@
     transition: none;
   }
 }
+.notice-row.is-unread{box-shadow:inset 4px 0 0 var(--primary)}
