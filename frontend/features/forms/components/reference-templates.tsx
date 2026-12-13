@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Empty, ErrorBox, Loading } from '@/components/shared';
 import { loadActiveTemplate, loadActiveTemplates } from '../catalog';
 import { useAction } from '@/components/shared/use-action';
@@ -15,6 +16,7 @@ export function ReferenceTemplates({
 }) {
   const { data, loading, error, reload } = useResource<Template[]>('active', loadActiveTemplates);
   const action = useAction();
+  const [query,setQuery]=useState('');
   if (loading) return <Loading />;
   if (error)
     return (
@@ -25,13 +27,17 @@ export function ReferenceTemplates({
         </button>
       </>
     );
-  const templates = (data ?? []).filter((template) => template.id !== excludeId);
+  const templates = (data ?? []).filter((template) => template.id !== excludeId &&
+    (template.name+' '+template.code).toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')));
   return (
     <div className="studio-reference-templates">
       <ErrorBox message={action.error} />
       <p>
         Dùng một mẫu từ Thư viện biểu mẫu để sao chép trường và thiết lập bản in vào bản đang soạn.
       </p>
+      <label className="field-label">Tìm mẫu tham khảo
+        <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tên hoặc mã biểu mẫu" />
+      </label>
       {templates.length ? (
         <div className="studio-reference-grid">
           {templates.map((template) => (
@@ -45,8 +51,8 @@ export function ReferenceTemplates({
         </div>
       ) : (
         <Empty
-          title="Chưa có mẫu để tham khảo"
-          description="Bạn có thể tiếp tục tự thiết kế biểu mẫu."
+          title={query ? 'Không tìm thấy mẫu phù hợp' : 'Chưa có mẫu để tham khảo'}
+          description={query ? 'Thử tên khác hoặc xóa từ khóa.' : 'Bạn có thể tiếp tục tự thiết kế biểu mẫu.'}
         />
       )}
       <div className="modal-actions">
