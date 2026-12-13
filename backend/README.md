@@ -12,6 +12,8 @@ Trao đổi trong đơn dành cho người gửi và người xử lý có quy�
 
 Sau khi chạy migration và `npm run build`, dùng `npm run seed:catalog` để bổ sung các đơn vị, chức danh, mẫu dựng sẵn, quyền và vai trò mặc định. Lệnh đồng bộ tên, mô tả và bổ sung quyền còn thiếu của vai trò chuẩn. Vai trò tùy chỉnh và các phân công hiện có được giữ nguyên. Lệnh không tạo tài khoản, không đặt lại mật khẩu và không tạo lịch sử nghiệp vụ giả.
 
+Sau khi build và đồng bộ danh mục, chạy `npm run seed:requesters` để bổ sung REQUESTER cho phân công chính đang hiệu lực thuộc loại OFFICIAL. Lệnh giữ nguyên các quyền đã hết hạn hoặc bị thu hồi, bỏ qua vai trò bị tắt hoặc có bộ quyền khác mặc định.
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>
