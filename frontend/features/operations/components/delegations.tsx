@@ -250,11 +250,6 @@ export function Delegations() {
                 <button type="button" className="button" onClick={clearFilters}>
                   Xóa bộ lọc
                 </button>
-              ) : editable ? (
-                <button type="button" className="button primary" onClick={create}>
-                  <TbPlus size={18} aria-hidden="true" />
-                  Tạo lịch ủy quyền
-                </button>
               ) : undefined
             }
           />
@@ -348,7 +343,7 @@ export function Delegations() {
               {!people.loading && !people.error && !people.data?.length && (
                 <p className="helper">Chưa có nhân sự phù hợp để nhận ủy quyền.</p>
               )}
-              <div className="form-fields">
+              <div className="delegation-dates">
                 <DateTimePicker
                   label="Bắt đầu"
                   required
@@ -364,6 +359,13 @@ export function Delegations() {
                   showErrors={showDateTimeErrors}
                   onChange={setEnds}
                 />
+                <small role="status">{(() => {
+                  const start=parseLocalDateTime(starts),end=parseLocalDateTime(ends);
+                  if (!start || !end) return 'Thời lượng tối đa 90 ngày.';
+                  const minutes=(end.getTime()-start.getTime())/60000;
+                  return minutes<=0 ? 'Kết thúc phải sau thời điểm bắt đầu.' : minutes>129600 ? 'Vượt giới hạn 90 ngày.' :
+                    'Thời lượng '+Math.floor(minutes/1440)+' ngày '+Math.floor(minutes%1440/60)+' giờ '+minutes%60+' phút';
+                })()}</small>
               </div>
               <label className="field-label">
                 Lý do ủy quyền *

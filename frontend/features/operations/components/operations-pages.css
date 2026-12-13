@@ -329,3 +329,4 @@
     transition: none;
   }
 }
+.delegation-dates {display:grid;gap:12px;min-width:0}.delegation-dates small{color:var(--muted);font-size:13px}
