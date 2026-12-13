@@ -1,6 +1,7 @@
 'use client';
 
 import { Empty, ErrorBox, Loading, Pagination, Search } from '@/components/shared';
+import { DatePicker } from '@/components/shared/date-picker';
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
@@ -65,7 +66,7 @@ const detailLabels: Record<string, string> = {
 
 const isId = (key:string) => /Id$/.test(key);
 const auditTime = (value:string) => new Intl.DateTimeFormat('vi-VN',{
-  dateStyle:'short', timeStyle:'medium',timeZone:'Asia/Ho_Chi_Minh',
+  year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Asia/Ho_Chi_Minh',
 }).format(new Date(value));
 function detailValue(key:string,value:string) {
   if (/^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value))) return auditTime(value);
@@ -153,7 +154,9 @@ export function Audit() {
         <summary>Lọc theo người thao tác và ngày {actor || day ? '· Đang áp dụng' : ''}</summary>
         <div className="actions">
           <label className="field-label">Người thao tác<input maxLength={120} type="search" value={actor} placeholder="Họ tên" onChange={e=>{setActor(e.target.value);setPage(1)}} /></label>
-          <label className="field-label">Ngày hoạt động (giờ Việt Nam)<input type="date" value={day} onChange={e=>{setDay(e.target.value);setPage(1)}} /></label>
+          <div className="field-label"><label htmlFor="audit-day">Ngày hoạt động (giờ Việt Nam)</label>
+            <DatePicker id="audit-day" value={day} onChange={value=>{setDay(value);setPage(1)}}/>
+          </div>
         </div>
       </details>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhật ký">

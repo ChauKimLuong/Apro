@@ -672,7 +672,7 @@ export function Roles() {
                 </label>
                 <div className="field-label">
                   <label htmlFor="grant-expiry">Ngày hết hiệu lực</label>
-                  <DatePicker id="grant-expiry" value={form.validUntil} triggerLabel="Ngày hết hiệu lực"
+                  <DatePicker id="grant-expiry" value={form.validUntil}
                     onChange={value=>setForm({...form,validUntil:value})}/>
                   {form.validUntil && <button className="button" type="button" onClick={()=>setForm({...form,validUntil:''})}>Xóa ngày</button>}
                   <small>{form.validUntil && form.validUntil<minDate ? 'Chọn từ ngày mai trở đi.' : 'Để trống nếu cấp không thời hạn.'}</small>
