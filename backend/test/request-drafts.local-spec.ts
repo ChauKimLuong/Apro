@@ -3203,6 +3203,7 @@ describe('Request drafts (local e2e)', () => {
 
     await approveTask('dung', (await findTask(id, 'dung')).id, {
       comment: 'Ghi chú duyệt nội bộ',
+      feedback: 'Đồng ý đề xuất',
     })
       .expect(200)
       .expect(({ body }: { body: unknown }) => {
@@ -3278,6 +3279,7 @@ describe('Request drafts (local e2e)', () => {
         },
       ],
     });
+    expect(progress.text).toContain('Đồng ý đề xuất');
     expect(progress.text).not.toContain('Ghi chú duyệt nội bộ');
     expect(progress.text).not.toMatch(/"formData"|"email"|"decisionComment"/);
 

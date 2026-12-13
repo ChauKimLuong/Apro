@@ -547,6 +547,7 @@ export class RequestsRepository {
                     status: true,
                     decidedAt: true,
                     decisionComment: true,
+                    feedback: true,
                     ...historyFields,
                     assignee: { select: approvalAssigneeSelect },
                   },

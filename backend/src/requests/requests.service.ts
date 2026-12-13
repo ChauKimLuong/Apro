@@ -215,7 +215,7 @@ export class RequestsService {
             tasks: (run?.tasks ?? []).map((task) => ({
               ...formatApprovalAssignee(task.assignee),
               ...describeDelegation(task),
-              ...(task.delegation && { decisionComment: task.decisionComment }),
+              ...(task.feedback && { feedback: task.feedback }),
               status: task.status,
               decidedAt: task.decidedAt,
               rejectionReason:
