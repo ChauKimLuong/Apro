@@ -104,7 +104,7 @@ export function People() {
     <>
       <HelpPopover label="Cách quản lý nhân sự và phân công">
         Mở hồ sơ nhân sự để xem vị trí công tác, quản lý trực tiếp và lịch sử phân công. Sau khi tạo
-        tài khoản, thêm phân công rồi cấp vai trò để nhân sự sử dụng hệ thống.
+        tài khoản, thêm phân công chính thức làm phân công chính để nhận quyền gửi yêu cầu mặc định.
       </HelpPopover>
       {can(actor, 'USER_CREATE') && (
         <button
@@ -372,7 +372,7 @@ export function People() {
                     }
                   } else await saveAssignment(form);
                   people.reload();
-                }, 'Đã tạo phân công. Cấp vai trò trong mục Vai trò & quyền để nhân sự sử dụng hệ thống.')
+                }, 'Đã tạo phân công. Kiểm tra quyền gửi yêu cầu và cấp thêm vai trò nếu cần.')
               )
                 setMode('detail');
             }}
@@ -511,7 +511,7 @@ export function People() {
             ) : (
               <Empty
                 title="Chưa có phân công"
-                description="Thêm phân công trước khi cấp vai trò và đăng nhập."
+                description="Thêm phân công chính để nhân sự đăng nhập và nhận quyền theo vai trò."
               />
             )}
             <ErrorBox message={action.error} />

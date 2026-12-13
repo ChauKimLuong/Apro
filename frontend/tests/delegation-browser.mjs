@@ -47,21 +47,14 @@ async function post(page, person, path, data) {
   );
   return response.json();
 }
-let grant, schedule, dung;
+let schedule, dung;
 try {
   const wf = await db.workflow.findFirstOrThrow({
     where: { status: 'ACTIVE', templateRevision: { fields: { some: { key: 'so_ngay' } } } },
     orderBy: { createdAt: 'desc' },
   });
   const role = await db.systemRole.findUniqueOrThrow({ where: { code: 'REQUESTER' } });
-  grant = await db.roleAssignment.create({
-    data: {
-      employeeAssignmentId: ids.minh,
-      systemRoleId: role.id,
-      scopeType: 'ORGANIZATIONAL_UNIT',
-      validFrom: new Date(),
-    },
-  });
+  assert(await db.roleAssignment.findFirst({where: { employeeAssignmentId: ids.minh, systemRoleId: role.id, revokedAt: null }}), "Run seed:requesters before testing");
   const ha = await login('ha', 1366);
   dung = await login('dung', 1920);
   const minh = await login('minh', 1366);
@@ -128,7 +121,6 @@ try {
         where: { id: schedule.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-    if (grant) await db.roleAssignment.delete({ where: { id: grant.id } });
   } finally {
     await browser.close();
     await db.$disconnect();
