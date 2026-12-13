@@ -64,13 +64,13 @@ export function RequestTable({
                   </td>
                 )}
                 <td>
-                  <Badge status={r.status} />
+                  <Badge status={r.blocked ? 'BLOCKED' : r.status} />
                   {r.currentStep && <span className="subtext">{r.currentStep}</span>}
                   {r.dueAt && <span className="subtext">Hạn {fmtDate(r.dueAt,true)}</span>}
                 </td>
                 {showApprover && (
                   <td className="request-approver">
-                    {r.status === 'PENDING' ? r.approver_name || 'Xem tiến trình' : '—'}
+                    {r.blocked ? 'Chưa thể phân công' : r.status === 'PENDING' ? r.approver_name || 'Xem tiến trình' : '—'}
                   </td>
                 )}
                 <td className="nowrap muted">{fmtDate(r.created_at)}</td>
@@ -99,13 +99,13 @@ export function RequestTable({
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <div className="request-card-meta">
-              <Badge status={request.status} />
+              <Badge status={request.blocked ? 'BLOCKED' : request.status} />
               <span className="muted">{fmtDate(request.created_at)}</span>
             </div>
             {!compact && (
               <p className="subtext">{request.requester_name} · {request.unit_name}</p>
             )}
-            {showApprover && request.status === 'PENDING' && (
+            {showApprover && !request.blocked && request.status === 'PENDING' && (
               <p className="subtext">Đang chờ duyệt · {request.approver_name || 'Đang phân công'}</p>
             )}
           </li>

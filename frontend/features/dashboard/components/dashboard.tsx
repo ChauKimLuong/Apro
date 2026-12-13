@@ -130,7 +130,7 @@ export function Dashboard() {
                   </Link>
                   {!approver && (
                     <div className={styles.queueStatus}>
-                      <Badge status={request.status} />
+                      <Badge status={request.blocked ? 'BLOCKED' : request.status} />
                     </div>
                   )}
                 </li>
@@ -233,7 +233,7 @@ export function Dashboard() {
                     </td>
                     <td className={styles.sender}>{request.requester_name}</td>
                     <td>
-                      <Badge status={request.status} />
+                      <Badge status={request.blocked ? 'BLOCKED' : request.status} />
                     </td>
                     <td className={styles.date}>{fmtDate(request.created_at)}</td>
                     <td>
