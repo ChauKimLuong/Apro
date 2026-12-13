@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 // Adapted from Lucian UX/UI Prompt #378 · MIT License (c) 2026 Seokwoooo.
 // https://lucianlabs.dev/uxui-prompt/#378
-const WORDS = ['MỌI YÊU CẦU', 'ĐÚNG QUY TRÌNH', 'RÕ TIẾN ĐỘ'];
+const WORDS = ['DUYỆT ĐƠN NHANH', 'ĐÚNG QUY TRÌNH', 'RÕ TIẾN ĐỘ'];
 
 export default function ParticleHeading() {
   const heading = useRef<HTMLHeadingElement>(null),
