@@ -141,7 +141,7 @@ export function WorkflowMetrics() {
   const pageActions = (
     <>
       <HelpPopover label="Cách đọc báo cáo thời hạn">
-        Kiểm tra hạn ngay chạy kiểm tra thời hạn. Làm mới chỉ tải lại số liệu.
+        Làm mới chỉ tải lại số liệu.
         Báo cáo tính theo lượt chạy bước trong khoảng ngày đã áp dụng, không tính bước bỏ qua hoặc đã hủy. Trung
         bình và p95 chỉ tính bước đã kết thúc; p95 là mốc mà 95% lượt hoàn tất không vượt quá. Thời
         gian chờ dài nhất chỉ tính bước đang chạy.
@@ -151,6 +151,7 @@ export function WorkflowMetrics() {
           type="button"
           className="button"
           disabled={action.busy || report.loading}
+          title="Kiểm tra thời hạn và lịch ủy quyền trước khi tải lại số liệu"
           onClick={() =>
             action.run(async () => {
               await api('operations/sla/run', 'POST');
