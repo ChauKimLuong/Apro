@@ -136,3 +136,4 @@
 .audit-results > .empty {
   padding: 56px 24px;
 }
+.audit-more{font-size:14px;color:var(--text);padding:6px 12px}.audit-more summary{cursor:pointer}.audit-more .actions{margin-block:12px;align-items:end}.audit-more input{min-height:40px}

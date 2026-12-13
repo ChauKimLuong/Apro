@@ -6,10 +6,9 @@ import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
-import { fmtDate } from '@/lib/format';
 import { downloadCsv } from '@/lib/format/csv';
 import { requestReference } from '@/features/requests/api';
-import { eventLabels } from '@/lib/format/labels';
+import { eventLabels, statusLabels } from '@/lib/format/labels';
 import { TbClock, TbDownload, TbGitBranch, TbShieldCheck } from 'react-icons/tb';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -31,7 +30,7 @@ type AuditPage = { items: AuditLog[]; total: number; page: number; pageSize: num
 
 async function loadAudit(path: string, signal?: AbortSignal): Promise<AuditPage> {
   const params = new URLSearchParams(path);
-  for (const key of ['event', 'requestId']) if (!params.get(key)) params.delete(key);
+  for (const key of ['event', 'requestId', 'actor', 'day']) if (!params.get(key)) params.delete(key);
   type Row = {
     id: string; actorName: string; eventType: string; occurredAt: string;
     canOpenRequest: boolean; requestId: string | null; templateName: string | null; details: AuditLog['details'];
@@ -64,8 +63,20 @@ const detailLabels: Record<string, string> = {
   name: 'Tên',
 };
 
+const isId = (key:string) => /Id$/.test(key);
+const auditTime = (value:string) => new Intl.DateTimeFormat('vi-VN',{
+  dateStyle:'short', timeStyle:'medium',timeZone:'Asia/Ho_Chi_Minh',
+}).format(new Date(value));
+function detailValue(key:string,value:string) {
+  if (/^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value))) return auditTime(value);
+  if (['status','decision','previousStatus','from','to'].includes(key))
+    return value==='REVISION_REQUESTED' ? 'Yêu cầu bổ sung' : statusLabels[value] ?? value;
+  return value;
+}
+
 export function Audit() {
   const [page, setPage] = useState(1),
+    [actor,setActor] = useState(''), [day,setDay] = useState(''),
     [event, setEvent] = useState(''),
     [search, setSearch] = useState(()=>typeof window==='undefined' ? '' : new URLSearchParams(window.location.search).get('requestId') ?? ''),
     [query, setQuery] = useState('');
@@ -79,16 +90,17 @@ export function Audit() {
   }, [search]);
   const validRequest = /^YC-[0-9a-f]{8}$/i.test(query) || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query);
   const resource = useResource<AuditPage>(!query || validRequest
-    ? new URLSearchParams({ page: String(page), event, requestId: query }).toString()
+    ? new URLSearchParams({ page: String(page), event, actor, day, requestId: query }).toString()
     : null, loadAudit);
   const loading = resource.loading || search.trim() !== query;
-  const hasFilters = Boolean(query || search.trim() || event);
+  const hasFilters = Boolean(actor || day || query || search.trim() || event);
   useEffect(() => {
     if (resource.loading || resource.error || !resource.data) return;
     const last = Math.max(1, Math.ceil(resource.data.total / resource.data.pageSize));
     if (page > last) setPage(last);
   }, [resource.data, resource.loading, resource.error, page]);
   function clearFilters() {
+    setActor(''); setDay('');
     setSearch('');
     setQuery('');
     setEvent('');
@@ -99,7 +111,7 @@ export function Audit() {
       const rows: AuditLog[] = [];
       let next = 1;
       while (true) {
-        const result = await loadAudit(new URLSearchParams({ page: String(next++), event, requestId: query }).toString());
+        const result = await loadAudit(new URLSearchParams({ page: String(next++), event, actor, day, requestId: query }).toString());
         rows.push(...result.items);
         if (rows.length >= result.total || !result.items.length) break;
       }
@@ -107,7 +119,7 @@ export function Audit() {
         'apro-nhat-ky.csv',
         ['Thời gian', 'Người thao tác', 'Sự kiện', 'Mã yêu cầu', 'Biểu mẫu', 'Chi tiết'],
         rows.map((log) => [
-          fmtDate(log.occurred_at, true),
+          auditTime(log.occurred_at),
           log.actor_name,
           eventLabels[log.event_type] || log.event_type,
           log.request_code,
@@ -137,6 +149,13 @@ export function Audit() {
     <section className="directory-page workspace-list activity-audit" aria-label="Nhật ký hoạt động">
       <h1 className="sr-only">Nhật ký hoạt động</h1>
       <ErrorBox message={resource.error || action.error || (query && !validRequest ? 'Nhập mã dạng YC-1234ABCD hoặc ID đầy đủ của đơn.' : '')} />
+      <details className="audit-more">
+        <summary>Lọc theo người thao tác và ngày {actor || day ? '· Đang áp dụng' : ''}</summary>
+        <div className="actions">
+          <label className="field-label">Người thao tác<input maxLength={120} type="search" value={actor} placeholder="Họ tên" onChange={e=>{setActor(e.target.value);setPage(1)}} /></label>
+          <label className="field-label">Ngày hoạt động (giờ Việt Nam)<input type="date" value={day} onChange={e=>{setDay(e.target.value);setPage(1)}} /></label>
+        </div>
+      </details>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhật ký">
         <Search
           size="large"
@@ -201,7 +220,7 @@ export function Audit() {
                   <div className="audit-event-content">
                     <div className="audit-event-heading">
                       <h3>{eventLabels[log.event_type] || log.event_type}</h3>
-                      <time dateTime={log.occurred_at}>{fmtDate(log.occurred_at, true)}</time>
+                      <time dateTime={log.occurred_at}>{auditTime(log.occurred_at)}</time>
                     </div>
                     <div className="audit-event-meta">
                       <strong>{String(log.details?.actingName ?? log.actor_name ?? 'Hệ thống')}</strong>
@@ -223,7 +242,7 @@ export function Audit() {
                       <details className="audit-event-details">
                         <summary>Xem chi tiết sự kiện</summary>
                         <dl>
-                          {Object.entries(log.details).map(([key, value]) => (
+                          {Object.entries(log.details).filter(([key])=>!isId(key)).map(([key, value]) => (
                             <div key={key}>
                               <dt>{detailLabels[key] || key}</dt>
                               <dd>
@@ -232,12 +251,18 @@ export function Audit() {
                                 ) : typeof value === 'object' ? (
                                   <pre>{JSON.stringify(value, null, 2)}</pre>
                                 ) : (
-                                  String(value)
+                                  detailValue(key,String(value))
                                 )}
                               </dd>
                             </div>
                           ))}
                         </dl>
+                        {Object.keys(log.details).some(isId) && <details>
+                          <summary>Dữ liệu kỹ thuật</summary>
+                          <dl>{Object.entries(log.details).filter(([key])=>isId(key)).map(([key,value])=>
+                            <div key={key}><dt>{detailLabels[key] || key}</dt><dd><code>{String(value)}</code>
+                            <button type="button" className="button" onClick={()=>action.run(()=>navigator.clipboard.writeText(String(value)), 'Đã sao chép mã.')}>Sao chép</button></dd></div>)}</dl>
+                        </details>}
                       </details>
                     )}
                   </div>
