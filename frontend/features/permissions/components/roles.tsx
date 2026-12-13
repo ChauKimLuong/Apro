@@ -1,5 +1,6 @@
 'use client';
 
+import { DatePicker } from '@/components/shared/date-picker';
 import { useState } from 'react';
 import { TbChevronRight, TbCircleCheck, TbPlus, TbShieldCheck, TbUsers } from 'react-icons/tb';
 import {
@@ -192,7 +193,7 @@ export function Roles() {
         Vai trò tập hợp các quyền sử dụng hệ thống. Cấp vai trò cho phân công đang hoạt động, với
         phạm vi và thời hạn cụ thể. Thu hồi vai trò để ngừng các quyền được cấp từ vai trò đó.
       </HelpPopover>
-      <button
+      {tab === 'assignments' && <button
         type="button"
         className="button primary"
         disabled={
@@ -205,7 +206,7 @@ export function Roles() {
       >
         <TbPlus size={18} aria-hidden="true" />
         Cấp vai trò
-      </button>
+      </button>}
     </>
   );
   return (
@@ -583,7 +584,7 @@ export function Roles() {
             className="directory-dialog-form roles-grant-form"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (duplicate || action.busy || !formRole?.is_active || !formAssignment) return;
+              if ((form.validUntil && form.validUntil < minDate) || duplicate || action.busy || !formRole?.is_active || !formAssignment) return;
               if (
                 await action.run(async () => {
                   await api('employee-assignments/' + form.assignmentId + '/role-assignments', 'POST', {
@@ -658,16 +659,13 @@ export function Roles() {
                           : 'Phạm vi theo đơn vị của phân công được chọn.'}
                   </small>
                 </label>
-                <label className="field-label">
-                  Ngày hết hiệu lực
-                  <input
-                    type="date"
-                    min={minDate}
-                    value={form.validUntil}
-                    onChange={(event) => setForm({ ...form, validUntil: event.target.value })}
-                  />
-                  <small>Để trống nếu cấp không thời hạn.</small>
-                </label>
+                <div className="field-label">
+                  <label htmlFor="grant-expiry">Ngày hết hiệu lực</label>
+                  <DatePicker id="grant-expiry" value={form.validUntil} triggerLabel="Ngày hết hiệu lực"
+                    onChange={value=>setForm({...form,validUntil:value})}/>
+                  {form.validUntil && <button className="button" type="button" onClick={()=>setForm({...form,validUntil:''})}>Xóa ngày</button>}
+                  <small>{form.validUntil && form.validUntil<minDate ? 'Chọn từ ngày mai trở đi.' : 'Để trống nếu cấp không thời hạn.'}</small>
+                </div>
               </div>
             </fieldset>
             {formRole && formAssignment && (
@@ -698,7 +696,7 @@ export function Roles() {
               </button>
               <button
                 className="button primary"
-                disabled={action.busy || duplicate || !formRole || !formAssignment}
+                disabled={!!(form.validUntil && form.validUntil < minDate) || action.busy || duplicate || !formRole || !formAssignment}
               >
                 {action.busy ? 'Đang cấp vai trò…' : 'Cấp vai trò'}
               </button>
