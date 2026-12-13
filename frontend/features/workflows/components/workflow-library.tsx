@@ -135,7 +135,7 @@ export function WorkflowLibrary({
                   <div className="workflow-catalog-facts">
                     <span>
                       <TbListDetails size={16} aria-hidden="true" />
-                      {steps.length} bước xử lý
+                      {item.status === 'ACTIVE' ? 'Đang dùng' : item.status === 'DRAFT' ? 'Bản nháp' : 'Đã ngừng'} · {steps.length} bước
                     </span>
                     <span>
                       <TbVersions size={16} aria-hidden="true" />
@@ -184,7 +184,7 @@ export function WorkflowLibrary({
                     disabled={busy || !available}
                     onClick={() => onOpen(item.id)}
                   >
-                    {item.status==='ACTIVE' ? 'Xem bản đang dùng' : canEdit && item.status==='DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
+                    {item.status==='ACTIVE' ? `Xem bản đang dùng v${item.published_version} · ${steps.length} bước` : canEdit && item.status==='DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
                     <TbArrowRight size={17} aria-hidden="true" />
                   </button>
                 </article>
