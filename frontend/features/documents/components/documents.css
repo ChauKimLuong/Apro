@@ -727,3 +727,5 @@
     overflow: visible !important;
   }
 }
+.document-paper .document-heading h2 { text-wrap:balance; overflow-wrap:anywhere }
+.studio-print-preview header {flex-wrap:wrap;gap:8px}

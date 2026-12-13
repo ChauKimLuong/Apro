@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { TbFileDescription, TbPrinter } from 'react-icons/tb';
 import { Modal } from '@/components/shared';
 import './document-preview.css';
+import { ZoomControls } from './zoom-controls';
 import { DocumentViewport } from './document-viewport';
 import { printDocument } from '../print-document';
 import { DocumentAppearance, DocumentInkSelect, type DocumentInkMode } from './document-appearance';
@@ -64,37 +65,7 @@ export function DocumentPreview({
             {activeView.printable && (
               <>
                 <DocumentInkSelect value={inkMode} onChange={setInkMode} />
-                <span className="document-zoom-buttons">
-                  <button
-                    type="button"
-                    className="button"
-                    aria-pressed={zoom === 'fit'}
-                    onClick={() => setZoom('fit')}
-                  >
-                    Vừa khung
-                  </button>
-                  <button
-                    type="button"
-                    className="button"
-                    aria-label="Thu nhỏ tài liệu"
-                    onClick={() =>
-                      setZoom(Math.max(0.25, (typeof zoom === 'number' ? zoom : 0.75) - 0.1))
-                    }
-                  >
-                    −
-                  </button>
-                  <span>{zoom === 'fit' ? 'A4' : `${Math.round(zoom * 100)}%`}</span>
-                  <button
-                    type="button"
-                    className="button"
-                    aria-label="Phóng to tài liệu"
-                    onClick={() =>
-                      setZoom(Math.min(1.5, (typeof zoom === 'number' ? zoom : 0.75) + 0.1))
-                    }
-                  >
-                    +
-                  </button>
-                </span>
+                <ZoomControls zoom={zoom} setZoom={setZoom}/>
               </>
             )}
             <button
