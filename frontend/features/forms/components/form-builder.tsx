@@ -160,9 +160,10 @@ export function FormBuilder({ id }: { id?: string }) {
   function toggleLayout(panel: keyof typeof layout) {
     const next = { ...layout, [panel]: !layout[panel] };
     setLayout(next);
-    if (!next[panel]) {
-      (panel === 'components' ? componentsToggle : propertiesToggle).current?.focus();
-    }
+    requestAnimationFrame(() => {
+      if (!next[panel]) (panel === 'components' ? componentsToggle : propertiesToggle).current?.focus();
+      else document.querySelector<HTMLButtonElement>('#studio-'+panel+' button')?.focus();
+    });
     try {
       sessionStorage.setItem('orva:form-studio-layout', JSON.stringify(next));
     } catch {}
