@@ -166,19 +166,19 @@ export function Notifications() {
         ) : (
           <Empty
             title={
-              query
+              (query || kind)
                 ? 'Không tìm thấy thông báo'
                 : filter === 'unread'
                   ? 'Bạn đã đọc hết thông báo'
                   : 'Chưa có thông báo'
             }
             description={
-              query
-                ? 'Thử từ khóa khác để tìm lại thông báo.'
+              (query || kind)
+                ? 'Thử từ khóa khác hoặc chọn tất cả nội dung.'
                 : 'Khi có cập nhật về yêu cầu hoặc công việc, thông báo sẽ xuất hiện tại đây.'
             }
             action={
-              query && (
+              (query || kind) && (
                 <button
                   type="button"
                   className="button"
@@ -187,7 +187,7 @@ export function Notifications() {
                     setPage(1);
                   }}
                 >
-                  Xóa từ khóa
+                  Xóa bộ lọc
                 </button>
               )
             }
