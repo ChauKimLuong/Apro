@@ -254,11 +254,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
                     : 'Chọn biểu mẫu và tạo yêu cầu đầu tiên của bạn.'
               }
               action={
-                hasFilters ? (
-                  <button type="button" className="button" onClick={clearFilters}>
-                    Xóa bộ lọc
-                  </button>
-                ) : !inbox && can(actor, 'REQUEST_CREATE') ? (
+                !hasFilters && !inbox && can(actor, 'REQUEST_CREATE') ? (
                   <Link href="/requests/new" className="button primary">
                     <Plus size={18} aria-hidden="true" />
                     Tạo yêu cầu

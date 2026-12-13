@@ -161,3 +161,4 @@
     padding: 40px 18px;
   }
 }
+.request-table tbody tr{cursor:pointer}

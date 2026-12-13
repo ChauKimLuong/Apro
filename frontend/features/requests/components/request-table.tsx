@@ -34,9 +34,9 @@ export function RequestTable({
           <thead>
             <tr>
               <th>Yêu cầu</th>
-              {!compact && <th>Người gửi</th>}
+              {!compact && <th>{showApprover ? 'Bước hiện tại' : 'Người gửi'}</th>}
               <th>Trạng thái</th>
-              {showApprover && <th>Đang chờ duyệt</th>}
+              {showApprover && <th>Người xử lý</th>}
               <th>Ngày tạo</th>
               <th>
                 <span className="sr-only">Chi tiết</span>
@@ -45,14 +45,18 @@ export function RequestTable({
           </thead>
           <tbody>
             {items.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} onClick={event=>{
+                if(event.defaultPrevented || event.ctrlKey || event.metaKey || window.getSelection()?.toString() ||
+                  (event.target as HTMLElement).closest('a,button,input')) return;
+                event.currentTarget.querySelector<HTMLAnchorElement>('a.table-title')?.click();
+              }}>
                 <td>
                   <Link className="table-title" href={detailHref(r.id)}>
                     {r.form_name}
                   </Link>
                   <span className="subtext mono">{r.request_code || 'Chưa cấp mã · Bản nháp'}</span>
                 </td>
-                {!compact && (
+                {!compact && (showApprover ? <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : '—')}</td> : (
                   <td>
                     <div className="person-cell">
                       <Avatar name={r.requester_name} small />
@@ -62,10 +66,10 @@ export function RequestTable({
                       </div>
                     </div>
                   </td>
-                )}
+                ))}
                 <td>
                   <Badge status={r.blocked ? 'BLOCKED' : r.status} />
-                  {r.currentStep && <span className="subtext">{r.currentStep}</span>}
+                  {!showApprover && r.currentStep && <span className="subtext">{r.currentStep}</span>}
                   {r.dueAt && <span className="subtext">Hạn {fmtDate(r.dueAt,true)}</span>}
                 </td>
                 {showApprover && (

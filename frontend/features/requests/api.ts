@@ -57,7 +57,7 @@ type TaskResponse = {
   canApprove: boolean;
   canReject: boolean; canRequestRevision?:boolean;
 };
-type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; approvers?:string[] };
+type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; currentStep?:string; approvers?:string[] };
 const normalizeStatus = (status: RequestRecord['status']): RequestStatus =>
   status === 'NEEDS_REVISION' ? 'RETURNED' : status;
 
@@ -65,6 +65,7 @@ export const requestReference=(id:string)=>'YC-'+id.slice(0,8).toUpperCase();
 function ownSummary(row: OwnRow, actor: Actor): RequestSummary {
   return {
     id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: row.templateName,
+    currentStep: row.currentStep,
     blocked: row.status === 'PENDING' && row.approvers?.length === 0,
     requester_name: actor.fullName, requester_assignment_id: actor.assignmentId,
     unit_id: actor.unitId, unit_name: actor.unitName, approver_name: row.approvers?.join(', ') || null,
