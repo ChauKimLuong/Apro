@@ -97,9 +97,16 @@ async function checkApproverReferences(
   rules: ApproverRule[],
 ) {
   const assignmentIds = rules.flatMap((rule) =>
-    rule.type === 'ASSIGNMENT' ? [rule.assignmentId] : [],
+    rule.type === 'ASSIGNMENT'
+      ? [rule.assignmentId]
+      : rule.type === 'DIRECT_MANAGER' && rule.fallbackAssignmentId
+        ? [rule.fallbackAssignmentId]
+        : [],
   );
-  if (assignmentIds.length && !(await areAssignmentsActive(tx, assignmentIds)))
+  if (
+    assignmentIds.length &&
+    !(await areAssignmentsActive(tx, [...new Set(assignmentIds)]))
+  )
     return 'invalid-approver';
   const positionIds = rules.flatMap((rule) =>
     rule.type === 'POSITION' ? [rule.positionId] : [],

@@ -95,11 +95,27 @@ export class WorkflowExecutionService {
     return this.openStep(tx, step, null, input);
   }
 
+  async retry(tx: Prisma.TransactionClient, input: OpenStepInput) {
+    const run = await tx.workflowStepRun.findFirst({
+      where: { requestId: input.requestId, round: input.round },
+      orderBy: { step: { stepIndex: 'desc' } },
+      include: { step: true, _count: { select: { tasks: true } } },
+    });
+    if (!run) return this.startFirstStep(tx, input);
+    if (run.status !== 'BLOCKED' || run._count.tasks !== 0) {
+      throw new ConflictException(
+        'Bước này không cần chạy lại. Hãy tải lại yêu cầu.',
+      );
+    }
+    return this.openStep(tx, run.step, run.conditionMatched, input, run.id);
+  }
+
   private async openStep(
     tx: Prisma.TransactionClient,
     step: WorkflowStep,
     conditionMatched: boolean | null,
     { requestId, workflowId, round, requesterAssignmentId, at }: OpenStepInput,
+    blockedRunId?: string,
   ) {
     const parsed = readApproverRules(step.approverRules);
     if (parsed.kind !== 'valid') {
@@ -117,6 +133,17 @@ export class WorkflowExecutionService {
       requesterAssignmentId,
       at,
     );
+    // Roll back the submission including attachments and round changes.
+    if (result.blocked && (step.stepIndex === 1 || blockedRunId)) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'NO_ELIGIBLE_APPROVER',
+        message:
+          'Chưa đủ người duyệt phù hợp cho bước “' +
+          step.name +
+          '”. Hãy liên hệ quản trị viên kiểm tra quy trình và quyền duyệt.',
+      });
+    }
     const dueAt =
       step.slaMinutes === null
         ? null
@@ -126,31 +153,38 @@ export class WorkflowExecutionService {
         ? new Date(dueAt.getTime() - step.remindBeforeMinutes * 60_000)
         : null;
 
-    let run = await tx.workflowStepRun.create({
-      data: {
-        requestId,
-        workflowId,
-        round,
-        workflowStepId: step.id,
-        enteredAt: at,
-        conditionMatched,
-        status: result.blocked ? 'BLOCKED' : 'RUNNING',
-        blockedReason: result.blocked ? 'NO_ELIGIBLE_APPROVER' : null,
-        tasks: result.blocked
-          ? undefined
-          : {
-              create: result.assignees.map(({ id, userId }) => ({
-                assigneeAssignmentId: id,
-                assigneeUserId: userId,
-                status: 'PENDING',
-                createdAt: at,
-                dueAt,
-                remindAt,
-              })),
-            },
-      },
-      select: stepRunSummary,
-    });
+    const tasks = result.blocked
+      ? undefined
+      : {
+          create: result.assignees.map(({ id, userId }) => ({
+            assigneeAssignmentId: id,
+            assigneeUserId: userId,
+            status: 'PENDING' as const,
+            createdAt: at,
+            dueAt,
+            remindAt,
+          })),
+        };
+    let run = blockedRunId
+      ? await tx.workflowStepRun.update({
+          where: { id: blockedRunId, status: 'BLOCKED' },
+          data: { status: 'RUNNING', blockedReason: null, tasks },
+          select: stepRunSummary,
+        })
+      : await tx.workflowStepRun.create({
+          data: {
+            requestId,
+            workflowId,
+            round,
+            workflowStepId: step.id,
+            enteredAt: at,
+            conditionMatched,
+            status: result.blocked ? 'BLOCKED' : 'RUNNING',
+            blockedReason: result.blocked ? 'NO_ELIGIBLE_APPROVER' : null,
+            tasks,
+          },
+          select: stepRunSummary,
+        });
     if (run.tasks.length > 0) {
       if (await this.delegations.transfer(tx, run.id, at)) {
         run = await tx.workflowStepRun.findUniqueOrThrow({

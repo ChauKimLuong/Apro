@@ -409,6 +409,26 @@ export class RequestsService {
     return this.submissionResponse(result);
   }
 
+  async retryApproval(id: string, userId: string, actorAssignmentId: string) {
+    const result = await this.requests.retryApproval(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    switch (result.kind) {
+      case 'forbidden':
+        throw new ForbiddenException('Bạn không có quyền gửi đơn.');
+      case 'not_found':
+        throw new NotFoundException('Không tìm thấy đơn của bạn.');
+      case 'conflict':
+        throw new ConflictException(
+          'Đơn không còn ở trạng thái có thể chạy lại.',
+        );
+      case 'retried':
+        return { stepRun: result.stepRun };
+    }
+  }
+
   async cancelRequest(
     id: string,
     expectedStatus: CancelRequestDto['expectedStatus'],

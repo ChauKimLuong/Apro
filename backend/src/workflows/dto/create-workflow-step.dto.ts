@@ -28,6 +28,10 @@ class ApproverRuleDto {
   @IsUUID('4', { message: 'Vui lòng chọn lại phân công người duyệt.' })
   assignmentId?: string;
 
+  @IsOptional()
+  @IsUUID('4')
+  fallbackAssignmentId?: string;
+
   @ValidateIf((rule: ApproverRuleDto) => rule.type === 'MANAGER_LEVEL')
   @IsInt({ message: 'Số cấp quản lý phải là số nguyên.' })
   @Min(1, { message: 'Chọn cấp quản lý từ 1 trở lên.' })

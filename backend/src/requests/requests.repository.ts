@@ -1113,6 +1113,35 @@ export class RequestsRepository {
     });
   }
 
+  retryApproval(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(async (tx) => {
+      if (!(await this.canSubmitDraft(userId, actorAssignmentId, tx)))
+        return { kind: 'forbidden' } as const;
+      // Serialize retries and cancellation while keeping the pinned workflow.
+      await tx.$queryRaw`SELECT id FROM requests WHERE id=${id}::uuid AND requester_assignment_id=${actorAssignmentId}::uuid FOR UPDATE`;
+      const row = await tx.request.findFirst({
+        where: { id, requesterAssignmentId: actorAssignmentId },
+        select: { status: true, workflowId: true, currentRound: true },
+      });
+      if (!row) return { kind: 'not_found' } as const;
+      if (row.status !== 'PENDING' || !row.workflowId || !row.currentRound)
+        return { kind: 'conflict' } as const;
+      const submission = await tx.requestSubmission.findFirst({
+        where: { requestId: id, round: row.currentRound },
+        select: { round: true },
+      });
+      if (!submission) return { kind: 'conflict' } as const;
+      const stepRun = await this.execution.retry(tx, {
+        requestId: id,
+        requesterAssignmentId: actorAssignmentId,
+        workflowId: row.workflowId,
+        round: row.currentRound,
+        at: new Date(),
+      });
+      return { kind: 'retried', stepRun } as const;
+    });
+  }
+
   cancelRequest(
     id: string,
     expectedStatus: CancelRequestDto['expectedStatus'],

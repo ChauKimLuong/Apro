@@ -36,29 +36,43 @@ export class WorkflowApproverResolver {
     let hasUnresolvedRule = false;
 
     for (const rule of rules) {
-      const candidates = await this.findCandidates(
-        tx,
-        rule,
-        requester,
-        unitIds,
-        at,
-      );
-      let eligible: Candidate[] = [];
-      for (const candidate of candidates) {
-        let allowed = permissionByAssignment.get(candidate.id);
-        if (allowed === undefined) {
-          allowed = await this.authorization.hasPermissionForUnit(
-            candidate.userId,
-            candidate.id,
-            'REQUEST_APPROVE',
-            requester.organizationalUnitId,
-            tx,
-          );
-          permissionByAssignment.set(candidate.id, allowed);
+      const eligibleFor = async (target: ApproverRule) => {
+        const candidates = await this.findCandidates(
+          tx,
+          target,
+          requester,
+          unitIds,
+          at,
+        );
+        const eligible: Candidate[] = [];
+        for (const candidate of candidates) {
+          let allowed = permissionByAssignment.get(candidate.id);
+          if (allowed === undefined) {
+            allowed = await this.authorization.hasPermissionForUnit(
+              candidate.userId,
+              candidate.id,
+              'REQUEST_APPROVE',
+              requester.organizationalUnitId,
+              tx,
+            );
+            permissionByAssignment.set(candidate.id, allowed);
+          }
+          if (allowed) eligible.push(candidate);
         }
-        if (allowed) eligible.push(candidate);
-      }
 
+        return eligible;
+      };
+      let eligible = await eligibleFor(rule);
+      if (
+        !eligible.length &&
+        rule.type === 'DIRECT_MANAGER' &&
+        rule.fallbackAssignmentId
+      ) {
+        eligible = await eligibleFor({
+          type: 'ASSIGNMENT',
+          assignmentId: rule.fallbackAssignmentId,
+        });
+      }
       if (rule.type === 'POSITION') {
         const nearest = unitIds.find((id) =>
           eligible.some((candidate) => candidate.organizationalUnitId === id),

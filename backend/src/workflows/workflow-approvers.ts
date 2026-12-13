@@ -9,7 +9,7 @@ export const approverRuleTypes = [
 ] as const;
 
 export type ApproverRule =
-  | { type: 'DIRECT_MANAGER' }
+  | { type: 'DIRECT_MANAGER'; fallbackAssignmentId?: string }
   | { type: 'ASSIGNMENT'; assignmentId: string }
   | { type: 'MANAGER_LEVEL'; level: number }
   | { type: 'POSITION'; positionId: string }
@@ -18,16 +18,26 @@ export type ApproverRule =
 function readRule(input: unknown): ApproverRule | undefined {
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     return;
-  const { type, assignmentId, level, positionId, roleId } = input as Record<
-    string,
-    unknown
-  >;
+  const {
+    type,
+    fallbackAssignmentId,
+    assignmentId,
+    level,
+    positionId,
+    roleId,
+  } = input as Record<string, unknown>;
   const fields = Object.entries(input).filter(
     ([key, value]) => key !== 'type' && value !== undefined,
   );
 
   if (type === 'DIRECT_MANAGER' && fields.length === 0) return { type };
   if (fields.length !== 1) return;
+  if (
+    type === 'DIRECT_MANAGER' &&
+    typeof fallbackAssignmentId === 'string' &&
+    isUUID(fallbackAssignmentId, '4')
+  )
+    return { type, fallbackAssignmentId: fallbackAssignmentId.toLowerCase() };
 
   switch (type) {
     case 'ASSIGNMENT':
@@ -61,7 +71,8 @@ export function readApproverRules(input: unknown) {
   for (const value of input) {
     const rule = readRule(value);
     if (!rule) return { kind: 'invalid' } as const;
-    const key = JSON.stringify(rule);
+    const key =
+      rule.type === 'DIRECT_MANAGER' ? rule.type : JSON.stringify(rule);
     if (seen.has(key)) return { kind: 'duplicate' } as const;
     seen.add(key);
     rules.push(rule);

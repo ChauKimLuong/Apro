@@ -70,6 +70,19 @@ export class RequestsController {
     };
   }
 
+  @Post(':requestId/retry-approval')
+  @HttpCode(200)
+  retryApproval(
+    @Param('requestId', requestIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.retryApproval(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('drafts')
   @Header('Cache-Control', 'no-store')
   listDrafts(@Req() request: AuthenticatedRequest) {
