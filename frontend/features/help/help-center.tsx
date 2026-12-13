@@ -1,5 +1,8 @@
 'use client';
 
+import { useState } from 'react';
+import { normalizeSearchText } from '@/lib/format/search-text';
+import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { TbArrowRight, TbBook, TbBuilding, TbChevronDown, TbMail, TbTools } from 'react-icons/tb';
@@ -35,9 +38,13 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
   projectContacts: { name: string; email: string }[];
 }) {
   const { actor } = useSession();
+  const [search,setSearch]=useState('');
+  const topic=useSearchParams().get('topic');
+  const query=normalizeSearchText(search.trim());
   const availableGroups = guideGroups.map(({ title, guides }) => ({
     title,
-    guides: guides.filter((guide) => !guide.permission || can(actor, guide.permission)),
+    guides: guides.filter((guide) => (!guide.permission || can(actor, guide.permission)) &&
+      normalizeSearchText([guide.title,guide.description,...guide.steps].join(' ')).includes(query)),
   })).filter(({ guides }) => guides.length > 0);
   const useProjectEmail = (!itEmail || !operationsEmail) && projectContacts.length > 0;
   const contacts = [
@@ -49,12 +56,16 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
     <div className="help-center">
         <section aria-labelledby="help-guides-title" className="help-section">
           <h2 id="help-guides-title"><TbBook size={20} aria-hidden="true" /> Hướng dẫn nhanh</h2>
+          <label className="field-label">Tìm hướng dẫn
+            <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Ví dụ: phân quyền, tạo mẫu, ủy quyền"/>
+          </label>
+          {!availableGroups.length && <p role="status">Chưa tìm thấy hướng dẫn. Thử từ khóa khác.</p>}
           {availableGroups.map((group) => (
             <div className="help-guide-group" key={group.title}>
               <h3>{group.title}</h3>
               <div className="help-guide-list">
                 {group.guides.map((guide) => (
-                  <details className="help-guide cloud-surface" key={guide.title}>
+                  <details className="help-guide cloud-surface" id={'guide-'+guide.href.slice(1).replaceAll('/','-')} open={topic===guide.href || undefined} key={guide.title}>
                     <summary>
                       <span className="help-icon"><guide.icon size={20} aria-hidden="true" /></span>
                       <span><strong>{guide.title}</strong><span className="help-guide-description">{guide.description}</span></span>
