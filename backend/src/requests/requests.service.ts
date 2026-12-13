@@ -90,10 +90,20 @@ export class RequestsService {
     };
   }
 
-  async getDraft(id: string, userId: string, actorAssignmentId: string) {
+  getDraft(id: string, userId: string, actorAssignmentId: string) {
+    return this.getDetail(id, userId, actorAssignmentId, true);
+  }
+
+  async getDetail(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+    draftOnly = false,
+  ) {
     const result = await this.requests.findDraft(id, userId, actorAssignmentId);
     if (result.kind === 'forbidden') throw draftAssignmentForbidden();
     if (result.kind === 'not_found') {
+      if (!draftOnly) return this.getSubmitted(id, userId, actorAssignmentId);
       throw new NotFoundException({
         statusCode: 404,
         code: 'REQUEST_DRAFT_NOT_FOUND',

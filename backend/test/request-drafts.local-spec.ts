@@ -174,6 +174,14 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, assignmentId);
   }
 
+  function getDetail(id: string) {
+    return agent('ha')
+      .get(`${requestsPath}/${id}/detail`)
+      .set(assignmentHeader, accounts.ha)
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+  }
+
   function getDraft(
     account: Account,
     id: string,
@@ -1229,6 +1237,9 @@ describe('Request drafts (local e2e)', () => {
           },
         });
       });
+    expect((await getDetail(id)).body).toMatchObject({
+      request: { id, status: 'DRAFT' },
+    });
     await getDraft('ha', id)
       .expect(200)
       .expect(({ body }: { body: unknown }) => {
@@ -1658,6 +1669,7 @@ describe('Request drafts (local e2e)', () => {
       .send({ reason: 'Bổ sung ngày nghỉ' })
       .expect(200);
     const returned = await getDraft('ha', id).expect(200);
+    expect((await getDetail(id)).body).toEqual(returned.body);
     const returnedVersion = (returned.body as DraftResponse).request
       .draftVersion;
     await submit(returnedVersion, bad).expect(400);
@@ -2192,6 +2204,9 @@ describe('Request drafts (local e2e)', () => {
       .expect(200);
     await activateWorkflow(formTemplateId, 2);
 
+    expect((await getDetail(id)).body).toMatchObject({
+      request: { id, status: 'PENDING' },
+    });
     await getSubmitted('ha', id)
       .expect(200)
       .expect('Cache-Control', 'no-store')

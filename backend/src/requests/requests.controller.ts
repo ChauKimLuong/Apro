@@ -92,6 +92,19 @@ export class RequestsController {
     );
   }
 
+  @Get(':requestId/detail')
+  @Header('Cache-Control', 'no-store')
+  getDetail(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getDetail(
+      requestId,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get(':requestId/draft')
   @Header('Cache-Control', 'no-store')
   getDraft(
