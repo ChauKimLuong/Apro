@@ -136,11 +136,16 @@ const oldRequest = api('notifications');
 setApiAssignment('another-assignment');
 finish(json({ data: [], unreadCount: 0 }));
 await assert.rejects(oldRequest, { name: 'AbortError' });
+globalThis.fetch = async url => {
+  assert.equal(url, '/api/requests/d1/detail');
+  return json({request:{id:'d1', status:'DRAFT',formData:{template:{id:'t',name:'Đơn',fields:[]},values:{}}}});
+};
+assert.equal((await loadOwnRequest('d1',actor)).status, 'DRAFT');
 for (const steps of [[], [{stepIndex:1, name:'Phòng ban', mode:'ALL', status:'BLOCKED', blockedReason:'NO_ELIGIBLE_APPROVER', tasks:[]}]]) {
   const formData={template:{id:'t',name:'Đơn',fields:[]},values:{}};
   globalThis.fetch=async url=>{
-    if (url.endsWith('/draft')) return new Response('{}',{status:404});
-    if (url.endsWith('/submitted')) return json({request:{id:'stuck',status:'PENDING',formData}});
+    assert(!url.endsWith('/draft') && !url.endsWith('/submitted'));
+    if (url.endsWith('/detail')) return json({request:{id:'stuck',status:'PENDING',formData}});
     if (url.endsWith('/progress')) return json({currentRound:1,workflowVersion:1,steps,rounds:[{round:1,steps}]});
     return json({round:1,formData});
   };

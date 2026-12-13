@@ -1,7 +1,6 @@
 import type { Actor } from '@/features/auth/types';
 import { toField, type ApiField, type LeaveDaysConfig } from '@/features/forms/catalog';
 import { api } from '@/lib/api/client';
-import { ApiError } from '@/lib/api/errors';
 import type { ApprovalTask, FormData, RequestDetail, RequestListResponse, RequestStatus, RequestSummary, StepRun, Submission } from './types';
 
 export type Attachment = { id: string; fileName: string; sizeBytes: number };
@@ -135,15 +134,12 @@ function progressTasks(round: number, step: ProgressStep): ApprovalTask[] {
 export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSignal): Promise<RequestDetail> {
   const path = 'requests/' + encodeURIComponent(id);
   const get = <T>(suffix: string) => api<T>(path + suffix, 'GET', undefined, { signal });
-  const draft = await get<RequestResponse>('/draft').catch((error:unknown) => {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
-  });
-  if (draft?.request.status === 'DRAFT') {
-    return { ...snapshot(draft.request, actor, true), canEdit: draft.canEdit, canSubmit: draft.canSubmit, canCancel: draft.canCancel };
+  const detail = await get<RequestResponse>('/detail');
+  if (detail.request.status === 'DRAFT') {
+    return { ...snapshot(detail.request, actor, true), canEdit: detail.canEdit, canSubmit: detail.canSubmit, canCancel: detail.canCancel };
   }
   // A returned request has both editable values and immutable submission rounds.
-  const [detail, progress] = await Promise.all([draft ?? get<RequestResponse>('/submitted'), get<Progress>('/progress')]);
+  const progress = await get<Progress>('/progress');
   const request = snapshot(detail.request, actor, true);
   const rounds = await Promise.all(progress.rounds.map(({ round }) => get<Round>('/submissions/' + round)));
   const submissions: Submission[] = rounds.map((item) => ({
@@ -176,7 +172,7 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
     decision_comment: detail.revisionReason ?? null, submissions, steps: runs,
     approver_name:tasks.filter(t=>t.round===progress.currentRound && (request.status!=='PENDING' || t.status==='PENDING')).map(t=>t.assignee_snapshot.name).join(', ') || null,
     logs:activity(submissions,tasks),
-    attachments: draft ? request.attachments : latest?.attachments ?? request.attachments,
+    attachments: detail.request.status === 'NEEDS_REVISION' ? request.attachments : latest?.attachments ?? request.attachments,
     tasks,
     instance: progress.workflowVersion ? {
       id: detail.request.workflow?.id ?? id, current_round: progress.currentRound,
