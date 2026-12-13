@@ -761,7 +761,13 @@ export class FormTemplatesRepository {
             currentRevision: {
               select: {
                 ...revisionDetailSelect,
-                workflows: workflowAvailability,
+                workflows: {
+                  ...workflowAvailability,
+                  select: { steps: {
+                    orderBy: { stepIndex: 'asc' },
+                    select: { name: true, conditions: true },
+                  } },
+                },
               },
             },
           },

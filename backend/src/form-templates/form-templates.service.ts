@@ -640,6 +640,10 @@ export class FormTemplatesService {
         printConfig: currentRevision.printConfig,
         fields: currentRevision.fields,
         workflowReady: !!currentRevision.workflows.length,
+        approvalSteps: currentRevision.workflows[0]?.steps.map(step => ({
+          name: step.name,
+          conditional: Array.isArray(step.conditions) && step.conditions.length > 0,
+        })) ?? [],
         dateRanges: formDateRanges(currentRevision.fields, leaveDaysConfig),
         leaveDaysConfig: leaveDaysConfig ?? null,
       },
