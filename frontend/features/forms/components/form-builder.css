@@ -1154,3 +1154,5 @@
 .form-studio .studio-header-actions{gap:6px}
 .form-studio .studio-view-tabs button{padding-inline:10px}
 }
+.form-studio .studio-document-title h1{flex:1 1 0}
+.form-studio .studio-title-button{margin-left:0;padding-inline:0}
