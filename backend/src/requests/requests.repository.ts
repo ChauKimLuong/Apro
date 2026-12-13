@@ -577,6 +577,12 @@ export class RequestsRepository {
         const { event, requestId, page } = query;
         const pageSize = 10;
         const where: Prisma.AuditLogWhereInput = { eventType: event };
+        if (query.actor?.trim())
+          where.actor = { user: { fullName: { contains: query.actor.trim(), mode: 'insensitive' } } };
+        if (query.day) {
+          const start = new Date(query.day + 'T00:00:00+07:00');
+          where.occurredAt = { gte: start, lt: new Date(start.getTime() + 86400000) };
+        }
         if (requestId) {
           const prefix = requestId.slice(3);
           where.requestId = /^YC-/i.test(requestId)
