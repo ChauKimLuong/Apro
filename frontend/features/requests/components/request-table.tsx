@@ -37,6 +37,7 @@ export function RequestTable({
               {!compact && <th>{showApprover ? 'Bước hiện tại' : 'Người gửi'}</th>}
               <th>Trạng thái</th>
               {showApprover && <th>Người xử lý</th>}
+              {source==='inbox' && <th>Hạn xử lý</th>}
               <th>Ngày tạo</th>
               <th>
                 <span className="sr-only">Chi tiết</span>
@@ -70,13 +71,14 @@ export function RequestTable({
                 <td>
                   <Badge status={r.blocked ? 'BLOCKED' : r.status} />
                   {!showApprover && r.currentStep && <span className="subtext">{r.currentStep}</span>}
-                  {r.dueAt && <span className="subtext">Hạn {fmtDate(r.dueAt,true)}</span>}
+
                 </td>
                 {showApprover && (
                   <td className="request-approver">
                     {r.blocked ? 'Chưa thể phân công' : r.status === 'PENDING' ? r.approver_name || 'Xem tiến trình' : '—'}
                   </td>
                 )}
+                {source==='inbox' && <td>{r.dueAt ? fmtDate(r.dueAt,true) : 'Chưa đặt hạn'}</td>}
                 <td className="nowrap muted">{fmtDate(r.created_at)}</td>
                 <td>
                   <Link
