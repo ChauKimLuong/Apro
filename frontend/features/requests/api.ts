@@ -34,7 +34,7 @@ type RequestRecord = {
 };
 type RequestResponse = { revisionReason?:string|null; request: RequestRecord; canEdit?: boolean; canSubmit?: boolean; canCancel?: boolean };
 type Round = { round: number; submittedAt: string; formData: FormSnapshot; attachments?: Attachment[] };
-type DelegatedTask = {delegatedBy?:string;delegatedTo?:string;delegatedAt?:string|null;decisionComment?:string|null};
+type DelegatedTask = {delegatedBy?:string;delegatedTo?:string;delegatedAt?:string|null;feedback?:string|null};
 type Assignee = DelegatedTask & {
   assigneeName: string; assigneePositionName?: string; assigneeUnitName?: string;
   status: ApprovalTask['status'] | 'REVISION_REQUESTED'; decidedAt: string | null; rejectionReason?: string; revisionReason?:string;
@@ -128,7 +128,7 @@ function progressTasks(round: number, step: ProgressStep): ApprovalTask[] {
     step_index: step.stepIndex, round, step_name: step.name, assignee_assignment_id: '',
     delegatedBy:task.delegatedBy, delegatedAt:task.delegatedAt,
     assignee_snapshot: { name: task.delegatedTo??task.assigneeName, position: task.assigneePositionName, unit: task.assigneeUnitName },
-    decided_at: task.decidedAt, comment: task.decisionComment ?? task.revisionReason ?? task.rejectionReason,
+    decided_at: task.decidedAt, comment: task.feedback ?? task.revisionReason ?? task.rejectionReason,
   }));
 }
 
@@ -208,13 +208,13 @@ export async function loadTask(id: string, actor: Actor, signal?: AbortSignal) {
     ...request, submissions, canRequestRevision:data.canRequestRevision, id, taskId: id, requestId: data.request.id, submissionRound: data.round,
     canApprove: data.canApprove, canReject: data.canReject,
     approver_name: actor.fullName, approver_position: actor.positionName, decided_at: task.decidedAt,
-    decision_comment: task.decisionComment,
+    decision_comment: task.feedback ?? task.decisionComment,
     tasks: [{
       id: task.id, status: task.status === 'REVISION_REQUESTED' ? 'RETURNED' as const : task.status,
       step_index: step.stepIndex, round: data.round, step_name: step.name, assignee_assignment_id: actor.assignmentId,
       delegatedBy:task.delegatedBy,delegatedAt:task.delegatedAt,
       assignee_snapshot: { name: task.delegatedTo??actor.fullName, position: actor.positionName, unit: actor.unitName },
-      due_at: task.dueAt, decided_at: task.decidedAt, comment: task.decisionComment,
+      due_at: task.dueAt, decided_at: task.decidedAt, comment: task.feedback ?? task.decisionComment,
     }],
   };
   return {...detail,logs:activity(submissions,detail.tasks)};

@@ -422,7 +422,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                     if (!task) return;
                     const operation = decision === 'APPROVED' ? 'approve' : decision === 'RETURNED' ? 'request-revision' : 'reject';
                     const body = decision === 'APPROVED'
-                      ? (comment.trim() ? { comment: comment.trim() } : {})
+                      ? (comment.trim() ? { feedback: comment.trim() } : {})
                       : { reason: comment.trim() };
                     await api('approval-tasks/' + encodeURIComponent(task.id) + '/' + operation, 'POST', body);
                     resource.setData(await loadTask(id, actor));
@@ -441,7 +441,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             }}
           >
             <label className="field-label">
-              Nhận xét {decision !== 'APPROVED' ? '*' : '(không bắt buộc)'}
+              {decision === 'APPROVED' ? 'Ý kiến gửi người tạo đơn (không bắt buộc)' : 'Lý do *'}
               <textarea
                 autoFocus
                 disabled={busy}

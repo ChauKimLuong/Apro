@@ -112,6 +112,7 @@ try {
     .getByText(/Hà · Theo ủy quyền của Dũng/)
     .first()
     .waitFor();
+  await minh.getByText('QA duyệt thay', {exact:true}).first().waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS history of sender, owner, delegate');
 } finally {
