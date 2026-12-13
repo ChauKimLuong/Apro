@@ -19,7 +19,7 @@ export function requestApprovalRecords(request?: RequestItem) {
 export function requestDocumentContext(request: RequestItem): DocumentContext {
   return {
     code: request.request_code,
-    status: request.status,
+    status: request.blocked ? 'BLOCKED' : request.status,
     date: request.created_at,
     templateVersion: request.template_snapshot.version,
   };

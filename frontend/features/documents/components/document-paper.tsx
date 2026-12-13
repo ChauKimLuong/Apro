@@ -15,8 +15,7 @@ import './documents.css';
 import { DocumentDecoration } from './document-decoration';
 import { useDocumentEconomy } from './document-appearance';
 
-import { requestStatusLabels } from '@/lib/format/labels';
-const statusLabels: Readonly<Record<string, string>> = requestStatusLabels;
+import { statusLabels } from '@/lib/format/labels';
 
 export function DocumentPaper({
   name,

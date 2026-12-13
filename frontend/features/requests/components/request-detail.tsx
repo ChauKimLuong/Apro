@@ -170,6 +170,16 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <div className="decision-note returned" role="status">
             <b>Tạm dừng xử lý</b>
             <p>{r.instance?.blocked_reason || 'Đơn chưa có bước xử lý.'} Hãy liên hệ quản trị viên kiểm tra phân công và quyền duyệt trước khi thử lại.</p>
+{own && r.canRetryApproval && can(actor, 'REQUEST_SUBMIT') && (
+              <button type="button" className="button" disabled={action.busy}
+                onClick={() => action.run(async () => {
+                  await api('requests/' + id + '/retry-approval', 'POST');
+                  resource.reload();
+                }, 'Đã giao nhiệm vụ duyệt.')}>
+                Thử tìm lại người duyệt
+              </button>
+            )}
+
           </div>
         )}
       </div>
@@ -343,15 +353,6 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 <b>{r.status==='RETURNED' ? 'Nội dung cần bổ sung' : 'Nhận xét của người duyệt'}</b>
                 <p>{r.decision_comment}</p>
               </div>
-            )}
-            {own && r.canRetryApproval && can(actor, 'REQUEST_SUBMIT') && (
-              <button type="button" className="button full-button" disabled={action.busy}
-                onClick={() => action.run(async () => {
-                  await api('requests/' + id + '/retry-approval', 'POST');
-                  resource.reload();
-                }, 'Đã giao nhiệm vụ duyệt.')}>
-                Thử tìm lại người duyệt
-              </button>
             )}
             {own && r.status === 'PENDING' && !reviewer && !r.blocked && (
               <p className="request-detail-notice">
