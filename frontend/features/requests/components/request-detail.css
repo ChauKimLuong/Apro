@@ -312,3 +312,10 @@
     display: block !important;
   }
 }
+.request-detail-content {container-type:inline-size}
+.workspace-shell .request-detail-tabs {flex-wrap:wrap}
+@container (max-width:820px){
+ .workspace-shell .request-detail-tabs {gap:2px;padding:5px}
+ .request-detail-tabs button {padding-inline:6px;gap:4px;font-size:13px}
+ .request-detail-tabs button svg {display:none}
+}
