@@ -187,6 +187,7 @@ export function Workflows() {
   }, [expanded]);
   function inspect(panel: typeof inspector) {
     setInspector(panel);
+    if (viewMode === 'flow') inspectorRef.current?.scrollTo({top:0});
     setPropertiesOpen(true);
     if (viewMode === 'list' && panel !== 'step') {
       const aside = inspectorRef.current;
@@ -812,7 +813,7 @@ export function Workflows() {
                           key={id}
                           disabled={empty && ['publish','simulation'].includes(id)}
                           aria-pressed={inspector === id}
-                          onClick={() => setInspector(id)}
+                          onClick={() => inspect(id)}
                         >
                           <Icon size={16} aria-hidden="true" />
                           <span>{label}</span>
@@ -856,6 +857,15 @@ export function Workflows() {
             {edit && !empty && <section className="panel panel-pad wf-simulation" data-inspector-panel="simulation"
               hidden={viewMode==='flow' && inspector!=='simulation'}>
               <h2>Mô phỏng quy trình</h2>
+              {simulation && !simulation.valid && <div className="wf-issues" role="status">
+                <b>{simulation.steps.filter(s=>s.error).length} bước cần kiểm tra</b>
+                {simulation.steps.map((s,i)=>s.error && <button type="button" key={s.id} onClick={()=>{
+                  setViewMode('flow');
+                  setSelectedStepId(s.id);
+                  inspect('step');
+                  requestAnimationFrame(()=>inspectorRef.current?.querySelector<HTMLSelectElement>('.wf-step-picker select')?.focus());
+                }}>Bước {i+1} · {s.error} →</button>)}
+              </div>}
               <p className="helper">Dùng bản đã lưu. Thử dữ liệu để xem ai sẽ duyệt, không tạo đơn hay gửi thông báo.</p>
               <AssignmentPicker label="Người gửi thử" items={dir.assignments} value={sender}
                 onChange={id=>{clearSimulation();setSender(id)}}/>
@@ -869,7 +879,10 @@ export function Workflows() {
                   const rev=simulationRevision.current;
                   const values=Object.fromEntries(testFields.map(field=>[field.key,data[field.key] ?? (field.type==='CHECKBOX'?false:undefined)]));
                   const result=await api<{data:WorkflowSimulation}>('workflows/'+selected.id+'/simulate','POST',{requesterAssignmentId:sender,values});
-                  if(rev===simulationRevision.current)setSimulation(result.data);
+                  if(rev===simulationRevision.current){
+                    setSimulation(result.data);
+                    requestAnimationFrame(()=>inspectorRef.current?.querySelector(result.data.valid ? '.wf-sim-result' : '.wf-issues')?.scrollIntoView({block:'nearest'}));
+                  }
                 })}><Play/>Chạy mô phỏng</button>}
               {simulation && <div aria-live="polite">
                 <h3>{simulation.valid ? 'Lộ trình dự kiến' : 'Cần kiểm tra cấu hình'}</h3>

@@ -150,7 +150,7 @@ export function WorkflowStepEditor({
               )}
               {x.type === 'DIRECT_MANAGER' && (
                 <details open={!!x.fallbackAssignmentId}>
-                  <summary>Người duyệt dự phòng (tùy chọn)</summary>
+                  <summary>Người duyệt dự phòng · {x.fallbackAssignmentId ? 'Đã chọn' : 'Chưa đặt'}</summary>
                   <p className="helper">Chỉ áp dụng khi quản lý trực tiếp không thể duyệt. Người dự phòng phải có quyền duyệt trong đơn vị của người gửi và không được tự duyệt.</p>
                   <AssignmentPicker label="Phân công dự phòng" items={dir.assignments}
                     value={x.fallbackAssignmentId || ''} placeholder="Không dùng dự phòng"

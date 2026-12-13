@@ -1092,3 +1092,9 @@
 .wf-overview-step span {white-space:nowrap;color:var(--muted)}
 .wf-overview-step[aria-current],.wf-overview-step:hover {border-color:var(--primary,#2563eb)}
 .wf-overview-step+.wf-overview-step:before{content:'';position:absolute;left:50%;height:14px;bottom:100%;border-left:2px solid var(--cloud-border)}
+
+.wf-issues {display:grid;gap:6px;margin:12px 0;font-size:14px}
+.wf-issues button {border:1px solid var(--cloud-border);background:var(--surface);color:var(--text);text-align:left;line-height:1.5;padding:9px 12px;border-radius:10px}
+.wf-issues button:hover {border-color:var(--primary,#2563eb)}
+.workflow-editor-page .wf-inspector-step {padding:12px;gap:10px}
+.workflow-editor-page .wf-inspector-step .wf-step-picker {margin-bottom:10px}
