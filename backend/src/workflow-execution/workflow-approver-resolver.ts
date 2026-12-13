@@ -33,9 +33,10 @@ export class WorkflowApproverResolver {
     ).map(({ id }) => id);
     const permissionByAssignment = new Map<string, boolean>();
     const assigneesByUser = new Map<string, Candidate>();
-    let hasUnresolvedRule = false;
+    const issues: string[] = [];
 
     for (const rule of rules) {
+      let hasCandidates = false;
       const eligibleFor = async (target: ApproverRule) => {
         const candidates = await this.findCandidates(
           tx,
@@ -44,6 +45,7 @@ export class WorkflowApproverResolver {
           unitIds,
           at,
         );
+        hasCandidates ||= candidates.length > 0;
         const eligible: Candidate[] = [];
         for (const candidate of candidates) {
           let allowed = permissionByAssignment.get(candidate.id);
@@ -82,7 +84,14 @@ export class WorkflowApproverResolver {
         );
       }
 
-      hasUnresolvedRule ||= eligible.length === 0;
+      if (!eligible.length) {
+        const reason = hasCandidates
+          ? 'Không có người đủ quyền duyệt trong đơn vị của người gửi.'
+          : rule.type === 'DIRECT_MANAGER' && !requester.managerAssignmentId
+            ? 'Người gửi chưa có quản lý trực tiếp. Kiểm tra phân công dự phòng.'
+            : 'Không có phân công phù hợp khác người gửi.';
+        issues.push('Quy tắc ' + (rules.indexOf(rule) + 1) + ' · ' + reason);
+      }
       for (const candidate of eligible) {
         if (!assigneesByUser.has(candidate.userId)) {
           assigneesByUser.set(candidate.userId, candidate);
@@ -92,8 +101,8 @@ export class WorkflowApproverResolver {
 
     const assignees = [...assigneesByUser.values()];
     const blocked =
-      assignees.length === 0 || (mode === 'ALL' && hasUnresolvedRule);
-    return { assignees, blocked };
+      assignees.length === 0 || (mode === 'ALL' && issues.length > 0);
+    return { assignees, blocked, issues };
   }
 
   private async findCandidates(

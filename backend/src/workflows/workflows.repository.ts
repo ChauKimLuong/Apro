@@ -290,7 +290,7 @@ export class WorkflowsRepository {
               at,
             );
             if (resolution.blocked)
-              error = 'Chưa tìm đủ người duyệt có quyền và khác người gửi.';
+              error = resolution.issues.join(' ') || 'Chưa tìm đủ người duyệt.';
             const users = await tx.user.findMany({
               where: { id: { in: resolution.assignees.map((a) => a.userId) } },
               select: { fullName: true, employeeCode: true },
