@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { TbHelpCircle } from 'react-icons/tb';
@@ -51,8 +50,8 @@ export function HelpPopover({ label, children }: { label: string; children: stri
       </button>
       <span id={contentId} className="help-popover-content" hidden={!open}>
         {children}
-        {open && <Link className="text-link" style={{display:'block',marginTop:10}}
-          href={'/help?topic='+encodeURIComponent(topic)+'#guide-'+topic.slice(1).replaceAll('/','-')}>Mở hướng dẫn →</Link>}
+        {open && <a target="_blank" rel="noopener noreferrer" className="text-link" style={{display:'block',marginTop:10}}
+          href={'/help?topic='+encodeURIComponent(topic)+'#guide-'+topic.slice(1).replaceAll('/','-')}>Mở hướng dẫn ↗</a>}
       </span>
     </span>
   );
