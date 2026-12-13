@@ -319,6 +319,7 @@ export class RequestsRepository {
             stepRuns: {
               where: { status: 'RUNNING' },
               select: {
+                step: { select: { name: true } },
                 tasks: {
                   where: { status: 'PENDING' },
                   select: {

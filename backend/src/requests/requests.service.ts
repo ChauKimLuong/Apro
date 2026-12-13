@@ -127,6 +127,7 @@ export class RequestsService {
     return {
       data: result.items.map(({ templateRevision, stepRuns, ...item }) => ({
         ...item,
+        ...(stepRuns[0] && { currentStep: stepRuns[0].step.name }),
         approvers: stepRuns.flatMap((run) =>
           run.tasks.map((task) => task.assignee.user.fullName),
         ),
