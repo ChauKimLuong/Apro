@@ -527,3 +527,6 @@
     transition: none;
   }
 }
+.account-profile .profile-assignments li{grid-template-columns:36px minmax(0, max-content) auto;justify-content:start}
+.account-profile .account-profile-facts>div{grid-template-columns:150px minmax(0,1fr)}
+.account-profile .profile-current{justify-self:start}
