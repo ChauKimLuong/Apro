@@ -28,7 +28,7 @@ const decisions: Record<string, string> = {
 export function DelegationHistory({ side }: { side: 'given' | 'received' }) {
   const [visible, setVisible] = useState(false);
   const [page, setPage] = useState(1);
-  const title = side === 'given' ? 'Lịch sử giao việc' : 'Lịch sử duyệt thay';
+  const title = side === 'given' ? 'Lịch sử ủy quyền' : 'Lịch sử duyệt thay';
   const rows = useResource<Entry[]>(visible ? 'operations/delegations/history?side=' + side : null);
   return (
     <>

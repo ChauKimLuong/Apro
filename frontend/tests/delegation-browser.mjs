@@ -106,7 +106,7 @@ try {
   console.log('PASS temporary decision');
   for (const [page, path, label] of [
     [ha, '/inbox', 'Lịch sử duyệt thay'],
-    [dung, '/delegations', 'Lịch sử giao việc'],
+    [dung, '/delegations', 'Lịch sử ủy quyền'],
   ]) {
     await page.goto(base + path);
     await button(page, label).click();
