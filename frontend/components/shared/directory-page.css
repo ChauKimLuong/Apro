@@ -253,3 +253,8 @@
     transition: none;
   }
 }
+.employee-history .assignment-card:only-child{grid-column:1/-1}
+.directory-toolbar[aria-label="Tìm và lọc nhân sự"] .filter-search {flex:1 1 200px;min-width:170px}
+.directory-toolbar[aria-label="Tìm và lọc nhân sự"] .filter-select {flex:0 1 184px;min-width:140px}
+.directory-toolbar[aria-label="Tìm và lọc nhân sự"] .icon-button{font-size:22px}
+.employee-actions>button:first-child{margin-inline-end:auto}

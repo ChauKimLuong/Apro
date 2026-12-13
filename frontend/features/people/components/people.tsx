@@ -167,11 +167,7 @@ export function People() {
           <option value="INACTIVE">Chờ kích hoạt</option>
           <option value="LOCKED">Đã khóa</option>
         </FilterSelect>
-        {hasFilters && (
-          <button type="button" className="button" onClick={clearFilters}>
-            Xóa bộ lọc
-          </button>
-        )}
+        <button type="button" className="icon-button" title="Xóa bộ lọc" aria-label="Xóa bộ lọc" disabled={!hasFilters} onClick={clearFilters}>×</button>
         <span className="directory-count" role="status">
           {!people.loading && !people.error && `${rows.length} nhân sự`}
         </span>
@@ -453,7 +449,7 @@ export function People() {
               )}
             </div>
             {selected.assignments.length ? (
-              <div className="directory-assignment-list">
+              <div className="directory-assignment-list employee-history">
                 {selected.assignments.map((a: any) => (
                   <div className="assignment-card" key={a.id}>
                     <div className="section-heading">
@@ -515,7 +511,7 @@ export function People() {
               />
             )}
             <ErrorBox message={action.error} />
-            <div className="modal-actions">
+            <div className="modal-actions employee-actions">
               {editable && (
                 <button
                   className="button danger-outline"
