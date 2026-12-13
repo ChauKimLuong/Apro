@@ -83,6 +83,7 @@ export function Dashboard() {
 
 
       <div className={styles.workarea}>
+        <div className={styles.queueColumn}>
         <section className={styles.focus} aria-labelledby="desk-focus-title">
           <div className={styles.sectionHead}>
             <h2 id="desk-focus-title">
@@ -164,42 +165,7 @@ export function Dashboard() {
             </div>
           )}
         </section>
-        <aside className={styles.rail} aria-label="Góc làm việc và thống kê">
-          {approver && <dl className={styles.indicators}>
-            <div><dt>Nhiệm vụ quá hạn</dt><dd>{d.overdueInbox??0}</dd></div>
-          </dl>}
-          <section aria-labelledby="desk-shortcuts-title">
-            <h2 id="desk-shortcuts-title" className={styles.railTitle}>
-              Tiếp tục từ đây
-            </h2>
-            <nav className={styles.shortcuts} aria-label="Lối tắt công việc">
-              <Link href="/requests">
-                <span>Theo dõi yêu cầu</span>
-                <TbArrowUpRight size={18} aria-hidden="true" />
-              </Link>
-              {can(actor, 'FORM_VIEW') && (
-                <Link href="/forms">
-                  <span>Chọn biểu mẫu</span>
-                  <TbArrowUpRight size={18} aria-hidden="true" />
-                </Link>
-              )}
-              {can(actor, 'FORM_CREATE') && (
-                <Link href="/forms/new">
-                  <span>Tạo mẫu đơn mới</span>
-                  <TbPlus size={18} aria-hidden="true" />
-                </Link>
-              )}
-              {can(actor,'TASK_DELEGATE') && <Link href="/delegations">Ủy quyền phê duyệt<TbArrowUpRight size={18}/></Link>}
-              {can(actor,'METRICS_VIEW') && <Link href="/metrics">Báo cáo thời hạn<TbArrowUpRight size={18}/></Link>}
-              <Link href="/notifications">
-                <span>Thông báo của bạn</span>
-                <TbArrowUpRight size={18} aria-hidden="true" />
-              </Link>
-            </nav>
-          </section>
-        </aside>
-      </div>
-      <section className={styles.recent} aria-labelledby="desk-recent-title">
+        <section className={styles.recent} aria-labelledby="desk-recent-title">
         <div className={styles.sectionHead}>
           <h2 id="desk-recent-title">Yêu cầu gần đây</h2>
           <Link className={styles.textLink} href="/requests">
@@ -261,6 +227,43 @@ export function Dashboard() {
           </div>
         )}
       </section>
+        </div>
+        <aside className={styles.rail} aria-label="Góc làm việc và thống kê">
+          {approver && <dl className={styles.indicators}>
+            <div><dt>Nhiệm vụ quá hạn</dt><dd>{d.overdueInbox??0}</dd></div>
+          </dl>}
+          <section aria-labelledby="desk-shortcuts-title">
+            <h2 id="desk-shortcuts-title" className={styles.railTitle}>
+              Tiếp tục từ đây
+            </h2>
+            <nav className={styles.shortcuts} aria-label="Lối tắt công việc">
+              <Link href="/requests">
+                <span>Theo dõi yêu cầu</span>
+                <TbArrowUpRight size={18} aria-hidden="true" />
+              </Link>
+              {can(actor, 'FORM_VIEW') && (
+                <Link href="/forms">
+                  <span>Chọn biểu mẫu</span>
+                  <TbArrowUpRight size={18} aria-hidden="true" />
+                </Link>
+              )}
+              {can(actor, 'FORM_CREATE') && (
+                <Link href="/forms/new">
+                  <span>Tạo mẫu đơn mới</span>
+                  <TbPlus size={18} aria-hidden="true" />
+                </Link>
+              )}
+              {can(actor,'TASK_DELEGATE') && <Link href="/delegations">Ủy quyền phê duyệt<TbArrowUpRight size={18}/></Link>}
+              {can(actor,'METRICS_VIEW') && <Link href="/metrics">Báo cáo thời hạn<TbArrowUpRight size={18}/></Link>}
+              <Link href="/notifications">
+                <span>Thông báo của bạn</span>
+                <TbArrowUpRight size={18} aria-hidden="true" />
+              </Link>
+            </nav>
+          </section>
+        </aside>
+      </div>
+
       <WorkloadChart activity={d} />
     </div>
   );
