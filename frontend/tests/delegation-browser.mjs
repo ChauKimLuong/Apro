@@ -50,7 +50,14 @@ async function post(page, person, path, data) {
 let schedule, dung;
 try {
   const wf = await db.workflow.findFirstOrThrow({
-    where: { status: 'ACTIVE', templateRevision: { fields: { some: { key: 'so_ngay' } } } },
+    where: {
+      status: 'ACTIVE',
+      templateRevision: { fields: { some: { key: 'so_ngay' } } },
+      steps: { some: {
+        stepIndex: 1,
+        approverRules: { equals: [{ type: 'ASSIGNMENT', assignmentId: ids.dung }] },
+      } },
+    },
     orderBy: { createdAt: 'desc' },
   });
   const role = await db.systemRole.findUniqueOrThrow({ where: { code: 'REQUESTER' } });
@@ -112,7 +119,7 @@ try {
     .getByText(/Hà · Theo ủy quyền của Dũng/)
     .first()
     .waitFor();
-  await minh.getByText('QA duyệt thay', {exact:true}).first().waitFor();
+  await minh.getByText('QA duyệt thay', { exact: true }).filter({ visible: true }).first().waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS history of sender, owner, delegate');
 } finally {
