@@ -7,7 +7,7 @@ export type ApiField = {
   id?: string; key: string; label: string; type: string;
   fullWidth?: boolean | null; isRequired: boolean; options?: string[]; order?: number; sortOrder?: number;
 };
-type ActiveTemplate = { workflowReady?: boolean; description?: string; printConfig?: Template["print_config"]; id: string; version: number; code?: string; name: string; leaveDaysConfig?: LeaveDaysConfig | null;
+type ActiveTemplate = { approvalSteps?:Template['approvalSteps']; workflowReady?: boolean; description?: string; printConfig?: Template["print_config"]; id: string; version: number; code?: string; name: string; leaveDaysConfig?: LeaveDaysConfig | null;
   fields?: ApiField[]; fieldCount?: number; canCreateRequest?: boolean; canSubmitRequest?: boolean;
 };
 
@@ -22,7 +22,7 @@ export function toField(field: ApiField): Field {
 function toTemplate(form: ActiveTemplate): Template {
   return {
     id: form.id, code: form.code ?? '', name: form.name, version: form.version, status: 'ACTIVE',
-    fieldCount:form.fieldCount, print_config:form.printConfig, description: form.description ?? '', can_edit: false, workflow_id: '', workflow_status: form.workflowReady === false ? 'MISSING' : 'ACTIVE', approver_type: '',
+    approvalSteps:form.approvalSteps, fieldCount:form.fieldCount, print_config:form.printConfig, description: form.description ?? '', can_edit: false, workflow_id: '', workflow_status: form.workflowReady === false ? 'MISSING' : 'ACTIVE', approver_type: '',
     request_count: 0, fields: (form.fields ?? []).map(toField),
     leaveDaysConfig: form.leaveDaysConfig, canSubmitRequest: form.canSubmitRequest,
   };
