@@ -51,7 +51,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
   const problem = draftProblem(currentDraft);
   const trimmed = message.trim();
   const tooLong = trimmed.length > messageLimit;
-  const revision = Boolean(currentDraft || proposal);
+  const revision = Boolean(currentDraft?.fields.length || proposal);
   const proposalKeys = new Set(proposal?.draft.fields.map(({ key }) => key));
   const removed = proposal ? currentDraft?.fields.filter(({ key }) => !proposalKeys.has(key)) ?? [] : [];
 
@@ -113,7 +113,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
   }
 
   return (
-    <Modal title={currentDraft ? 'Chỉnh mẫu bằng AI' : 'Tạo mẫu bằng AI'} onClose={onClose}>
+    <Modal title={revision ? 'Chỉnh mẫu bằng AI' : 'Tạo mẫu bằng AI'} onClose={onClose}>
       <div className="studio-ai-dialog">
         <ErrorBox message={problem} />
         {clarification && <p className="studio-ai-question" role="status">{clarification.question}</p>}
