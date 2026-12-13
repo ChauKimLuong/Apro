@@ -162,6 +162,8 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
   }));
   const tasks=progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step) => progressTasks(round, step)));
   return {
+    canRetryApproval: request.status === 'PENDING' && !!progress.workflowVersion &&
+      (!progress.steps.length || progress.steps.some(step => step.status === 'BLOCKED')),
     ...request, canCancel: detail.canCancel, canEdit: detail.canEdit, canSubmit: detail.canSubmit,
     submitted_at: request.submitted_at ?? latest?.submittedAt ?? null,
     decision_comment: detail.revisionReason ?? null, submissions, steps: runs,

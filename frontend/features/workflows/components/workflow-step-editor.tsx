@@ -148,6 +148,15 @@ export function WorkflowStepEditor({
                   />
                 </label>
               )}
+              {x.type === 'DIRECT_MANAGER' && (
+                <details open={!!x.fallbackAssignmentId}>
+                  <summary>Người duyệt dự phòng (tùy chọn)</summary>
+                  <p className="helper">Chỉ áp dụng khi quản lý trực tiếp không thể duyệt. Người dự phòng phải có quyền duyệt trong đơn vị của người gửi và không được tự duyệt.</p>
+                  <AssignmentPicker label="Phân công dự phòng" items={dir.assignments}
+                    value={x.fallbackAssignmentId || ''} placeholder="Không dùng dự phòng"
+                    onChange={value => patch({ ...x, fallbackAssignmentId: value || undefined })} />
+                </details>
+              )}
               {x.type === 'ASSIGNMENT' && <AssignmentPicker label="Nhân sự / phân công" items={dir.assignments}
                 value={x.assignmentId || ''} onChange={assignmentId=>patch({...x,assignmentId})}/>}
               {['POSITION','ROLE'].includes(x.type) && <label className="field-label">

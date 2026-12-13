@@ -99,6 +99,7 @@ export type RequestDetail = RequestSummary & {
   submissionRound?: number;
   canEdit?: boolean;
   canSubmit?: boolean;
+  canRetryApproval?: boolean;
   canCancel?: boolean;
   canApprove?: boolean;
   canReject?: boolean;

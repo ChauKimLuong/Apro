@@ -358,7 +358,16 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 <p>{r.decision_comment}</p>
               </div>
             )}
-            {own && r.status === 'PENDING' && !reviewer && (
+            {own && r.canRetryApproval && can(actor, 'REQUEST_SUBMIT') && (
+              <button type="button" className="button full-button" disabled={action.busy}
+                onClick={() => action.run(async () => {
+                  await api('requests/' + id + '/retry-approval', 'POST');
+                  resource.reload();
+                }, 'Đã giao nhiệm vụ duyệt.')}>
+                Thử tìm lại người duyệt
+              </button>
+            )}
+            {own && r.status === 'PENDING' && !reviewer && !r.canRetryApproval && (
               <p className="request-detail-notice">
                 Yêu cầu đã được gửi. Bạn có thể theo dõi người xử lý trong tab Tiến trình duyệt.
               </p>
