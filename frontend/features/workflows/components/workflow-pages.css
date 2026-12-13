@@ -1085,3 +1085,10 @@
 .workflow-editor-page .workflow-visual-layout .workflow-step-header { position:relative; }
 .workflow-editor-page .workflow-visual-layout .workflow-step-header .actions { position:absolute; top:0; right:0; }
 .workflow-editor-page .workflow-visual-layout .workflow-step-header label { gap:14px; padding-top:4px; }
+
+.wf-flow {position:relative}
+.wf-overview {position:absolute;inset:0;z-index:8;background:var(--surface);overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.wf-overview-step {position:relative;width:min(94%,480px);display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text);background:var(--surface);border:1px solid var(--cloud-border);border-radius:12px;padding:14px;text-align:left;font-size:14px;overflow-wrap:anywhere}
+.wf-overview-step span {white-space:nowrap;color:var(--muted)}
+.wf-overview-step[aria-current],.wf-overview-step:hover {border-color:var(--primary,#2563eb)}
+.wf-overview-step+.wf-overview-step:before{content:'';position:absolute;left:50%;height:14px;bottom:100%;border-left:2px solid var(--cloud-border)}

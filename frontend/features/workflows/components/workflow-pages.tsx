@@ -824,7 +824,7 @@ export function Workflows() {
                 {!empty && inspector === 'step' && (
                   <div className="wf-inspector-step">
                     <label className="field-label wf-step-picker">
-                      Kéo để đổi vị trí hiển thị · ↑ ↓ đổi thứ tự duyệt
+                      {edit ? 'Chọn bước · ↑ ↓ để đổi thứ tự duyệt' : 'Chọn bước để xem'}
                       <select
                         value={definition.steps[activeIndex].id}
                         onChange={(e) => setSelectedStepId(e.target.value)}
