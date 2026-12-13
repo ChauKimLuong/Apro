@@ -504,3 +504,4 @@
     padding: 18px;
   }
 }
+.password-reset-form{display:grid;gap:18px}.password-reset-form .text-link{text-align:center}.password-reset-form input,.password-reset-form .button{min-height:46px;border-radius:12px}

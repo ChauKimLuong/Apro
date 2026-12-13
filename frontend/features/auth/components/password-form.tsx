@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { AuthVisual } from './auth-visual';
+import './auth.css';
 import Link from 'next/link';
 import { ErrorBox } from '@/components/shared';
 import { api } from '@/lib/api/client';
@@ -16,12 +18,18 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return (
-    <main className="page-loading">
-      <section className="panel panel-pad" style={{ width: 'min(420px, 100%)' }}>
-        <h1>{temporary ? 'Đổi mật khẩu tạm thời' : 'Đặt lại mật khẩu'}</h1>
+    <main className="auth-screen">
+      <AuthVisual><div className="auth-wordmark">BẢO MẬT</div></AuthVisual>
+      <section className="auth-form-panel">
+        <div className="auth-form-wrap">
+        <div className="auth-heading">
+          <span className="auth-eyebrow">Apro WORKSPACE</span>
+          <h1>{temporary ? 'Đổi mật khẩu tạm thời' : 'Đặt lại mật khẩu'}</h1>
+          {!done && <p>{temporary ? 'Đặt mật khẩu riêng cho tài khoản của bạn.' : sent ? 'Kiểm tra email và nhập mã xác nhận.' : 'Nhập email công việc để nhận mã xác nhận.'}</p>}
+        </div>
         {done ? (
           <p role="status">Đã cập nhật mật khẩu. <Link href="/login">Đăng nhập lại</Link></p>
-        ) : <form className="directory-dialog-form" onSubmit={async (event) => {
+        ) : <form className="password-reset-form" onSubmit={async (event) => {
           event.preventDefault();
           setBusy(true);
           setError('');
@@ -62,8 +70,9 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
           {temporary ? <button type="button" className="button" disabled={busy} onClick={async () => {
             try { await api('auth/logout', 'POST'); signIn(null); window.location.assign('/login'); }
             catch (failure) { setError((failure as Error).message); }
-          }}>Đăng xuất</button> : <Link href="/login">Về đăng nhập</Link>}
+          }}>Đăng xuất</button> : <Link className="text-link" href="/login">Về đăng nhập</Link>}
         </form>}
+        </div>
       </section>
     </main>
   );
