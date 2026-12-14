@@ -26,7 +26,7 @@ await build({
   outfile: path.join(output, 'fixture.js'),
   jsx: 'automatic',
   tsconfig: path.join(frontend, 'tsconfig.json'),
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env': '{}', 'process.env.NODE_ENV': '"production"' },
   plugins: [
     {
       name: 'fixture-next',
@@ -148,9 +148,9 @@ try {
         assert.equal(report.lateResponseIgnored, true);
         assert.equal(report.disabledCleared, true);
       } else if (scenario === 'guard') {
-        assert.equal(report.writesBeforeConfirm, 0);
+        assert.equal(report.readsBeforeConfirm, 0);
         assert.equal(report.cancelPreserved, true);
-        assert.equal(report.confirmedWrites, 1);
+        assert.equal(report.confirmedReads, 1);
         assert.equal(report.warnsOnUnload, true);
         assert.equal(report.samePageAllowed, true);
         assert.equal(report.queryGuarded, true);

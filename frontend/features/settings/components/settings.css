@@ -264,6 +264,19 @@
   font-size: 10px;
   white-space: nowrap;
 }
+.assignment-switch-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.assignment-switch-form .account-helper {
+  margin: 0;
+}
+.assignment-switch-form .button {
+  justify-self: start;
+}
 .theme-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
