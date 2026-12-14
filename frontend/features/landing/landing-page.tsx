@@ -22,7 +22,6 @@ import {
   TbHistory,
   TbListDetails,
   TbMail,
-  TbShieldCheck,
   TbX,
 } from 'react-icons/tb';
 import './landing.css';
@@ -56,19 +55,16 @@ const stages = [
     title: 'Thiết kế biểu mẫu',
     text: 'Chọn trường thông tin, sắp xếp nội dung và đặt các trường bắt buộc. Mỗi nghiệp vụ có một biểu mẫu phù hợp.',
     screen: 'form-builder',
-    windowLabel: 'biểu mẫu',
   },
   {
     title: 'Thiết lập đường phê duyệt',
     text: 'Nối các bước xử lý, chỉ định người phụ trách và điều kiện chuyển bước trước khi đưa vào sử dụng.',
     screen: 'workflow',
-    windowLabel: 'quy trình',
   },
   {
     title: 'Vận hành và giám sát',
     text: 'Theo dõi trạng thái, thời hạn và lịch sử xử lý. Biết yêu cầu đang ở bước nào và ai đang phụ trách.',
     screen: 'dashboard',
-    windowLabel: 'tổng quan',
   },
 ] as const;
 
@@ -467,22 +463,16 @@ export default function LandingPage() {
                 </span>
               </div>
               <div className="lp-stage-preview">
-                <div className="lp-window-bar">
+                <div className="lp-window-bar" aria-hidden="true">
                   <div>
                     <i />
                     <i />
                     <i />
                   </div>
-                  <span>orva / {currentStage.windowLabel}</span>
-                  <TbShieldCheck />
                 </div>
                 <div className="lp-stage-content" key={activeStage}>
                   <SystemScreenshot screen={currentStage.screen} />
                 </div>
-                <span className="lp-preview-label">
-                  <span />
-                  Ảnh chụp từ hệ thống · {currentStage.title}
-                </span>
               </div>
             </div>
           </div>
