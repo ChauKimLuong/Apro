@@ -236,7 +236,12 @@ export function People() {
                           >
                             <Avatar name={p.full_name} />
                             <div>
-                              <b>{p.full_name}</b> <small className="mono">{p.employee_code}</small>
+                              <span className="person-name-row">
+                                <b>{p.full_name}</b>
+                                {p.employee_code && (
+                                  <span className="person-code">{p.employee_code}</span>
+                                )}
+                              </span>
                               <span className="subtext">{p.email}</span>
                             </div>
                           </button>
@@ -259,13 +264,22 @@ export function People() {
                         <td>{a?.manager_name || <span className="muted">—</span>}</td>
                         <td>
                           <div className="tag-wrap">
-                            {roles.length > 2 && <small title={roles.map((r:any)=>r.name).join(", ")}>+{roles.length-2} vai trò</small>}
                             {roles.length ? (
-                              roles.slice(0, 2).map((r: any) => (
-                                <span className="tag" key={r.id}>
-                                  {r.name}
-                                </span>
-                              ))
+                              <>
+                                {roles.slice(0, 2).map((r: any) => (
+                                  <span className="tag" key={r.id}>
+                                    {r.name}
+                                  </span>
+                                ))}
+                                {roles.length > 2 && (
+                                  <span
+                                    className="tag tag-more"
+                                    title={roles.map((r: any) => r.name).join(', ')}
+                                  >
+                                    +{roles.length - 2} vai trò
+                                  </span>
+                                )}
+                              </>
                             ) : (
                               <span className="muted">Chưa có vai trò</span>
                             )}
@@ -438,8 +452,13 @@ export function People() {
             <div className="profile-heading">
               <Avatar name={selected.full_name} />
               <div>
-                <h2>{selected.full_name}</h2>
-                <p><b>{selected.employee_code}</b> · {selected.email}</p>
+                <div className="person-name-row">
+                  <h2>{selected.full_name}</h2>
+                  {selected.employee_code && (
+                    <span className="person-code">{selected.employee_code}</span>
+                  )}
+                </div>
+                <p>{selected.email}</p>
               </div>
               <Badge status={selected.status} />
             </div>
@@ -454,59 +473,87 @@ export function People() {
             </div>
             {selected.assignments.length ? (
               <div className="directory-assignment-list">
-                {selected.assignments.map((a: any) => (
-                  <div className="assignment-card" key={a.id}>
-                    <div className="section-heading">
-                      <div>
-                        <b>{a.position_name}</b>
-                        <p>{a.unit_name}</p>
+                {selected.assignments.map((a: any) => {
+                  const assignedRoles = currentRoles(a.roles);
+                  const canEditAssignment = editable && activeAssignment(a);
+                  const canEndAssignment = canEditAssignment && !a.is_primary;
+                  return (
+                    <div className="assignment-card" key={a.id}>
+                      <div className="section-heading">
+                        <div>
+                          <b>{a.position_name}</b>
+                          <p>{a.unit_name}</p>
+                        </div>
+                        <Badge status={activeAssignment(a) ? 'ACTIVE' : 'INACTIVE'} />
                       </div>
-                      <Badge status={activeAssignment(a) ? 'ACTIVE' : 'INACTIVE'} />
+                      <div className="assignment-card-meta">
+                        <p className="muted">
+                          Quản lý: {a.manager_name || 'Không có'} ·{' '}
+                          {a.is_primary ? 'Phân công chính' : 'Kiêm nhiệm'}
+                        </p>
+                        <p className="subtext">
+                          {fmtDate(a.started_at)} → {a.ended_at ? fmtDate(a.ended_at) : 'Hiện tại'}
+                        </p>
+                      </div>
+                      {assignedRoles.length > 0 ? (
+                        <div className="tag-wrap">
+                          {assignedRoles.map((r: any) => (
+                            <span className="tag" key={r.id}>
+                              {r.name}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="assignment-card-empty muted">Chưa có vai trò</p>
+                      )}
+                      {canEditAssignment && (
+                        <div className="assignment-card-actions">
+                          <button
+                            type="button"
+                            className="button small-button"
+                            onClick={() => {
+                              action.setError('');
+                              setForm({
+                                assignmentId: a.id,
+                                userId: selected.user_id,
+                                unitId: a.unit_id,
+                                positionId: a.position_id,
+                                previousUnitId: a.unit_id,
+                                previousPositionId: a.position_id,
+                                managerAssignmentId: a.manager_assignment_id ?? '',
+                                isPrimary: a.is_primary,
+                              });
+                              setMode('transfer');
+                            }}
+                          >
+                            Sửa phân công
+                          </button>
+                          {canEndAssignment && (
+                            <button
+                              type="button"
+                              className="button small-button danger-outline"
+                              disabled={action.busy}
+                              onClick={async () => {
+                                if (
+                                  await confirm(
+                                    'Kết thúc phân công?',
+                                    'Quyền gắn với phân công này sẽ được thu hồi. Lịch sử hồ sơ được giữ nguyên.',
+                                  )
+                                )
+                                  action.run(async () => {
+                                    await api('employee-assignments/' + a.id + '/end', 'PATCH');
+                                    people.reload();
+                                  }, 'Đã kết thúc phân công.');
+                              }}
+                            >
+                              Kết thúc phân công
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <p className="muted">
-                      Quản lý: {a.manager_name || 'Không có'} ·{' '}
-                      {a.is_primary ? 'Phân công chính' : 'Kiêm nhiệm'}
-                    </p>
-                    <p className="subtext">
-                      {fmtDate(a.started_at)} → {a.ended_at ? fmtDate(a.ended_at) : 'Hiện tại'}
-                    </p>
-                    <div className="tag-wrap">
-                      {currentRoles(a.roles).map((r: any) => (
-                        <span className="tag" key={r.id}>
-                          {r.name}
-                        </span>
-                      ))}
-                    </div>
-                    {editable && activeAssignment(a) && (
-                      <button type="button" className="button small-button" onClick={() => {
-                        action.setError('');
-                        setForm({ assignmentId: a.id, userId: selected.user_id, unitId: a.unit_id, positionId: a.position_id,
-                          previousUnitId: a.unit_id, previousPositionId: a.position_id, managerAssignmentId: a.manager_assignment_id ?? '', isPrimary: a.is_primary });
-                        setMode('transfer');
-                      }}>Sửa phân công</button>
-                    )}
-                    {editable && !a.is_primary && activeAssignment(a) && (
-                      <button
-                        className="text-link danger-text"
-                        disabled={action.busy}
-                        onClick={async () => {
-                          if (
-                            await confirm(
-                              'Kết thúc phân công?',
-                              'Quyền gắn với phân công này sẽ được thu hồi. Lịch sử hồ sơ được giữ nguyên.',
-                            )
-                          )
-                            action.run(async () => {
-                              await api('employee-assignments/' + a.id + '/end', 'PATCH');
-                              people.reload();
-                            }, 'Đã kết thúc phân công.');
-                        }}
-                      >
-                        Kết thúc phân công
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <Empty
@@ -518,7 +565,8 @@ export function People() {
             <div className="modal-actions">
               {editable && (
                 <button
-                  className="button danger-outline"
+                  type="button"
+                  className="button danger-outline profile-status-action"
                   disabled={action.busy || selected.id === actor.userId}
                   onClick={async () => {
                     const status = selected.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
@@ -540,14 +588,14 @@ export function People() {
                   {selected.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở tài khoản'}
                 </button>
               )}
+              <button type="button" className="button" onClick={() => setMode(null)}>
+                Đóng hồ sơ
+              </button>
               {can(actor, 'ROLE_ASSIGN') && (
                 <Link className="button primary" href={'/roles?employee=' + encodeURIComponent(selected.employee_code)}>
                   Quản lý vai trò <ArrowRight size={17} />
                 </Link>
               )}
-              <button type="button" className="button" onClick={() => setMode(null)}>
-                Đóng hồ sơ
-              </button>
             </div>
           </div>
         </Modal>
