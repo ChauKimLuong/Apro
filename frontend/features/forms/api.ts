@@ -86,14 +86,19 @@ export async function loadFormDetails(template: Template) {
   };
 }
 
+export async function loadEditableFormDetails(template: Template) {
+  if (template.workingDraft?.isOwner) {
+    const { id, code } = template;
+    const { data } = await api<{ data: FormRecord }>('form-templates/manage/' + id + '/working-draft');
+    return { ...template, ...toTemplate({ ...data, id, code }, { edit: true }), workingDraft: template.workingDraft };
+  }
+  return loadFormDetails(template);
+}
+
 export async function loadEditableForm(id: string, actor: Actor) {
   const template = (await loadFormLibrary(actor)).find((item) => item.id === id && item.can_edit);
   if (!template) throw new ApiError('Không tìm thấy bản mẫu có thể chỉnh sửa.', 404);
-  if (template.workingDraft?.isOwner) {
-    const { data } = await api<{ data: FormRecord }>('form-templates/manage/' + id + '/working-draft');
-    return { ...template, ...toTemplate({ ...data, id, code: template.code }, { edit: true }), workingDraft: template.workingDraft };
-  }
-  return loadFormDetails(template);
+  return loadEditableFormDetails(template);
 }
 
 export async function loadTargetUnits(_path: string, signal?: AbortSignal) {

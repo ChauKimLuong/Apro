@@ -3,10 +3,20 @@ import type { Template } from '../types';
 import { Paper } from './paper';
 import { TemplateHistory } from './template-history';
 
-export default function TemplatePreview({ template, onClose }: { template: Template; onClose: () => void }) {
+export default function TemplatePreview({
+  template,
+  onClose,
+  title = template.name,
+  closeLabel = 'Đóng xem trước',
+}: {
+  template: Template;
+  onClose: () => void;
+  title?: string;
+  closeLabel?: string;
+}) {
   return (
     <DocumentPreview
-      title={template.name}
+      title={title}
       onClose={onClose}
       views={[
         {
@@ -33,7 +43,7 @@ export default function TemplatePreview({ template, onClose }: { template: Templ
       footer={
         <div className="document-preview-actions">
           <button type="button" className="button" onClick={onClose}>
-            Đóng xem trước
+            {closeLabel}
           </button>
         </div>
       }
