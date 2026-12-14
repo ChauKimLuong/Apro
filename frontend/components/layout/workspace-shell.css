@@ -18,13 +18,36 @@
     radial-gradient(ellipse 62% 380px at 95% 5%, var(--cloud-accent), transparent),
     var(--bg);
 }
-html[data-theme='dark'] .workspace-shell {
-  --cloud-sky: #1a2d45;
-  --cloud-panel: #172334;
-  --cloud-tint: #1c2e46;
-  --cloud-accent: #213956;
-  --cloud-border: #2c4059;
-  --cloud-shadow: 0 14px 32px -16px #010914b8, 0 2px 6px #01091430;
+@media screen {
+  html[data-theme='dark'] .workspace-shell {
+    --cloud-sky: var(--bg-canvas);
+    --cloud-panel: var(--bg-card);
+    --cloud-tint: var(--bg-card-inner);
+    --cloud-accent: var(--accent-soft);
+    --cloud-border: var(--border-card);
+    --cloud-shadow: var(--card-shadow);
+    background: var(--bg-canvas);
+  }
+  html[data-theme='dark'] .workspace-shell > .sidebar {
+    background: var(--bg-sidebar);
+  }
+  html[data-theme='dark'] .workspace-shell .nav-group > p {
+    color: var(--text-muted);
+  }
+  html[data-theme='dark'] .workspace-shell .nav-item:not(.selected):hover {
+    background: var(--bg-hover);
+  }
+  html[data-theme='dark'] .workspace-shell .nav-item.selected {
+    background: var(--bg-active-nav);
+    border-color: transparent;
+    color: var(--accent-text);
+    box-shadow: none;
+  }
+  html[data-theme='dark'] .workspace-shell .topbar {
+    background:
+      radial-gradient(ellipse 480px 92px at calc(100% - 26px) calc(100% + 44px), var(--cloud-wave) 98%, transparent),
+      var(--bg-card);
+  }
 }
 .workspace-shell > .sidebar {
   inset: var(--shell-gutter) auto var(--shell-gutter) var(--shell-gutter);
