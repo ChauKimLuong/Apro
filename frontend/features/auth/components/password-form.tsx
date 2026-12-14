@@ -11,6 +11,7 @@ import {
 import { ErrorBox } from '@/components/shared';
 import { api } from '@/lib/api/client';
 import { useSession } from '../hooks/use-session';
+import { NEW_PASSWORD_MIN_LENGTH } from '../password-policy';
 import { AuthSplitLayout } from './auth-layout';
 
 export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
@@ -154,10 +155,10 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
               <span className="password-field">
                 <input
                   required
-                  minLength={12}
+                  minLength={NEW_PASSWORD_MIN_LENGTH}
                   type={showNew ? 'text' : 'password'}
                   autoComplete="new-password"
-                  placeholder="Tối thiểu 12 ký tự"
+                  placeholder={`Tối thiểu ${NEW_PASSWORD_MIN_LENGTH} ký tự`}
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
                 />

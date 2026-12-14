@@ -398,9 +398,10 @@
 .account-settings .account-helper {
   margin: 20px 0 0;
 }
-.account-security-content {
-  width: 100%;
-  max-width: 560px;
+.account-security {
+  display: grid;
+  grid-template-columns: minmax(0, 640px);
+  justify-content: center;
 }
 .account-settings .account-section-heading {
   padding-bottom: 20px;
@@ -435,6 +436,14 @@
 }
 .account-password-control {
   margin-bottom: 18px;
+}
+.account-security .password-new-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.account-security .password-new-fields .account-password-control {
+  margin-bottom: 0;
 }
 .account-password-control > label {
   display: block;
@@ -527,8 +536,8 @@
   .theme-option-label {
     min-height: 30px;
   }
-  .account-security-content {
-    max-width: none;
+  .account-security .password-new-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
   .account-security .account-form-actions .button {
     width: 100%;
