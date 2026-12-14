@@ -240,6 +240,35 @@
 .directory-person-profile .profile-heading .person-name-row {
   gap: 6px 10px;
 }
+.directory-account-access {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.directory-account-access :is(h3, p) {
+  margin: 0;
+}
+.directory-account-access :is(h3, strong) {
+  color: var(--text);
+}
+.directory-account-access h3 {
+  font-size: 15px;
+}
+.directory-account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.directory-profile-access {
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border: 1px solid var(--cloud-border, var(--border));
+  border-radius: var(--cloud-control-radius, 10px);
+  background: var(--cloud-panel, var(--surface));
+}
 .directory-person-profile .section-heading {
   gap: 12px;
 }

@@ -40,6 +40,28 @@ const currentRoles = (roles: any[] = []) =>
       (!role.valid_until || new Date(role.valid_until) > new Date()),
   );
 
+function AccountAccessLinks() {
+  const isLocal =
+    typeof window !== 'undefined' &&
+    ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
+
+  return (
+    <div className="directory-account-links">
+      <Link className="text-link" href="/login" target="_blank" rel="noreferrer">
+        Trang đăng nhập
+      </Link>
+      <Link className="text-link" href="/forgot-password" target="_blank" rel="noreferrer">
+        Quên mật khẩu
+      </Link>
+      {isLocal && (
+        <a className="text-link" href="http://127.0.0.1:8025" target="_blank" rel="noreferrer">
+          Mở hộp thư Mailpit
+        </a>
+      )}
+    </div>
+  );
+}
+
 export function People() {
   const { actor, confirm } = useSession();
   const people = useResource<any[]>(can(actor, 'ROLE_ASSIGN') ? 'people-with-roles' : 'people', loadPeople),
@@ -54,6 +76,10 @@ export function People() {
     [selectedId, setSelectedId] = useState<string | null>(null),
     [mode, setMode] = useState<string | null>(null),
     [form, setForm] = useState<any>({});
+  const [createdAccount, setCreatedAccount] = useState<{
+    email: string;
+    emailDelivery: 'SENT' | 'FAILED';
+  } | null>(null);
   const selected = people.data?.find((p) => p.id === selectedId),
     editable = can(actor, 'USER_UPDATE');
   const query = normalizeSearchText(search.trim());
@@ -112,7 +138,7 @@ export function People() {
           className="button primary"
           onClick={() => {
             action.setError('');
-            setForm({ fullName: '', email: '', password: '' });
+            setForm({ fullName: '', email: '' });
             setMode('new');
           }}
         >
@@ -316,11 +342,22 @@ export function People() {
             onSubmit={async (e) => {
               e.preventDefault();
               await action.run(async () => {
-                const result = await api('users', 'POST', { fullName: form.fullName, email: form.email, organizationalUnitId: form.unitId, positionId: form.positionId });
+                const result = await api<{
+                  data: { email: string };
+                  emailDelivery: 'SENT' | 'FAILED';
+                }>('users', 'POST', {
+                  fullName: form.fullName,
+                  email: form.email,
+                  organizationalUnitId: form.unitId,
+                  positionId: form.positionId,
+                });
                 people.reload();
                 setMode(null);
-                if (result.emailDelivery === 'FAILED') throw new Error('Đã tạo tài khoản, nhưng chưa gửi được email cấp mật khẩu.');
-              }, 'Đã tạo tài khoản và phân công chính.');
+                setCreatedAccount({
+                  email: result.data.email,
+                  emailDelivery: result.emailDelivery,
+                });
+              });
             }}
           >
             <label className="field-label">
@@ -364,6 +401,26 @@ export function People() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+      {createdAccount && (
+        <Modal title="Tài khoản đã được tạo" onClose={() => setCreatedAccount(null)}>
+          <div className="directory-account-access">
+            <p>
+              Email đăng nhập <strong>{createdAccount.email}</strong>
+            </p>
+            {createdAccount.emailDelivery === 'SENT' ? (
+              <p>Mật khẩu tạm đã được gửi đến email này và có hiệu lực trong 24 giờ.</p>
+            ) : (
+              <ErrorBox message="Chưa gửi được thư cấp mật khẩu. Khi dịch vụ email hoạt động lại, dùng Quên mật khẩu để đặt mật khẩu mới." />
+            )}
+            <AccountAccessLinks />
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="button" onClick={() => setCreatedAccount(null)}>
+              Xong
+            </button>
+          </div>
         </Modal>
       )}
       {(mode === 'assignment' || mode === 'transfer') && (
@@ -462,6 +519,16 @@ export function People() {
               </div>
               <Badge status={selected.status} />
             </div>
+            {selected.status === 'ACTIVE' && (
+              <section className="directory-account-access directory-profile-access">
+                <h3>Thông tin đăng nhập</h3>
+                <p>
+                  Dùng email trong hồ sơ để đăng nhập. Mật khẩu tạm được gửi qua email khi cấp tài
+                  khoản. Dùng Quên mật khẩu nếu chưa nhận được thư hoặc mật khẩu tạm đã hết hạn.
+                </p>
+                <AccountAccessLinks />
+              </section>
+            )}
             <div className="section-heading">
               <h3>Lịch sử phân công</h3>
               {editable && (
