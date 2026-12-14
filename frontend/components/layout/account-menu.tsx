@@ -7,14 +7,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { TbBriefcase, TbChevronDown, TbHelpCircle, TbLogout, TbSettings, TbUser } from 'react-icons/tb';
-import AssignmentSwitcher from './assignment-switcher';
+import { TbChevronDown, TbHelpCircle, TbLogout, TbSettings, TbUser } from 'react-icons/tb';
 import { useUnsavedChanges } from '@/components/shared/unsaved-changes-provider';
 
 export default function AccountMenu() {
-  const { actor, session, refresh, confirm, notifyAuth } = useSession();
+  const { actor, refresh, confirm, notifyAuth } = useSession();
   const { isDirty } = useUnsavedChanges();
-  const [switching, setSwitching] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -184,21 +182,6 @@ export default function AccountMenu() {
             <TbHelpCircle size={18} aria-hidden="true" />
             <span>Hướng dẫn & Hỗ trợ</span>
           </Link>
-          {(session?.assignments.length ?? 0) > 1 && (
-            <button
-              type="button"
-              className="account-menu-item"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                close();
-                setSwitching(true);
-              }}
-            >
-              <TbBriefcase size={18} aria-hidden="true" />
-              <span>Chuyển phân công</span>
-            </button>
-          )}
           <div className="account-menu-separator" role="separator" />
           <button
             type="button"
@@ -218,14 +201,6 @@ export default function AccountMenu() {
           )}
         </div>
       </div>
-      {switching && (
-        <AssignmentSwitcher
-          onClose={() => {
-            setSwitching(false);
-            trigger.current?.focus();
-          }}
-        />
-      )}
     </>
   );
 }

@@ -3,11 +3,13 @@
 import { TbBriefcase, TbCheck, TbUser } from 'react-icons/tb';
 import { Avatar, PageHeader } from '@/components/shared';
 import { useSession } from '@/features/auth/hooks/use-session';
+import AssignmentSwitcher from './assignment-switcher';
 import '@/components/shared/directory-page.css';
 import './settings.css';
 
 export function Profile() {
   const { actor, session } = useSession();
+  const canSwitch = (session?.assignments.length ?? 0) > 1;
   return (
     <section className="directory-page account-profile" aria-label="Hồ sơ cá nhân">
       <PageHeader hideTitle title="Hồ sơ cá nhân" />
@@ -60,7 +62,7 @@ export function Profile() {
                 <TbBriefcase size={20} aria-hidden="true" />
               </span>
               <div>
-                <h2 id="assignments-title">Phân công làm việc</h2>
+                <h2 id="assignments-title">{canSwitch ? 'Chuyển phân công làm việc' : 'Phân công làm việc'}</h2>
                 <p>Các vị trí đang được cấp cho tài khoản của bạn</p>
               </div>
             </div>
@@ -93,11 +95,7 @@ export function Profile() {
                 </li>
               ))}
             </ul>
-            {(session?.assignments.length ?? 0) > 1 && (
-              <p className="account-helper">
-                Để chuyển phân công, mở menu tài khoản và chọn “Chuyển phân công”.
-              </p>
-            )}
+            {canSwitch && <AssignmentSwitcher key={actor.assignmentId} />}
           </section>
         </div>
         <p className="account-helper profile-note">

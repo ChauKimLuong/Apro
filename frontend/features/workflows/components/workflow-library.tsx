@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Badge,
   Empty,
   ErrorBox,
   Loading,
@@ -9,15 +8,52 @@ import {
   Pagination,
   Search,
 } from '@/components/shared';
+import { CatalogCardCanopy } from '@/components/shared/catalog-card-canopy';
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import { workflowStepName } from '../lib/workflow-graph';
-import type { WorkflowListItem } from '../types';
-import { TbArrowRight, TbGitBranch, TbListDetails, TbVersions } from 'react-icons/tb';
+import type { Step, WorkflowListItem } from '../types';
+import { TbArrowRight, TbChevronRight, TbCircleCheck, TbFileDescription, TbGitBranch } from 'react-icons/tb';
 import '@/components/shared/directory-page.css';
 
 export type WorkflowLibraryFilters = { search: string; status: string; page: number };
+
+function WorkflowStepStrip({ steps }: { steps: Step[] }) {
+  const names = steps.map((step) => workflowStepName(step.name));
+  const items = steps.map((step, index) => {
+    const rule = step.mode === 'ALL' ? 'Tất cả người duyệt đồng ý' : 'Một người duyệt đồng ý';
+    const detail = rule + (step.when ? ' · Có điều kiện' : '');
+    return (
+      <li key={step.id} title={`${names[index]} · ${detail}`}>
+        {index > 0 && <TbChevronRight size={13} aria-hidden="true" />}
+        <span className="workflow-catalog-step-number" aria-hidden="true">{index + 1}</span>
+        <span className="workflow-catalog-step-name">{names[index]}</span>
+        <span className="sr-only">{detail}</span>
+      </li>
+    );
+  });
+  const duration = Math.max(5.5, names.reduce((total, name) => total + name.length + 6, 0) * 0.16);
+
+  return (
+    <div className="workflow-catalog-route" tabIndex={0}>
+      <ol className="workflow-catalog-steps workflow-step-summary" aria-hidden="true">
+        {items.slice(0, 2)}
+      </ol>
+      {steps.length > 2 && (
+        <span className="workflow-catalog-more" aria-hidden="true">+{steps.length - 2}</span>
+      )}
+      <div className="workflow-step-marquee">
+        <div className="workflow-step-track" style={{ animationDuration: `${duration}s` }}>
+          <ol className="workflow-catalog-steps" role="list" aria-label="Các bước phê duyệt">
+            {items}
+          </ol>
+          <ol className="workflow-catalog-steps" aria-hidden="true">{items}</ol>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function WorkflowLibrary({
   workflows,
@@ -113,80 +149,69 @@ export function WorkflowLibrary({
         </div>
       ) : rows.length ? (
         <>
-          <div className="workflow-catalog-grid">
+          <div className="workflow-catalog-grid catalog-grid">
             {rows.slice((current - 1) * 6, current * 6).map((versions) => {
               const item = versions.find(v=>v.status==='ACTIVE') ?? versions.find(v=>v.status==='DRAFT') ?? versions[0];
               const drafts = versions.filter(v=>v.status==='DRAFT' && v.id!==item.id);
               const steps = (item.published_definition || item.draft_definition)?.steps ?? [];
               const available = ['ACTIVE', 'INACTIVE'].includes(item.form_status);
+              const receiving = item.status === 'ACTIVE' && item.form_status !== 'INACTIVE';
+              const displayStatus = receiving
+                ? 'ACTIVE'
+                : item.form_status === 'INACTIVE' || item.published_version
+                  ? 'INACTIVE'
+                  : 'DRAFT';
+              const receivingLabel = item.form_status === 'INACTIVE'
+                ? 'Biểu mẫu ngừng hoạt động'
+                : receiving
+                  ? 'Đang nhận đơn'
+                  : item.published_version
+                    ? 'Đã ngừng nhận đơn'
+                    : 'Chưa ban hành';
               return (
-                <article className="cloud-card workflow-catalog-card" key={item.id}>
-                  <div className="workflow-catalog-top">
-                    <span className="workflow-catalog-icon">
-                      <TbGitBranch size={23} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <span className="mono">{item.code}</span>
-                      <small>Mẫu phiên bản {item.template_version}</small>
+                <article className="workflow-catalog-card catalog-card cloud-surface" key={item.id}>
+                  <CatalogCardCanopy
+                    code={item.code}
+                    version={item.published_version}
+                    status={displayStatus}
+                    statusLabel={receivingLabel}
+                  >
+                    <div className="workflow-catalog-flow" aria-hidden="true">
+                      <span><TbFileDescription size={15} /></span>
+                      <i />
+                      <span><TbGitBranch size={15} /></span>
+                      <i />
+                      <span><TbCircleCheck size={15} /></span>
                     </div>
-                    <Badge status={item.status} />
-                  </div>
+                  </CatalogCardCanopy>
                   <h2>{item.name}</h2>
-                  <div className="workflow-catalog-facts">
-                    <span>
-                      <TbListDetails size={16} aria-hidden="true" />
-                      {steps.length} bước xử lý
-                    </span>
-                    <span>
-                      <TbVersions size={16} aria-hidden="true" />
-                      {item.published_version
-                        ? `Quy trình v${item.published_version}`
-                        : 'Chưa ban hành'}
-                    </span>
-                  </div>
+                  <p className="workflow-catalog-facts">
+                    {steps.length} bước xử lý <span aria-hidden="true">·</span> Mẫu v{item.template_version}
+                  </p>
                   {steps.length ? (
-                    <ol className="workflow-catalog-steps">
-                      {steps.slice(0, 3).map((step, index) => (
-                        <li key={step.id}>
-                          <span>{index + 1}</span>
-                          <div>
-                            <b title={workflowStepName(step.name)}>{workflowStepName(step.name)}</b>
-                            <small>
-                              {step.mode === 'ALL'
-                                ? 'Tất cả người duyệt đồng ý'
-                                : 'Một người duyệt đồng ý'}
-                              {step.when ? ' · Có điều kiện' : ''}
-                            </small>
-                          </div>
-                        </li>
-                      ))}
-                      {steps.length > 3 && (
-                        <li className="workflow-catalog-more">+{steps.length - 3} bước khác</li>
-                      )}
-                    </ol>
+                    <WorkflowStepStrip steps={steps} />
                   ) : (
                     <p className="workflow-catalog-no-steps">
                       Chưa có bước phê duyệt được cấu hình.
                     </p>
                   )}
-                  <p className="workflow-catalog-note">
-                    {item.form_status === 'INACTIVE' ? 'Biểu mẫu đang ngừng hoạt động.' :
-                      item.status==='DRAFT' ? 'Lưu nháp và ban hành để nhận đơn.' :
-                      item.status==='ACTIVE' ? 'Đang nhận đơn' : 'Đã ngừng nhận đơn'}
-                  </p>
-                  {drafts.map(d=><button key={d.id} type="button" className="button primary"
-                    disabled={busy} onClick={()=>onOpen(d.id)}>
-                    {canEdit ? 'Tiếp tục sửa nháp' : 'Xem nháp'} · {d.draft_definition?.steps.length} bước
-                  </button>)}
-                  <button
-                    type="button"
-                    className="button workflow-catalog-open"
-                    disabled={busy || !available}
-                    onClick={() => onOpen(item.id)}
-                  >
-                    {item.status==='ACTIVE' ? 'Xem bản đang dùng' : canEdit && item.status==='DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
-                    <TbArrowRight size={17} aria-hidden="true" />
-                  </button>
+                  {drafts.map((draft) => (
+                    <button key={draft.id} type="button" className="button workflow-catalog-draft"
+                      disabled={busy} onClick={() => onOpen(draft.id)}>
+                      {canEdit ? 'Tiếp tục sửa nháp' : 'Xem nháp'} · {draft.draft_definition?.steps.length ?? 0} bước
+                    </button>
+                  ))}
+                  <div className="workflow-catalog-footer">
+                    <button
+                      type="button"
+                      className={'button workflow-catalog-open' + (item.status === 'ACTIVE' ? ' primary' : '')}
+                      disabled={busy || !available}
+                      onClick={() => onOpen(item.id)}
+                    >
+                      {item.status === 'ACTIVE' ? 'Xem bản đang dùng' : canEdit && item.status === 'DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
+                      <TbArrowRight size={17} aria-hidden="true" />
+                    </button>
+                  </div>
                 </article>
               );
             })}

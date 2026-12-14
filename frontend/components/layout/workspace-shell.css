@@ -279,11 +279,6 @@
 .account-menu-logout:hover, .account-menu-logout:focus-visible { background: #fff1f1; }
 .account-menu-error { padding: 8px 11px; color: var(--red); font-size: 12px; overflow-wrap: anywhere; }
 .theme-toggle { flex-shrink: 0; }
-.assignment-switch-form { padding-top: 4px; }
-.assignment-switch-context { display: flex; gap: 12px; align-items: center; margin: 0 0 24px; color: var(--muted); font-size: 12px; }
-.assignment-switch-context strong { display: block; margin-top: 4px; color: var(--text); font-weight: 600; }
-.assignment-switch-form .field-label { display: block; margin-bottom: 8px; }
-.assignment-switch-note { margin: 14px 0 20px; color: var(--muted); font-size: 12px; line-height: 1.8; }
 .account-popover.is-open .account-menu-item { animation: account-item-enter 240ms var(--shell-ease) both; }
 .account-popover.is-open .account-menu-item:nth-child(4) { animation-delay: 30ms; }
 .account-popover.is-open .account-menu-item:nth-child(5) { animation-delay: 55ms; }

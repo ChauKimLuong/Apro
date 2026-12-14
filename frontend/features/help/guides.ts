@@ -72,7 +72,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         description: 'Kiểm tra hồ sơ, chuyển phân công hoặc đổi mật khẩu.',
         steps: [
           'Mở menu tài khoản. Chọn Hồ sơ cá nhân để kiểm tra thông tin và phân công hiện tại.',
-          'Nếu có nhiều phân công, chọn Chuyển phân công và kiểm tra đơn vị trước khi xử lý công việc.',
+          'Trong Hồ sơ cá nhân, chọn vị trí tại mục Chuyển phân công làm việc rồi bấm Chuyển phân công.',
           'Mở Cài đặt tài khoản. Dùng Giao diện để đổi chế độ hiển thị hoặc Bảo mật để đổi mật khẩu.',
         ],
         href: '/settings', action: 'Mở cài đặt tài khoản',

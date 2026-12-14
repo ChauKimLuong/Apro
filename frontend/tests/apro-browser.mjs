@@ -177,14 +177,14 @@ try {
   assert.equal(reread, marked.data.readAt);
   assert.equal(await dung.evaluate(() => sessionStorage.getItem('apro:assignment')), primaryId);
   await dung.getByRole('button', { name: /^Menu tài khoản của/ }).click();
-  await dung.getByRole('menuitem', { name: 'Chuyển phân công' }).click();
-  await dung.getByRole('combobox').selectOption(alternateId);
+  await dung.getByRole('menuitem', { name: 'Hồ sơ cá nhân' }).click();
+  await dung.getByLabel('Phân công muốn chuyển').selectOption(alternateId);
   const newAssignment = dung.waitForResponse((response) =>
     requestTo('GET', '/notifications')(response) && response.request().headers()['x-employee-assignment-id'] === alternateId,
   );
   await dung.getByRole('button', { name: 'Chuyển phân công', exact: true }).click();
   assert.equal((await newAssignment).status(), 200);
-  await dung.waitForURL('**/dashboard');
+  assert.equal(new URL(dung.url()).pathname, '/profile');
   assert(!((await jsonFrom(dung, '/notifications')).body.data.some((item) => item.id === notificationId)));
   assert([403, 404].includes((await jsonFrom(dung, '/approval-tasks/' + taskId)).status));
 
@@ -232,8 +232,8 @@ try {
   await ha.getByRole('button', { name: 'lich-nghi.pdf', exact: true }).click();
   assert.equal((await downloaded).suggestedFilename(), 'lich-nghi.pdf');
   await dung.getByRole('button', {name:/^Menu tài khoản của/}).click();
-  await dung.getByRole('menuitem', {name:'Chuyển phân công'}).click();
-  await dung.getByRole('combobox').selectOption(primaryId);
+  await dung.getByRole('menuitem', {name:'Hồ sơ cá nhân'}).click();
+  await dung.getByLabel('Phân công muốn chuyển').selectOption(primaryId);
   const restored = dung.waitForResponse(response=>requestTo('GET','/notifications')(response) &&
     response.request().headers()['x-employee-assignment-id']===primaryId);
   await dung.getByRole('button', {name:'Chuyển phân công',exact:true}).click();

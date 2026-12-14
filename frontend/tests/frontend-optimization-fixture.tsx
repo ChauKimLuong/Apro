@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Providers from '../app/providers';
-import AssignmentSwitcher from '../components/layout/assignment-switcher';
+import AssignmentSwitcher from '../features/settings/components/assignment-switcher';
 import { useUnsavedNavigation } from '../components/shared/use-unsaved-navigation';
 import { useSession, SessionContext } from '../features/auth/hooks/use-session';
 import type { Actor } from '../features/auth/types';
@@ -49,7 +49,7 @@ const json = (data: unknown) =>
   new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
 let resolveA: ((value: Response) => void) | null = null;
 let abortedA = false,
-  assignmentWrites = 0,
+  assignmentReads = 0,
   decisions = 0;
 export async function optimizationFetch(
   url: string,
@@ -76,11 +76,20 @@ export async function optimizationFetch(
   if (scenario === 'resources' && url === '/api/probe/B') return json({ owner: 'B' });
   if (scenario === 'resources' && url === '/api/probe/error')
     return new Response(JSON.stringify({ message: 'Probe failed' }), { status: 500 });
-  if (scenario === 'guard' && url === '/api/auth/me') return json({ actor, assignments });
-  if (scenario === 'guard' && url === '/api/auth/assignment') {
-    assignmentWrites++;
-    return json({ actor: { ...actor, assignmentId: 'b' }, assignments });
+  if (scenario === 'guard' && url === '/api/auth/me') {
+    return json({ id: actor.userId, email: actor.email, fullName: actor.fullName });
   }
+  if (scenario === 'guard' && url === '/api/employee-assignments/me') {
+    assignmentReads++;
+    return json({ data: assignments.map((assignment) => ({
+      id: assignment.id,
+      organizationalUnit: { id: assignment.unitId, name: assignment.unitName },
+      position: { name: assignment.positionName },
+      isPrimary: assignment.isPrimary,
+      canAct: true,
+    })) });
+  }
+  if (scenario === 'guard' && url === '/api/employee-assignments/me/access') return json({ data: [] });
   if (scenario === 'filters' && url === '/api/forms')
     return json(
       Array.from({ length: 9 }, (_, i) => ({
@@ -176,7 +185,7 @@ export function OptimizationFixture() {
     return (
       <Providers>
         <DirtyEditor />
-        <AssignmentSwitcher onClose={() => {}} />
+        <AssignmentSwitcher />
       </Providers>
     );
   if (scenario === 'decision') return <DecisionProbe />;
@@ -247,6 +256,7 @@ export async function exerciseOptimization() {
   }
   if (scenario === 'guard') {
     await until(() => !!document.querySelector('.assignment-switch-form select'));
+    const initialReads = assignmentReads;
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     const openDialogs = document.querySelectorAll('dialog[open]').length;
@@ -275,23 +285,23 @@ export async function exerciseOptimization() {
         .querySelector('.assignment-switch-form')!
         .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     submit();
-    await until(() => document.querySelectorAll('dialog[open]').length === 2);
-    const writesBeforeConfirm = assignmentWrites;
+    await until(() => document.querySelectorAll('dialog[open]').length === openDialogs + 1);
+    const readsBeforeConfirm = assignmentReads - initialReads;
     const confirmation = () => [...document.querySelectorAll('dialog[open]')].at(-1)!;
     confirmation().querySelector<HTMLButtonElement>('.modal-actions button')!.click();
-    await until(() => document.querySelectorAll('dialog[open]').length === 1);
+    await until(() => document.querySelectorAll('dialog[open]').length === openDialogs);
     const cancelPreserved =
-      assignmentWrites === 0 &&
+      assignmentReads === initialReads &&
       document.querySelector<HTMLTextAreaElement>('#dirty-text')!.value === 'Unsaved workflow';
     submit();
-    await until(() => document.querySelectorAll('dialog[open]').length === 2);
+    await until(() => document.querySelectorAll('dialog[open]').length === openDialogs + 1);
     confirmation().querySelector<HTMLButtonElement>('.modal-actions button.primary')!.click();
     await until(() => document.querySelector('#assignment-state')?.textContent === 'b');
     return {
       scenario,
-      writesBeforeConfirm,
+      readsBeforeConfirm,
       cancelPreserved,
-      confirmedWrites: assignmentWrites,
+      confirmedReads: assignmentReads - initialReads,
       warnsOnUnload: unload.defaultPrevented,
       samePageAllowed,
       queryGuarded,

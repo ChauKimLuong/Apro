@@ -2,6 +2,7 @@
 
 import { ErrorBox, PageHeader } from '@/components/shared';
 import { useAction } from '@/components/shared/use-action';
+import { NEW_PASSWORD_MIN_LENGTH } from '@/features/auth/password-policy';
 import { api } from '@/lib/api/client';
 import { TbEye, TbEyeOff, TbKey, TbShieldLock } from 'react-icons/tb';
 import { useId, useState } from 'react';
@@ -34,7 +35,7 @@ function PasswordField({
           id={id}
           type={visible ? 'text' : 'password'}
           required
-          minLength={current ? undefined : 10}
+          minLength={current ? undefined : NEW_PASSWORD_MIN_LENGTH}
           autoComplete={current ? 'current-password' : 'new-password'}
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -140,8 +141,8 @@ export function Settings() {
               <div className="account-password-note">
                 <TbKey size={19} aria-hidden="true" />
                 <p>
-                  Mật khẩu mới cần ít nhất 10 ký tự. Sau khi cập nhật, các phiên đăng nhập khác sẽ
-                  được đăng xuất.
+                  Mật khẩu mới cần ít nhất {NEW_PASSWORD_MIN_LENGTH} ký tự. Sau khi cập nhật, các
+                  phiên đăng nhập khác sẽ được đăng xuất.
                 </p>
               </div>
               <form
