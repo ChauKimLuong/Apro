@@ -63,19 +63,19 @@
     color: var(--text);
   }
   html[data-theme='dark']
-    :is(input, textarea, select):not(.paper *, .builder-sheet *, .studio-preview-form *) {
+    :is(input, textarea, select):not(.paper *, .builder-sheet *, .studio-preview-form *, .auth-screen *) {
     background: var(--surface);
     color: var(--text);
     border-color: var(--border-strong);
   }
-  html[data-theme='dark'] :is(input, textarea, select):disabled {
+  html[data-theme='dark'] :is(input, textarea, select):not(.auth-screen *):disabled {
     background: var(--surface-subtle);
     color: var(--muted);
   }
-  html[data-theme='dark'] :is(input, textarea)::placeholder {
+  html[data-theme='dark'] :is(input, textarea):not(.auth-screen *)::placeholder {
     color: #91a2ba;
   }
-  html[data-theme='dark'] :is(.button, .icon-button, .pg-n, .pg-ar) {
+  html[data-theme='dark'] :is(.button, .icon-button, .pg-n, .pg-ar):not(.auth-screen *) {
     color: var(--text);
     background-color: var(--surface);
     border-color: var(--border);
@@ -104,7 +104,7 @@
     :is(
       .directory-tabs,
       .wf-inspector-tabs,
-      .info-banner,
+      .info-banner:not(.auth-screen *),
       .document-preview-modes,
       .request-compose-bar,
       .workflow-step-item,
@@ -492,7 +492,7 @@
     background: #3d301d;
     color: #f5ca7d;
   }
-  html[data-theme='dark'] :is(.badge.rejected, .badge.locked, .error-box) {
+  html[data-theme='dark'] :is(.badge.rejected, .badge.locked, .error-box:not(.auth-screen *)) {
     background: #3e252c;
     color: #ffb1b1;
     border-color: #78414d;
