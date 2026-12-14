@@ -25,8 +25,6 @@ import {
   TbShieldCheck,
   TbX,
 } from 'react-icons/tb';
-import '@fontsource-variable/manrope';
-import '@fontsource-variable/inter';
 import './landing.css';
 import './landing-shell.css';
 

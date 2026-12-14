@@ -1,5 +1,5 @@
 'use client';
-import { ErrorBox, Modal } from '@/components/shared';
+import { ErrorBox, Modal, Toast, resolveToastAppearance } from '@/components/shared';
 import { AppLoading } from '@/components/shared/loading-state';
 import { UnsavedChangesProvider } from '@/components/shared/unsaved-changes-provider';
 import { SessionContext } from '@/features/auth/hooks/use-session';
@@ -7,9 +7,8 @@ import { Actor, Session } from '@/features/auth/types';
 import { applySession, getSession } from '@/features/auth/api';
 import { PasswordForm } from '@/features/auth/components/password-form';
 import { AuthToast, type AuthNotice } from '@/features/auth/components/auth-toast';
-import { TbCircleCheckFilled as CheckCircle, TbX as X } from 'react-icons/tb';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -22,19 +21,24 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   const closeAuthNotice = useCallback(() => setAuthNotice(null), []);
   const path = usePathname(),
     router = useRouter();
+  const toastSeq = useRef(0);
   const [session, setSession] = useState<Session | null>(null),
     [loading, setLoading] = useState(true),
     [sessionError, setSessionError] = useState(''),
-    [toast, setToast] = useState(''),
+    [toast, setToast] = useState<{ id: number; message: string } | null>(null),
     [confirmation, setConfirmation] = useState<{
       title: string;
       description: string;
       resolve: (v: boolean) => void;
     } | null>(null);
+  const notify = useCallback((message: string) => {
+    setToast(message ? { id: ++toastSeq.current, message } : null);
+  }, []);
+  const closeToast = useCallback(() => setToast(null), []);
   const changeSession = useCallback((value: Session | null) => {
     applySession(value);
     setSession(value);
-    setToast('');
+    setToast(null);
   }, []);
   async function refresh() {
     try {
@@ -63,11 +67,6 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
     window.addEventListener('flowpilot:session-expired', expired);
     return () => window.removeEventListener('flowpilot:session-expired', expired);
   }, [changeSession, router]);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(''), 4500);
-    return () => clearTimeout(t);
-  }, [toast]);
   if (loading) return <AppLoading />;
   if (sessionError)
     return (
@@ -85,7 +84,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
         session,
         signIn: changeSession,
         refresh,
-        notify: setToast,
+        notify,
         notifyAuth: setAuthNotice,
         confirm: (title, description) =>
           new Promise((resolve) => setConfirmation({ title, description, resolve })),
@@ -96,15 +95,20 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
         (authNotice.kind === 'welcome' ? !!session && path === '/dashboard' : !session && path === '/login') && (
           <AuthToast key={authNotice.kind} notice={authNotice} onClose={closeAuthNotice} />
         )}
-      {toast && (
-        <div className="toast" role="status">
-          <CheckCircle size={22} />
-          {toast}
-          <button aria-label="Đóng thông báo" onClick={() => setToast('')}>
-            <X />
-          </button>
-        </div>
-      )}
+      {toast && (() => {
+        const appearance = resolveToastAppearance(toast.message);
+        return (
+          <Toast
+            key={toast.id}
+            tone={appearance.tone}
+            icon={appearance.icon}
+            onClose={closeToast}
+            duration={4500}
+          >
+            {toast.message}
+          </Toast>
+        );
+      })()}
       {confirmation && (
         <Modal
           title={confirmation.title}

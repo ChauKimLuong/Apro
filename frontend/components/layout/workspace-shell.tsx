@@ -105,10 +105,13 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   if (!session) return null;
   const actor = session.actor;
   const allowed = (permission?: string) => !permission || can(actor, permission);
-  const navItems = navigation.flatMap((g) => g.items);
+  const navItems = navigation.flatMap((g) =>
+    g.items.map((item) => ({ ...item, group: g.breadcrumb })),
+  );
   const active = navItems
     .filter((n) => path === n.path || path.startsWith(n.path + '/'))
     .sort((a, b) => b.path.length - a.path.length)[0];
+  const section = active?.group || 'Không gian làm việc';
   const current =
     active?.label ||
     (path === '/notifications'
@@ -225,7 +228,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
                 <TbMenu2 size={22} />
               </button>
               <nav className="breadcrumb" aria-label="Vị trí hiện tại">
-                <span>Không gian làm việc</span>
+                <span>{section}</span>
                 <TbChevronRight size={14} aria-hidden="true" />
                 <b aria-current="page">{current}</b>
               </nav>
@@ -248,8 +251,8 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
             {content}
           </main>
           <footer className="app-footer">
-            <span>Apro · Hệ thống phê duyệt nội bộ</span>
-            <span>Rõ ràng trong từng quyết định</span>
+            <span>Apro</span>
+            <span>HCM-UTE</span>
           </footer>
         </div>
       </div>

@@ -14,6 +14,8 @@ import type { PaginationProps } from './pagination';
 import './page-header.css';
 export { Pagination as PageNavigation } from './pagination';
 export type { PaginationProps } from './pagination';
+export { Toast, resolveToastAppearance } from './toast';
+export type { ToastProps, ToastTone } from './toast';
 export function Badge({ status }: { status: string }) {
   return (
     <span className={'badge ' + status.toLowerCase()}>

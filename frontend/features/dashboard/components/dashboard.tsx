@@ -80,7 +80,7 @@ export function Dashboard() {
         </dl>
       </header>
 
-
+      <WorkloadChart activity={d} />
 
       <div className={styles.workarea}>
         <section className={styles.focus} aria-labelledby="desk-focus-title">
@@ -261,7 +261,6 @@ export function Dashboard() {
           </div>
         )}
       </section>
-      <WorkloadChart activity={d} />
     </div>
   );
 }
