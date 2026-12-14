@@ -19,6 +19,7 @@ import {
 export const navigation = [
   {
     title: 'KHÔNG GIAN LÀM VIỆC',
+    breadcrumb: 'Không gian làm việc',
     items: [
       { path: '/dashboard', label: 'Tổng quan', icon: SquaresFour },
       { path: '/requests', label: 'Yêu cầu của tôi', icon: Files },
@@ -40,6 +41,7 @@ export const navigation = [
   },
   {
     title: 'TẠO MỚI',
+    breadcrumb: 'Tạo mới',
     items: [
       { path: '/requests/new', label: 'Tạo yêu cầu', icon: Plus, permission: 'REQUEST_CREATE' },
       { path: '/forms/new', label: 'Tạo mẫu đơn mới', icon: FileText, permission: 'FORM_CREATE' },
@@ -47,6 +49,7 @@ export const navigation = [
   },
   {
     title: 'QUẢN TRỊ',
+    breadcrumb: 'Quản trị',
     items: [
       {
         path: '/workflows',
