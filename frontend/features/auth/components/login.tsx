@@ -1,6 +1,7 @@
 'use client';
 
 import { ErrorBox } from '@/components/shared';
+import AproLogo from '@/components/shared/apro-logo';
 import { publicMediaUrl } from '@/config/public-media';
 import {
   TbArrowLeft as ArrowLeft,
@@ -73,15 +74,7 @@ export function Login({ onSuccess, isQA }: { isQA?: boolean; onSuccess: (value: 
         />
         <div className="auth-photo-shade" aria-hidden="true" />
         <Link className="auth-brand" href="/" aria-label="Apro, về trang chủ">
-          <svg className="auth-brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-            <rect width="48" height="48" rx="13" fill="#173453" />
-            <path
-              d="M33 24c0 7-3.6 11-10 11s-10-4-10-11 3.6-11 10-11 10 4 10 11Z"
-              stroke="white"
-              strokeWidth="5"
-            />
-            <rect x="30" y="30" width="10" height="10" rx="3" fill="#75CCD3" />
-          </svg>
+          <AproLogo className="auth-brand-mark" />
           <span className="auth-brand-type">
             <strong>Apro</strong>
             <small>APPROVAL WORKSPACE</small>

@@ -1,5 +1,8 @@
 import media from './public-media-files.json';
 
+const cloudinary = `https://res.cloudinary.com/${media.cloudName}`;
+export const aproLogoUrl = `${cloudinary}/${media.deliveryPaths.aproLogo}`;
+
 const { screenshots } = media;
 const files = { ...media.files, ...screenshots };
 
@@ -22,5 +25,5 @@ export function publicMediaUrl(asset: PublicMedia, width?: number) {
       : '';
   const deliveryFile = video ? file.replace(/\.web\.mp4$/, '.mp4') : file;
   const deliveryPath = deliveryPaths[asset] ?? `${type}/upload/${media.folder}/${deliveryFile}`;
-  return `https://res.cloudinary.com/${media.cloudName}/${deliveryPath.replace('/upload/', '/upload/' + transformation)}`;
+  return `${cloudinary}/${deliveryPath.replace('/upload/', '/upload/' + transformation)}`;
 }

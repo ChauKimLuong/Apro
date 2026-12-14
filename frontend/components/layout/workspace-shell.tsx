@@ -4,10 +4,10 @@ import NotificationMenu from './notification-menu';
 import ThemeToggle from './theme-toggle';
 import './workspace-shell.css';
 import '../shared/workspace-list.css';
+import AproLogo from '@/components/shared/apro-logo';
 import { can } from '@/features/permissions/can';
 import {
   TbChevronRight,
-  TbCloud,
   TbMenu2,
   TbLayoutSidebarLeftCollapse,
   TbLayoutSidebarLeftExpand,
@@ -155,11 +155,9 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
         >
           <div className="sidebar-heading">
             <Link href="/dashboard" className="brand" aria-label="Apro · Tổng quan" title="Apro">
-              <span className="brand-mark">
-                O<span />
-              </span>
+              <AproLogo className="brand-mark" />
               <span className="sidebar-label brand-type">
-                <span className="brand-name">Apro <TbCloud size={16} aria-hidden="true" /></span>
+                <span className="brand-name">Apro</span>
                 <span className="brand-subtitle">Approval Workspace</span>
               </span>
             </Link>
