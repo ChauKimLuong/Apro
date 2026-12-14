@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
+import '@fontsource-variable/inter';
 import './globals.css';
 import '@/components/shared/select.css';
 import '@/features/theme/workspace-theme.css';

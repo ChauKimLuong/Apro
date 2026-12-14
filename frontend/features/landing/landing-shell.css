@@ -230,7 +230,7 @@
 .lp-example-description h3 {
   font-size: 28px;
   font-weight: 600;
-  font-family: var(--font-orva), sans-serif;
+  font-family: var(--font-display);
   margin-bottom: 24px;
 }
 .lp-example-quote {
@@ -392,6 +392,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  font-family: var(--font-display);
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.6px;

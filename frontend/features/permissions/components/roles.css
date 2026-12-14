@@ -173,7 +173,7 @@
 }
 .roles-code {
   display: block;
-  font-family: Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--muted);
   overflow-wrap: anywhere;

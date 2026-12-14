@@ -9,7 +9,7 @@
   --line: #e3e9f2;
   color: var(--ink);
   background: var(--paper);
-  font-family: 'Inter Variable', sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.6;
   overflow: clip;
@@ -27,7 +27,7 @@
 }
 .lp h1,
 .lp h2 {
-  font-family: var(--font-orva), sans-serif;
+  font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: -0.045em;
   line-height: 1.2;
@@ -122,7 +122,6 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-family: 'Manrope Variable', sans-serif;
   font-size: 25px;
   font-weight: 600;
   line-height: 1;
@@ -143,13 +142,13 @@
   gap: 7px;
 }
 .lp-brand-type strong {
-  font-family: 'Inter Variable', sans-serif;
+  font-family: var(--font-display);
   font-size: 27px;
   letter-spacing: -0.8px;
   font-weight: 600;
 }
 .lp-brand-type small {
-  font-family: 'Inter Variable', sans-serif;
+  font-family: var(--font-sans);
   font-size: 8px;
   font-weight: 400;
   letter-spacing: 1.8px;

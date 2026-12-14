@@ -15,7 +15,7 @@
   min-height: 100dvh;
   background: var(--auth-paper);
   color: var(--auth-ink);
-  font-family: var(--font-orva), 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
 }
 .auth-screen *,
 .auth-screen *::before,
@@ -70,6 +70,7 @@
   gap: 4px;
 }
 .auth-brand-type strong {
+  font-family: var(--font-display);
   font-size: 19px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -122,6 +123,7 @@
   padding: 36px 20px;
   color: #fff;
   cursor: default;
+  font-family: var(--font-display);
   font-size: clamp(48px, 7vw, 110px);
   font-weight: 700;
   letter-spacing: -0.075em;
@@ -214,7 +216,7 @@
 .auth-heading h1 {
   margin: 13px 0 8px;
   color: var(--auth-navy);
-  font-family: var(--font-orva), 'Segoe UI', sans-serif;
+  font-family: var(--font-display);
   font-size: clamp(28px, 2.5vw, 36px);
   font-weight: 600;
   letter-spacing: -0.045em;
