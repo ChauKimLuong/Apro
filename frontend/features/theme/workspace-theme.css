@@ -311,7 +311,6 @@
   }
   html[data-theme='dark']
     :is(
-      .form-card-identifiers span,
       .metrics-kpi strong,
       .metrics-date-field > label,
       .metrics-range-caption b,
@@ -378,8 +377,7 @@
       .roles-duplicate,
       .form-card-feedback,
       .request-compose-returned,
-      .metrics-draft-range,
-      .workflow-catalog-note.has-draft
+      .metrics-draft-range
     ) {
     color: #f5ca7d;
   }

@@ -16,11 +16,11 @@ export { Pagination as PageNavigation } from './pagination';
 export type { PaginationProps } from './pagination';
 export { Toast, resolveToastAppearance } from './toast';
 export type { ToastProps, ToastTone } from './toast';
-export function Badge({ status }: { status: string }) {
+export function Badge({ status, label }: { status: string; label?: string }) {
   return (
     <span className={'badge ' + status.toLowerCase()}>
       <span className="status-dot" />
-      {statusLabels[status] || status}
+      {label ?? (statusLabels[status] || status)}
     </span>
   );
 }

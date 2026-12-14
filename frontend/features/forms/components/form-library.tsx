@@ -10,6 +10,7 @@ import {
   Search,
 } from '@/components/shared';
 import { FilterSelect } from '@/components/shared/filter-controls';
+import { CatalogCardCanopy } from '@/components/shared/catalog-card-canopy';
 import { PreviewLoading } from '@/features/documents/components/preview-loading';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
@@ -54,31 +55,14 @@ function hasPublishedVersion(template: Template) {
 
 function FormCardCanopy({ code, version, status }: Pick<Template, 'code' | 'version' | 'status'>) {
   return (
-    <div className="form-card-canopy">
-      <div className="form-card-identifiers" title={statusLabels[status] ?? status}>
-        <Badge status={status} />
-        <span className="form-card-code">{code}</span>
-        <small>
-          <span className="sr-only">Phiên bản </span>
-          <span aria-hidden="true">v</span>{version}
-        </small>
-      </div>
-      <svg className="form-card-cloud form-card-cloud-back" viewBox="0 0 180 72" fill="currentColor" aria-hidden="true">
-        <path d="M18 72h152c10 0 16-8 14-18-2-9-11-15-20-14-4-16-20-26-36-23-8-12-24-17-38-11-11 5-18 15-19 26-10-2-20 4-24 14-9 0-17 6-19 15-1 5 3 11 10 11Z" />
-      </svg>
+    <CatalogCardCanopy code={code} version={version} status={status}>
       <div className="form-card-sheet" aria-hidden="true">
         <span><FileText size={14} /></span>
         <i />
         <i />
         <i />
       </div>
-      <svg className="form-card-cloud form-card-cloud-mid" viewBox="0 0 320 48" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">
-        <path d="M0 48V28c14-10 34-10 48 0 12-14 36-16 52-4 14-12 38-10 50 4 16-14 42-14 58 0 14-12 38-12 52 2 14-10 38-10 60 2v16H0Z" />
-      </svg>
-      <svg className="form-card-cloud form-card-cloud-front" viewBox="0 0 320 32" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">
-        <path d="M0 32V18c18-11 40-11 58 0 16-13 42-14 60-1 18-12 44-11 60 2 18-13 46-13 64 0 18-11 44-11 78 2v11H0Z" />
-      </svg>
-    </div>
+    </CatalogCardCanopy>
   );
 }
 
@@ -239,9 +223,9 @@ export function FormLibrary() {
         {resource.loading ? (
           <Loading />
         ) : visibleTemplates.length ? (
-          <div className="form-library-grid">
+          <div className="form-library-grid catalog-grid">
             {visibleTemplates.map((f) => (
-              <article className="form-library-card cloud-surface" key={f.id + ':' + f.status}>
+              <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
                 <FormCardCanopy code={f.code} version={f.version} status={f.status} />
                 <h2>{f.name}</h2>
                 {f.description && <p className="form-card-description">{f.description}</p>}
