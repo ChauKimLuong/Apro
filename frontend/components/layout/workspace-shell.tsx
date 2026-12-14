@@ -88,9 +88,9 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   }, [mobile]);
   useEffect(() => {
     try {
-      setCollapsed(path === '/workflows' || path.startsWith('/forms/') || localStorage.getItem('orva:sidebar-collapsed') === 'true');
+      setCollapsed(localStorage.getItem('orva:sidebar-collapsed') === 'true');
     } catch {}
-  }, [path]);
+  }, []);
   function toggleCollapsed() {
     const next = !collapsed;
     setCollapsed(next);
