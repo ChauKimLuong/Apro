@@ -20,12 +20,12 @@
 }
 .dark .pg-nav,
 [data-theme='dark'] .pg-nav {
-  --pg-surface: #131b28;
-  --pg-surface-2: #1c293b;
-  --pg-ink: #f0f5fc;
-  --pg-ink-2: #b1bfd1;
-  --pg-line: #ffffff1f;
-  --pg-accent: #8cb8ff;
+  --pg-surface: var(--surface);
+  --pg-surface-2: var(--surface-subtle);
+  --pg-ink: var(--text);
+  --pg-ink-2: var(--muted);
+  --pg-line: var(--border);
+  --pg-accent: var(--primary);
 }
 .pg-nav button:focus-visible {
   outline: 2px solid var(--pg-accent);

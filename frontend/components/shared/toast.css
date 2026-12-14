@@ -124,11 +124,11 @@ html[data-theme='dark'] .app-toast {
   border-color: var(--border);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  box-shadow: var(--card-shadow);
 }
 html[data-theme='dark'] .app-toast-icon {
-  background: var(--cloud-tint);
-  color: var(--primary);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 html[data-theme='dark'] .app-toast--success {
   border-color: #1f4d39;
@@ -152,20 +152,16 @@ html[data-theme='dark'] .app-toast--warning .app-toast-icon {
   color: #fbbf24;
 }
 html[data-theme='dark'] .app-toast--info {
-  border-color: #214070;
-}
-html[data-theme='dark'] .app-toast--info .app-toast-icon {
-  background: #142642;
-  color: #60a5fa;
+  border-color: var(--border-active);
 }
 html[data-theme='dark'] .app-toast-action {
   border-color: var(--border-strong);
-  background: var(--cloud-tint);
+  background: var(--surface-subtle);
   color: var(--primary);
 }
 html[data-theme='dark'] .app-toast-action:hover,
 html[data-theme='dark'] .app-toast-close:hover {
-  background: var(--cloud-accent);
+  background: var(--accent-soft);
 }
 html[data-theme='dark'] .app-toast-close {
   color: var(--muted);

@@ -546,6 +546,45 @@
 .metrics dt { color: var(--muted); font-size: 12px; }
 .metrics dd { margin: 2px 0 0; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .metrics small { font-size: 12px; font-weight: 500; }
+
+@media screen {
+  :global(html[data-theme='dark']) .intro {
+    background:
+      radial-gradient(ellipse 360px 94px at calc(100% - 20px) calc(100% + 45px), var(--cloud-wave) 98%, transparent),
+      var(--bg-card);
+  }
+
+  :global(html[data-theme='dark']) .create {
+    background: var(--accent);
+    box-shadow: var(--card-shadow);
+  }
+
+  :global(html[data-theme='dark']) .create:hover { background: var(--accent-hover); }
+
+  :global(html[data-theme='dark']) .stats { background: var(--bg-card-inner); }
+
+  :global(html[data-theme='dark']) .stats > div + div { border-color: var(--border-subtle); }
+
+  :global(html[data-theme='dark']) .segmented button[aria-pressed='true'] {
+    background: var(--accent-soft);
+    box-shadow: none;
+  }
+
+  :global(html[data-theme='dark']) .legendDot { background: var(--accent); }
+
+  :global(html[data-theme='dark']) .chartGrid i { border-color: var(--chart-grid); }
+
+  :global(html[data-theme='dark']) :is(.chartGrid span, .axisLabel, .metricScope) {
+    color: var(--text-muted);
+  }
+
+  :global(html[data-theme='dark']) .plotTarget:last-child .axisLabel { color: var(--text); }
+
+  :global(html[data-theme='dark']) .chartFacts {
+    border: 1px solid var(--border-card);
+    background: var(--bg-card-inner);
+  }
+}
 .metricScope { margin-top: 10px; }
 
 @media (max-width: 1120px) {
