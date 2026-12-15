@@ -517,6 +517,7 @@ export function People() {
               </div>
               <Badge status={selected.status} />
             </div>
+            {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<button className="button" disabled={action.busy} onClick={async()=>{if(await confirm('Gửi mã đặt lại mật khẩu?',selected.email))await action.run(async()=>{await api('auth/forgot-password','POST',{email:selected.email})},'Đã yêu cầu gửi mã đến email nhân viên.')}}>Gửi mã đặt lại mật khẩu</button>}
             {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<EditPerson person={selected} reload={people.reload}/>}
             {selected.status === 'ACTIVE' && (
               <section className="directory-account-access directory-profile-access">
