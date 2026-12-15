@@ -19,6 +19,7 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
     (backHref.startsWith('/inbox/') ? loadTask : loadOwnRequest)(key, actor, signal), [actor, backHref]);
   const resource = useResource<RequestItem>(id, load);
   const source = useRef<HTMLDivElement>(null);
+  const [showNumber, setShowNumber] = useState(false);
   const [history, setHistory] = useState(false);
   const [zoom, setZoom] = useState<number | 'fit'>('fit');
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,12 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
           ← Về hồ sơ
         </Link>
         <div className="document-print-options">
+          {request.request_code && (
+            <label className="checkbox-label">
+              <input type="checkbox" checked={showNumber} onChange={e => setShowNumber(e.target.checked)} />
+              In số hồ sơ
+            </label>
+          )}
           <DocumentInkSelect value={inkMode} onChange={setInkMode} />
           <label className="checkbox-label">
             <input
@@ -106,6 +113,7 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
               fields={request.fields}
               values={request.form_data}
               request={request}
+              showNumber={showNumber}
               includeHistory={history}
             />
           </DocumentViewport>

@@ -24,6 +24,7 @@ export function DocumentPaper({
   request,
   context,
   printConfig,
+  showNumber = false,
   includeHistory = false,
 }: {
   name: string;
@@ -34,6 +35,7 @@ export function DocumentPaper({
   request?: RequestItem;
   context?: DocumentContext;
   printConfig?: Partial<PrintConfig>;
+  showNumber?: boolean;
   includeHistory?: boolean;
 }) {
   const config = resolvePrintConfig(printConfig ?? request?.template_snapshot.print_config);
@@ -56,7 +58,7 @@ export function DocumentPaper({
           </div>
           <div className="document-reference">
             {info.templateVersion && <b>Phiên bản {info.templateVersion}</b>}
-            {info.code && <span>Số: {info.code}</span>}
+            {showNumber && info.code && <span>Số: {info.code}</span>}
           </div>
         </header>
         <header className="document-heading">
