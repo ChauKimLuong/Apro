@@ -166,24 +166,20 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             Tải lại hồ sơ và nhiệm vụ
           </button>
         )}
-        {r.instance?.status === 'BLOCKED' && (
-          <div className="decision-note returned">
-            <b>Quy trình cần kiểm tra</b>
-            <p>{r.instance.blocked_reason}</p>
-            {can(actor, 'WORKFLOW_OPERATE') && (
-              <button
-                className="button"
-                disabled={action.busy}
-                onClick={() =>
-                  action.run(async () => {
-                    await api('requests/' + id + '/retry', 'POST');
-                    resource.reload();
-                  }, 'Đã thử lại bước xử lý.')
-                }
-              >
-                Thử lại sau khi khắc phục
+        {r.blocked && (
+          <div className="decision-note returned" role="status">
+            <b>Tạm dừng xử lý</b>
+            <p>{r.instance?.blocked_reason || 'Đơn chưa có bước xử lý.'} Hãy liên hệ quản trị viên kiểm tra phân công và quyền duyệt trước khi thử lại.</p>
+{own && r.canRetryApproval && can(actor, 'REQUEST_SUBMIT') && (
+              <button type="button" className="button" disabled={action.busy}
+                onClick={() => action.run(async () => {
+                  await api('requests/' + id + '/retry-approval', 'POST');
+                  resource.reload();
+                }, 'Đã giao nhiệm vụ duyệt.')}>
+                Thử tìm lại người duyệt
               </button>
             )}
+
           </div>
         )}
       </div>
@@ -291,7 +287,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">
               <h2>Thông tin yêu cầu</h2>
-              <Badge status={r.status} />
+              <Badge status={r.blocked ? 'BLOCKED' : r.status} />
             </div>
             {reviewer && r.status === 'PENDING' && (
               <div className="request-detail-decisions">
@@ -338,7 +334,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 <b>{r.unit_name}</b>
               </div>
               <div>
-                <span>{r.status === 'PENDING' ? 'Đang chờ duyệt' : 'Người duyệt'}</span>
+                <span>{r.blocked ? 'Người duyệt' : r.status === 'PENDING' ? 'Đang chờ duyệt' : 'Người duyệt'}</span>
                 <b>{r.approver_name || (r.status === 'DRAFT' ? 'Phân công khi gửi' : '—')}</b>
               </div>
               <div>
@@ -358,7 +354,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 <p>{r.decision_comment}</p>
               </div>
             )}
-            {own && r.status === 'PENDING' && !reviewer && (
+            {own && r.status === 'PENDING' && !reviewer && !r.blocked && (
               <p className="request-detail-notice">
                 Yêu cầu đã được gửi. Bạn có thể theo dõi người xử lý trong tab Tiến trình duyệt.
               </p>
@@ -427,7 +423,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                     if (!task) return;
                     const operation = decision === 'APPROVED' ? 'approve' : decision === 'RETURNED' ? 'request-revision' : 'reject';
                     const body = decision === 'APPROVED'
-                      ? (comment.trim() ? { comment: comment.trim() } : {})
+                      ? (comment.trim() ? { feedback: comment.trim() } : {})
                       : { reason: comment.trim() };
                     await api('approval-tasks/' + encodeURIComponent(task.id) + '/' + operation, 'POST', body);
                     resource.setData(await loadTask(id, actor));
@@ -446,7 +442,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             }}
           >
             <label className="field-label">
-              Nhận xét {decision !== 'APPROVED' ? '*' : '(không bắt buộc)'}
+              {decision === 'APPROVED' ? 'Ý kiến gửi người tạo đơn (không bắt buộc)' : 'Lý do *'}
               <textarea
                 autoFocus
                 disabled={busy}

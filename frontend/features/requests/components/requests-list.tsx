@@ -33,7 +33,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
   const selectedStatus = searchParams.get('status') || '';
   const status = inbox
     ? 'PENDING'
-    : ['DRAFT', 'PENDING', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(selectedStatus)
+    : ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(selectedStatus)
       ? selectedStatus
       : '';
   const rawPage = searchParams.get('page') || '1';
@@ -107,7 +107,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           r.request_code,
           r.form_name,
           r.requester_name,
-          statusLabels[r.status],
+          statusLabels[r.blocked ? 'BLOCKED' : r.status],
           fmtDate(r.submitted_at, true),
           r.approver_name,
         ]),
@@ -190,7 +190,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
             <option value="">Tất cả trạng thái</option>
             {Object.entries(statusLabels)
               .filter(([s]) =>
-                ['DRAFT', 'PENDING', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(s),
+                ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(s),
               )
               .map(([s, l]) => (
                 <option value={s} key={s}>
@@ -254,11 +254,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
                     : 'Chọn biểu mẫu và tạo yêu cầu đầu tiên của bạn.'
               }
               action={
-                hasFilters ? (
-                  <button type="button" className="button" onClick={clearFilters}>
-                    Xóa bộ lọc
-                  </button>
-                ) : !inbox && can(actor, 'REQUEST_CREATE') ? (
+                !hasFilters && !inbox && can(actor, 'REQUEST_CREATE') ? (
                   <Link href="/requests/new" className="button primary">
                     <Plus size={18} aria-hidden="true" />
                     Tạo yêu cầu

@@ -12,7 +12,7 @@ export const requestStatuses = [
 export type RequestStatus = (typeof requestStatuses)[number];
 export type Decision = 'APPROVED' | 'REJECTED' | 'RETURNED';
 export type TaskStatus = 'PENDING' | Decision | 'CANCELLED';
-export type StepStatus = 'ACTIVE' | 'SKIPPED' | Decision | 'CANCELLED';
+export type StepStatus = 'BLOCKED' | 'ACTIVE' | 'SKIPPED' | Decision | 'CANCELLED';
 export type InstanceStatus = 'RUNNING' | 'BLOCKED' | Decision | 'CANCELLED';
 export type DecisionMode = 'ALL' | 'ANY';
 export type FormValue =
@@ -30,6 +30,7 @@ export type RequestSummary = {
   dueAt?:string|null;
   decidedAt?:string|null;
   status: RequestStatus;
+  blocked?: boolean;
   form_name: string;
   requester_name: string;
   requester_assignment_id: string;
@@ -99,6 +100,7 @@ export type RequestDetail = RequestSummary & {
   submissionRound?: number;
   canEdit?: boolean;
   canSubmit?: boolean;
+  canRetryApproval?: boolean;
   canCancel?: boolean;
   canApprove?: boolean;
   canReject?: boolean;

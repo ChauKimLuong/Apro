@@ -399,3 +399,6 @@
     grid-column: 1 / -1;
   }
 }
+.compose-file-control{display:flex;align-items:center;gap:12px;position:relative;overflow-wrap:anywhere}
+.compose-file-control input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.compose-file-control:focus-within{outline:2px solid var(--primary);outline-offset:3px}

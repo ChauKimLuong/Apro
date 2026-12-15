@@ -236,10 +236,23 @@ export function WorkflowCanvas({
     }
     if (Object.keys(positions).length) onLayoutChange({ ...layout, ...positions });
   }
+  const [overview, setOverview] = useState(false);
+  function frameStep(id: string, original = false) {
+    if (!flow) return;
+    const target = flow.getNodes().find(n => n.id === 'step:' + id)
+      ?? flow.getNodes().find(n => n.data.stepId === id);
+    if (!target) return;
+    const box = flow.getNodesBounds([target]);
+    const bounds = flow.getNodesBounds(flow.getNodes());
+    const width = root.current?.clientWidth ?? 800;
+    const zoom = original ? 1 : Math.min(1.15, Math.max(.8, (width - 90) / Math.max(1,bounds.width)));
+    void flow.setCenter(original ? box.x + box.width/2 : bounds.x + bounds.width/2,
+      box.y + box.height/2, {zoom});
+  }
   function reset() {
     if (Object.keys(layout).length) onLayoutChange({});
     requestAnimationFrame(() => {
-      void flow?.fitView({ padding: 0.15, maxZoom: 0.85, duration: 0 });
+      frameStep(selectedStepId);
     });
   }
   return (
@@ -282,7 +295,7 @@ export function WorkflowCanvas({
                 minZoom: 0.55,
                 maxZoom: 0.85,
               }}
-          minZoom={0.12}
+          minZoom={0.6}
           maxZoom={1.6}
           snapToGrid
           snapGrid={[16, 16]}
@@ -311,11 +324,13 @@ export function WorkflowCanvas({
               type="button"
               className="react-flow__controls-button wf-fit-view"
               title="Hiển thị toàn bộ quy trình"
-              aria-label="Vừa màn hình"
-              onClick={() => void flow?.fitView({ padding: 0.15, maxZoom: 1, duration: 0 })}
+              aria-expanded={overview}
+              onClick={() => setOverview(!overview)}
             >
               Vừa khung
             </button>
+            <button type="button" className="react-flow__controls-button wf-fit-view" onClick={()=>frameStep(selectedStepId)}>Vừa ngang</button>
+            <button type="button" className="react-flow__controls-button wf-fit-view" title="Đưa bước đang chọn về kích thước gốc" onClick={()=>frameStep(selectedStepId,true)}>100%</button>
             <button
               type="button"
               className="react-flow__controls-button"
@@ -327,6 +342,19 @@ export function WorkflowCanvas({
             </button>
           </Controls>
         </ReactFlow>
+        {overview && <div className="wf-overview" onKeyDown={e=>{if(e.key==='Escape')setOverview(false)}}>
+          <button type="button" autoFocus className="button" onClick={()=>setOverview(false)}>Về sơ đồ</button>
+          <strong>Toàn bộ quy trình · {definition.steps.length} bước</strong>
+          {definition.steps.map((s,i)=>{
+            const result=simulation?.steps.find(r=>r.id===s.id);
+            return <button type="button" className="wf-overview-step" key={s.id}
+              aria-current={selectedStepId===s.id?'step':undefined}
+              onClick={()=>{setOverview(false);onSelect(s.id);frameStep(s.id,true)}}>
+              <b>{i+1}. {s.name || 'Chưa đặt tên'}</b>
+              <span>{result?.error ? 'Cần sửa' : s.when ? 'Có điều kiện' : 'Luôn chạy'}</span>
+            </button>
+          })}
+        </div>}
       </div>
       <footer className="wf-canvas-footer">
         <span>

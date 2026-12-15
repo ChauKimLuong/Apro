@@ -35,7 +35,7 @@ export function selectorTitle(s: Selector, d: WorkflowDirectory) {
     items.find((x) => x.id === id)?.[key] || 'Chưa chọn';
   const title =
     s.type === 'DIRECT_MANAGER'
-      ? 'Quản lý trực tiếp'
+      ? 'Quản lý trực tiếp' + (s.fallbackAssignmentId ? ' · Dự phòng ' + name(d.assignments, s.fallbackAssignmentId, 'full_name') : '')
       : s.type === 'MANAGER_LEVEL'
         ? `Quản lý cấp ${s.level || 1}`
         : s.type === 'POSITION'

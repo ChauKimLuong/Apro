@@ -23,6 +23,7 @@ import type { NotificationItem } from '../types';
 export function Notifications() {
   const resource = useNotifications(),
     action = useAction();
+  const [kind,setKind]=useState('');
   const [filter, setFilter] = useState('all'),
     [search, setSearch] = useState(''),
     [page, setPage] = useState(1);
@@ -32,6 +33,7 @@ export function Notifications() {
   const rows = data.filter(
     (item) =>
       (filter === 'all' || !item.read_at) &&
+      (!kind || (kind==='requests' ? !!item.request_id : !!item.form_template_id)) &&
       normalizeSearchText(item.title + ' ' + item.message).includes(query),
   );
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
@@ -105,6 +107,11 @@ export function Notifications() {
           }}
           placeholder="Tìm theo tiêu đề hoặc nội dung thông báo…"
         />
+        <select aria-label="Nhóm thông báo" className="button" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}>
+          <option value="">Tất cả nội dung</option>
+          <option value="requests">Yêu cầu</option>
+          <option value="templates">Biểu mẫu</option>
+        </select>
         <span className="directory-count" role="status">
           {!resource.loading && !resource.error && `${rows.length} thông báo`}
         </span>
@@ -159,28 +166,28 @@ export function Notifications() {
         ) : (
           <Empty
             title={
-              query
+              (query || kind)
                 ? 'Không tìm thấy thông báo'
                 : filter === 'unread'
                   ? 'Bạn đã đọc hết thông báo'
                   : 'Chưa có thông báo'
             }
             description={
-              query
-                ? 'Thử từ khóa khác để tìm lại thông báo.'
+              (query || kind)
+                ? 'Thử từ khóa khác hoặc chọn tất cả nội dung.'
                 : 'Khi có cập nhật về yêu cầu hoặc công việc, thông báo sẽ xuất hiện tại đây.'
             }
             action={
-              query && (
+              (query || kind) && (
                 <button
                   type="button"
                   className="button"
                   onClick={() => {
-                    setSearch('');
+                    setKind(''); setSearch('');
                     setPage(1);
                   }}
                 >
-                  Xóa từ khóa
+                  Xóa bộ lọc
                 </button>
               )
             }

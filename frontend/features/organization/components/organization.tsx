@@ -40,6 +40,7 @@ export function Organization() {
   const resource = useResource<any>('organization', loadOrganization),
     { actor } = useSession(),
     action = useAction();
+  const [tree,setTree]=useState(true);
   const [tab, setTab] = useState('units'),
     [search, setSearch] = useState(''),
     [status, setStatus] = useState(''),
@@ -66,6 +67,11 @@ export function Organization() {
       (!status || r.status === status) &&
       (!type || r.type === type),
   );
+  const hierarchical=tree && tab==='units' && !query && !type && !status;
+  if (hierarchical) {
+    const path=(unit: typeof rows[number])=>[parentPath(unit.parent_id),unit.name].filter(Boolean).join(' › ');
+    rows.sort((a: typeof rows[number],b: typeof rows[number])=>path(a).localeCompare(path(b),'vi'));
+  }
   const activePage = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
   const visibleRows = rows.slice((activePage - 1) * 10, activePage * 10);
   const hasFilters = Boolean(query || status || type);
@@ -144,6 +150,9 @@ export function Organization() {
             <span className="directory-tab-count">{resource.data.positions.length}</span>
           )}
         </button>
+        {tab==='units' && <button type="button" aria-pressed={hierarchical} disabled={hasFilters}
+          title={hasFilters ? 'Bỏ bộ lọc để xem phân cấp' : undefined}
+          onClick={()=>{setTree(!tree);setPage(1)}}>{hierarchical?'Xem bảng phẳng':'Xem phân cấp'}</button>}
       </div>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
         <Search
@@ -252,7 +261,8 @@ export function Organization() {
                   {visibleRows.map((r: any) => (
                     <tr key={r.id}>
                       <td>
-                        <div className="person-cell">
+                        <div className="person-cell" style={hierarchical && r.parent_id ? {paddingInlineStart:Math.min(6,parentPath(r.parent_id).split(' › ').length)*20}:undefined}>
+                          {hierarchical && r.parent_id && <span aria-hidden="true">↳</span>}
                           <span className="table-icon">
                             {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
                           </span>
@@ -274,7 +284,7 @@ export function Organization() {
                       <td>
                         {editable && (
                           <button
-                            className="icon-button"
+                            className="button"
                             type="button"
                             title={'Chỉnh sửa ' + r.name}
                             aria-label={'Sửa ' + r.name}
@@ -289,7 +299,7 @@ export function Organization() {
                               });
                             }}
                           >
-                            <PencilSimple size={19} />
+                            <PencilSimple size={16} /> Sửa
                           </button>
                         )}
                       </td>

@@ -460,6 +460,9 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 {leaveDays !== null && Number.isFinite(leaveDays) && <p role="status">{leaveDays} ngày làm việc</p>}
                 <label className="field-label">
                   Tệp đính kèm (PDF, PNG, JPEG)
+                  <span className="compose-file-control">
+                    <b className="button">Chọn tệp</b>
+                    <span>{files.length ? files.map(f=>f.name).join(', ') : 'Chưa chọn tệp'}</span>
                   <input type="file" multiple accept="application/pdf,image/png,image/jpeg" onChange={(event) => {
                     const selectedFiles = Array.from(event.currentTarget.files ?? []);
                     if (selectedFiles.length + (draft?.attachments?.length ?? 0) > 5 || selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) {
@@ -471,6 +474,8 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                       setFiles(selectedFiles);
                     }
                   }} />
+                  </span>
+                  <small>Tối đa 5 tệp, mỗi tệp không quá 2 MiB.</small>
                 </label>
               </fieldset>
             </section>
@@ -540,7 +545,9 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 <ShieldCheck size={20} aria-hidden="true" /> Luồng phê duyệt
               </h2>
               <Step title="Soạn yêu cầu" active />
-              <Step title="Chờ phê duyệt" description={approver} />
+              {!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
+                <Step key={i} title={step.name} description={step.conditional ? 'Có thể bỏ qua theo điều kiện' : 'Bước bắt buộc'} />
+              ) : <Step title="Chờ phê duyệt" description={approver} />}
               <Step title="Nhận kết quả" />
             </section>
           </aside>

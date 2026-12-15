@@ -39,7 +39,7 @@ type Bottleneck = {
 };
 type PendingStep = {
   id: string;
-  canOpen:boolean; blocked:boolean;
+  canOpen:boolean; blocked:boolean; dueAt?:string|null;
   request_id: string;
   request_code: string;
   form_name: string;
@@ -141,6 +141,7 @@ export function WorkflowMetrics() {
   const pageActions = (
     <>
       <HelpPopover label="Cách đọc báo cáo thời hạn">
+        Làm mới chỉ tải lại số liệu.
         Báo cáo tính theo lượt chạy bước trong khoảng ngày đã áp dụng, không tính bước bỏ qua hoặc đã hủy. Trung
         bình và p95 chỉ tính bước đã kết thúc; p95 là mốc mà 95% lượt hoàn tất không vượt quá. Thời
         gian chờ dài nhất chỉ tính bước đang chạy.
@@ -150,6 +151,7 @@ export function WorkflowMetrics() {
           type="button"
           className="button"
           disabled={action.busy || report.loading}
+          title="Kiểm tra thời hạn và lịch ủy quyền trước khi tải lại số liệu"
           onClick={() =>
             action.run(async () => {
               await api('operations/sla/run', 'POST');
@@ -441,7 +443,7 @@ export function WorkflowMetrics() {
                                 </Link> : <strong>{item.request_code}</strong>}
                                 <span className="subtext">{item.form_name}</span>
                               </td>
-                              <td>{item.name}</td>
+                              <td>{item.name}{item.blocked && <strong className="subtext">Tạm dừng xử lý</strong>}</td>
                               <td className={item.breached ? 'metrics-breached' : ''}>
                                 {duration(item.duration_minutes)}
                               </td>
@@ -450,8 +452,9 @@ export function WorkflowMetrics() {
                                   className={`operation-status ${item.breached ? 'overdue' : 'waiting'}`}
                                 >
                                   <span />
-                                  {item.breached ? 'Có vi phạm hạn' : 'Chưa ghi nhận vi phạm'}
+                                  {item.breached ? 'Quá hạn' : item.dueAt ? 'Còn hạn' : 'Chưa đặt hạn'}
                                 </span>
+                                {item.dueAt && <span className="subtext">{new Date(item.dueAt).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'})}</span>}
                               </td>
                               <td>
                                 {item.canOpen ? <Link
@@ -460,7 +463,7 @@ export function WorkflowMetrics() {
                                   aria-label={'Xem ' + item.request_code}
                                 >
                                   <TbArrowRight size={18} aria-hidden="true" />
-                                </Link> : item.blocked?'Bị chặn':'—'}
+                                </Link> : '—'}
                               </td>
                             </tr>
                           ))}

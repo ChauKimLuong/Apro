@@ -20,7 +20,7 @@ const actor = {
     ...(aiFixture ? {} : { FORM_PUBLISH: ['ORGANIZATION'] }),
   },
 };
-if (aiFixture) setApiAssignment(actor.assignmentId);
+setApiAssignment(actor.assignmentId);
 // Existing sessions may carry the previous setting that hid navigation on entry.
 sessionStorage.setItem(
   'orva:form-studio-layout',
@@ -37,15 +37,14 @@ const libraryTemplate = {
   fields: [
     {
       key: 'expenses',
-      label: 'Chi phí chuyến đi',
-      type: 'TABLE',
+      label: 'Số tiền',
+      type: 'NUMBER',
       options: [],
-      full_width: true,
-      is_required: true,
-      columns: [{ key: 'amount', label: 'Số tiền', type: 'NUMBER' }],
+      fullWidth: true,
+      isRequired: true,
     },
   ],
-  print_config: {
+  printConfig: {
     layout: 'business',
     signatures: ['Người lập', 'Quản lý', 'Kế toán', 'Người duyệt'],
   },
@@ -57,16 +56,17 @@ window.fetch = async (input, init) => {
     if (String(input).endsWith('/form-templates/target-units')) return Response.json({ data: [] });
     return realFetch(input, init);
   }
-  if (String(input).endsWith('/forms') && init?.method === 'POST') {
+  if (String(input).endsWith('/form-templates') && init?.method === 'POST') {
     saveRequests++;
     const payload = JSON.parse(String(init.body));
     if (payload.fields.some((field: { label: string }) => !field.label.trim())) {
       return Response.json({ message: 'Nhãn trường không hợp lệ.' }, { status: 400 });
     }
-    return Response.json({ id: 'saved-template' });
+    return Response.json({data:{ id: 'saved-template' }});
   }
   return new Response(
-    JSON.stringify(String(input).endsWith('/forms') ? [libraryTemplate] : { positions: [] }),
+    JSON.stringify({data:String(input).endsWith('/form-templates/active') ? [libraryTemplate] :
+      String(input).endsWith('/active/library-travel') ? libraryTemplate : []}),
     {
       headers: { 'content-type': 'application/json' },
     },
@@ -162,13 +162,11 @@ async function exercise() {
   );
   document.getElementById('studio-tab-fields')!.click();
   await wait();
-  document.querySelector<HTMLElement>('.studio-options > summary')!.click();
-  await wait();
   check(
-    button('Mẫu tham khảo').getBoundingClientRect().width > 0,
-    'reference templates are accessible through the options menu',
+    button('Từ mẫu có sẵn').getBoundingClientRect().width > 0,
+    'reference templates are accessible from the toolbar',
   );
-  button('Mẫu tham khảo').click();
+  button('Từ mẫu có sẵn').click();
   await wait();
   check(
     !!document.querySelector('dialog[open]') &&
@@ -186,8 +184,8 @@ async function exercise() {
   document.getElementById('studio-tab-print')!.click();
   await wait();
   check(
-    document.querySelector('.document-table')?.textContent?.includes('Số tiền'),
-    'copy preserves the table columns from the library',
+    document.querySelector('.document-paper')?.textContent?.includes('Số tiền'),
+    'copy preserves the number field from the library',
   );
   check(
     document.querySelectorAll('.document-signatures > div').length === 4,
@@ -262,7 +260,7 @@ async function exercise() {
   for (let attempt = 0; attempt < 10 && !document.querySelector('.document-preview-actions .primary'); attempt++) {
     await wait();
   }
-  button('Ban hành mẫu').click();
+  button('Lưu mẫu nháp').click();
   await wait();
   check(saveRequests === 0, 'a whitespace-only label is rejected before the save request');
   button('Sửa nhãn trường').click();
@@ -276,7 +274,7 @@ async function exercise() {
   await wait();
   button('Xem trước').click();
   await wait();
-  button('Ban hành mẫu').click();
+  button('Lưu mẫu nháp').click();
   await wait();
   check(saveRequests === 1, 'a corrected label can be submitted');
   return checks;
@@ -289,7 +287,7 @@ async function exerciseOverflow() {
   };
   const add = button('Văn bản dài');
   let smallestFailure = 0;
-  for (let index = 1; index <= 60; index++) {
+  for (let index = 1; index <= 50; index++) {
     add.click();
     await new Promise((resolve) => setTimeout(resolve, 30));
     const sheet = document.querySelector<HTMLElement>('.builder-sheet')!;
@@ -303,8 +301,8 @@ async function exerciseOverflow() {
     !smallestFailure,
     `paper background must contain every field; first overflow at ${smallestFailure} long fields`,
   );
-  check(document.querySelectorAll('.builder-field').length === 60, '60 fields can be added');
-  check(add.disabled, 'adding beyond 60 fields is disabled');
+  check(document.querySelectorAll('.builder-field').length === 50, '50 fields can be added');
+  check(add.disabled, 'adding beyond 50 fields is disabled');
   const canvas = document.querySelector<HTMLElement>('.builder-canvas')!;
   canvas.scrollTop = canvas.scrollHeight;
   await wait();
@@ -315,10 +313,10 @@ async function exerciseOverflow() {
   );
   const header = document.querySelector<HTMLElement>('.studio-header')!;
   check(header.getBoundingClientRect().top >= -1, 'top toolbar remains visible with many fields');
-  document.querySelectorAll<HTMLButtonElement>('.builder-field .danger-text')[59].click();
+  document.querySelectorAll<HTMLButtonElement>('.builder-field .danger-text')[49].click();
   await wait();
   check(
-    document.querySelectorAll('.builder-field').length === 59,
+    document.querySelectorAll('.builder-field').length === 49,
     'last field can be removed after scrolling',
   );
   return checks;
@@ -336,7 +334,7 @@ function Fixture() {
           const checks = scenario === 'overflow' ? await exerciseOverflow() : await exercise();
           document.body.dataset.builderReport = JSON.stringify({ ok: true, checks });
         } catch (error) {
-          document.body.dataset.builderReport = JSON.stringify({ ok: false, error: String(error) });
+          document.body.dataset.builderReport = JSON.stringify({ ok: false, error: error instanceof Error ? error.stack : String(error) });
         }
       } else if (location.pathname.endsWith('/builder-print.html'))
         document.getElementById('studio-tab-print')?.click();

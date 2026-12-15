@@ -97,9 +97,16 @@ async function checkApproverReferences(
   rules: ApproverRule[],
 ) {
   const assignmentIds = rules.flatMap((rule) =>
-    rule.type === 'ASSIGNMENT' ? [rule.assignmentId] : [],
+    rule.type === 'ASSIGNMENT'
+      ? [rule.assignmentId]
+      : rule.type === 'DIRECT_MANAGER' && rule.fallbackAssignmentId
+        ? [rule.fallbackAssignmentId]
+        : [],
   );
-  if (assignmentIds.length && !(await areAssignmentsActive(tx, assignmentIds)))
+  if (
+    assignmentIds.length &&
+    !(await areAssignmentsActive(tx, [...new Set(assignmentIds)]))
+  )
     return 'invalid-approver';
   const positionIds = rules.flatMap((rule) =>
     rule.type === 'POSITION' ? [rule.positionId] : [],
@@ -283,7 +290,7 @@ export class WorkflowsRepository {
               at,
             );
             if (resolution.blocked)
-              error = 'Chưa tìm đủ người duyệt có quyền và khác người gửi.';
+              error = resolution.issues.join(' ') || 'Chưa tìm đủ người duyệt.';
             const users = await tx.user.findMany({
               where: { id: { in: resolution.assignees.map((a) => a.userId) } },
               select: { fullName: true, employeeCode: true },

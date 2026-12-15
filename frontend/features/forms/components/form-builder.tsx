@@ -160,9 +160,10 @@ export function FormBuilder({ id }: { id?: string }) {
   function toggleLayout(panel: keyof typeof layout) {
     const next = { ...layout, [panel]: !layout[panel] };
     setLayout(next);
-    if (!next[panel]) {
-      (panel === 'components' ? componentsToggle : propertiesToggle).current?.focus();
-    }
+    requestAnimationFrame(() => {
+      if (!next[panel]) (panel === 'components' ? componentsToggle : propertiesToggle).current?.focus();
+      else document.querySelector<HTMLButtonElement>('#studio-'+panel+' button')?.focus();
+    });
     try {
       sessionStorage.setItem('orva:form-studio-layout', JSON.stringify(next));
     } catch {}
@@ -408,7 +409,7 @@ export function FormBuilder({ id }: { id?: string }) {
                   <button
                     type="button"
                     className="studio-title-button"
-                    title="Chỉnh sửa thông tin biểu mẫu"
+                    title={name || "Chỉnh sửa thông tin biểu mẫu"}
                     aria-haspopup="dialog"
                     onClick={(e) => openFormInfo(e.currentTarget)}
                   >
@@ -529,7 +530,7 @@ export function FormBuilder({ id }: { id?: string }) {
               </button>
               <button
                 ref={componentsToggle}
-                hidden={studioView !== 'fields'}
+                hidden={studioView !== 'fields' || layout.components}
                 type="button"
                 className="icon-button"
                 aria-label={layout.components ? 'Thu gọn bảng Thành phần' : 'Mở bảng Thành phần'}
@@ -542,7 +543,7 @@ export function FormBuilder({ id }: { id?: string }) {
               </button>
               <button
                 ref={propertiesToggle}
-                hidden={studioView !== 'fields'}
+                hidden={studioView !== 'fields' || layout.properties}
                 type="button"
                 className="icon-button"
                 aria-label={layout.properties ? 'Thu gọn bảng Thuộc tính' : 'Mở bảng Thuộc tính'}

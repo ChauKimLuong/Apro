@@ -90,10 +90,20 @@ export class RequestsService {
     };
   }
 
-  async getDraft(id: string, userId: string, actorAssignmentId: string) {
+  getDraft(id: string, userId: string, actorAssignmentId: string) {
+    return this.getDetail(id, userId, actorAssignmentId, true);
+  }
+
+  async getDetail(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+    draftOnly = false,
+  ) {
     const result = await this.requests.findDraft(id, userId, actorAssignmentId);
     if (result.kind === 'forbidden') throw draftAssignmentForbidden();
     if (result.kind === 'not_found') {
+      if (!draftOnly) return this.getSubmitted(id, userId, actorAssignmentId);
       throw new NotFoundException({
         statusCode: 404,
         code: 'REQUEST_DRAFT_NOT_FOUND',
@@ -117,6 +127,7 @@ export class RequestsService {
     return {
       data: result.items.map(({ templateRevision, stepRuns, ...item }) => ({
         ...item,
+        ...(stepRuns[0] && { currentStep: stepRuns[0].step.name }),
         approvers: stepRuns.flatMap((run) =>
           run.tasks.map((task) => task.assignee.user.fullName),
         ),
@@ -215,7 +226,7 @@ export class RequestsService {
             tasks: (run?.tasks ?? []).map((task) => ({
               ...formatApprovalAssignee(task.assignee),
               ...describeDelegation(task),
-              ...(task.delegation && { decisionComment: task.decisionComment }),
+              ...(task.feedback && { feedback: task.feedback }),
               status: task.status,
               decidedAt: task.decidedAt,
               rejectionReason:
@@ -407,6 +418,26 @@ export class RequestsService {
         throw error;
       });
     return this.submissionResponse(result);
+  }
+
+  async retryApproval(id: string, userId: string, actorAssignmentId: string) {
+    const result = await this.requests.retryApproval(
+      id,
+      userId,
+      actorAssignmentId,
+    );
+    switch (result.kind) {
+      case 'forbidden':
+        throw new ForbiddenException('Bạn không có quyền gửi đơn.');
+      case 'not_found':
+        throw new NotFoundException('Không tìm thấy đơn của bạn.');
+      case 'conflict':
+        throw new ConflictException(
+          'Đơn không còn ở trạng thái có thể chạy lại.',
+        );
+      case 'retried':
+        return { stepRun: result.stepRun };
+    }
   }
 
   async cancelRequest(

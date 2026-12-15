@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
+import { IsDateString, IsString, MaxLength, IsEnum, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
 import { AuditEventType } from '../../generated/prisma/client';
 
 export class ListAuditDto {
@@ -9,6 +9,16 @@ export class ListAuditDto {
   @Min(1)
   @Max(1000000)
   page = 1;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  actor?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  day?: string;
 
   @IsOptional()
   @IsEnum(AuditEventType)

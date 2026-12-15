@@ -104,6 +104,8 @@ function stepPayload(step: Step) {
     name: step.name, mode: step.mode,
     approverRules: step.assignees.map((rule) => {
       const { type, assignmentId, positionId, level, roleId } = rule;
+      if (type === 'DIRECT_MANAGER' && rule.fallbackAssignmentId)
+        return { type, fallbackAssignmentId: rule.fallbackAssignmentId };
       if (type === 'ASSIGNMENT') return { type, assignmentId };
       if (type === 'POSITION') return { type, positionId };
       if (type === 'MANAGER_LEVEL') return { type, level };

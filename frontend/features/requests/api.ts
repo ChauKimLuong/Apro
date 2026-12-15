@@ -1,7 +1,6 @@
 import type { Actor } from '@/features/auth/types';
 import { toField, type ApiField, type LeaveDaysConfig } from '@/features/forms/catalog';
 import { api } from '@/lib/api/client';
-import { ApiError } from '@/lib/api/errors';
 import type { ApprovalTask, FormData, RequestDetail, RequestListResponse, RequestStatus, RequestSummary, StepRun, Submission } from './types';
 
 export type Attachment = { id: string; fileName: string; sizeBytes: number };
@@ -34,13 +33,13 @@ type RequestRecord = {
 };
 type RequestResponse = { revisionReason?:string|null; request: RequestRecord; canEdit?: boolean; canSubmit?: boolean; canCancel?: boolean };
 type Round = { round: number; submittedAt: string; formData: FormSnapshot; attachments?: Attachment[] };
-type DelegatedTask = {delegatedBy?:string;delegatedTo?:string;delegatedAt?:string|null;decisionComment?:string|null};
+type DelegatedTask = {delegatedBy?:string;delegatedTo?:string;delegatedAt?:string|null;feedback?:string|null};
 type Assignee = DelegatedTask & {
   assigneeName: string; assigneePositionName?: string; assigneeUnitName?: string;
   status: ApprovalTask['status'] | 'REVISION_REQUESTED'; decidedAt: string | null; rejectionReason?: string; revisionReason?:string;
 };
 type ProgressStep = {
-  stepIndex: number; name: string; status: string; mode: 'ALL' | 'ANY'; tasks: Assignee[];
+  stepIndex: number; name: string; status: string; blockedReason?: string | null; mode: 'ALL' | 'ANY'; tasks: Assignee[];
 };
 type Progress = {
   currentRound: number; steps: ProgressStep[]; workflowVersion: number;
@@ -58,7 +57,7 @@ type TaskResponse = {
   canApprove: boolean;
   canReject: boolean; canRequestRevision?:boolean;
 };
-type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; approvers?:string[] };
+type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; currentStep?:string; approvers?:string[] };
 const normalizeStatus = (status: RequestRecord['status']): RequestStatus =>
   status === 'NEEDS_REVISION' ? 'RETURNED' : status;
 
@@ -66,6 +65,8 @@ export const requestReference=(id:string)=>'YC-'+id.slice(0,8).toUpperCase();
 function ownSummary(row: OwnRow, actor: Actor): RequestSummary {
   return {
     id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: row.templateName,
+    currentStep: row.currentStep,
+    blocked: row.status === 'PENDING' && row.approvers?.length === 0,
     requester_name: actor.fullName, requester_assignment_id: actor.assignmentId,
     unit_id: actor.unitId, unit_name: actor.unitName, approver_name: row.approvers?.join(', ') || null,
     decidedAt:row.decidedAt, created_at: row.createdAt ?? row.submittedAt ?? '', submitted_at: row.submittedAt ?? null,
@@ -94,7 +95,7 @@ export async function loadRequestList(path: string, actor: Actor, signal?: Abort
   const rows = await loadRequestRows(query.get('view') === 'inbox', actor, signal);
   const term = (query.get('search') ?? '').toLocaleLowerCase('vi');
   const status = query.get('status');
-  const filtered = rows.filter((row) => (!status || row.status === status) &&
+  const filtered = rows.filter((row) => (!status || (row.blocked ? 'BLOCKED' : row.status) === status) &&
     [row.form_name, row.requester_name, row.unit_name, row.request_code ?? '',row.currentStep ?? ''].some((value) => value.toLocaleLowerCase('vi').includes(term)));
   const page = Math.max(1, Number(query.get('page')) || 1);
   const pageSize = 10;
@@ -127,22 +128,19 @@ function progressTasks(round: number, step: ProgressStep): ApprovalTask[] {
     step_index: step.stepIndex, round, step_name: step.name, assignee_assignment_id: '',
     delegatedBy:task.delegatedBy, delegatedAt:task.delegatedAt,
     assignee_snapshot: { name: task.delegatedTo??task.assigneeName, position: task.assigneePositionName, unit: task.assigneeUnitName },
-    decided_at: task.decidedAt, comment: task.decisionComment ?? task.revisionReason ?? task.rejectionReason,
+    decided_at: task.decidedAt, comment: task.feedback ?? task.revisionReason ?? task.rejectionReason,
   }));
 }
 
 export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSignal): Promise<RequestDetail> {
   const path = 'requests/' + encodeURIComponent(id);
   const get = <T>(suffix: string) => api<T>(path + suffix, 'GET', undefined, { signal });
-  const draft = await get<RequestResponse>('/draft').catch((error:unknown) => {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
-  });
-  if (draft?.request.status === 'DRAFT') {
-    return { ...snapshot(draft.request, actor, true), canEdit: draft.canEdit, canSubmit: draft.canSubmit, canCancel: draft.canCancel };
+  const detail = await get<RequestResponse>('/detail');
+  if (detail.request.status === 'DRAFT') {
+    return { ...snapshot(detail.request, actor, true), canEdit: detail.canEdit, canSubmit: detail.canSubmit, canCancel: detail.canCancel };
   }
   // A returned request has both editable values and immutable submission rounds.
-  const [detail, progress] = await Promise.all([draft ?? get<RequestResponse>('/submitted'), get<Progress>('/progress')]);
+  const progress = await get<Progress>('/progress');
   const request = snapshot(detail.request, actor, true);
   const rounds = await Promise.all(progress.rounds.map(({ round }) => get<Round>('/submissions/' + round)));
   const submissions: Submission[] = rounds.map((item) => ({
@@ -155,24 +153,33 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
     id: String(item.stepIndex), name: item.name, mode: item.mode, assignees: [],
   }));
   const runs = progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step): StepRun[] => {
-    const status = ({ RUNNING: 'ACTIVE', BLOCKED: 'ACTIVE', REVISION_REQUESTED: 'RETURNED' } as Record<string, StepRun['status']>)[step.status] ?? step.status;
-    return ['ACTIVE', 'SKIPPED', 'APPROVED', 'REJECTED', 'RETURNED', 'CANCELLED'].includes(status)
+    const status = ({ RUNNING: 'ACTIVE', REVISION_REQUESTED: 'RETURNED' } as Record<string, StepRun['status']>)[step.status] ?? step.status;
+    return ['BLOCKED', 'ACTIVE', 'SKIPPED', 'APPROVED', 'REJECTED', 'RETURNED', 'CANCELLED'].includes(status)
       ? [{ id: round + '-' + step.stepIndex, step_id: String(step.stepIndex), round, status: status as StepRun['status'] }]
       : [];
   }));
   const tasks=progress.rounds.flatMap(({ round, steps }) => steps.flatMap((step) => progressTasks(round, step)));
+  const blockedStep = progress.steps.find(step => step.status === 'BLOCKED');
+  const blocked = request.status === 'PENDING' && (!progress.steps.length || !!blockedStep);
+  const reason = !progress.steps.length
+    ? 'Đơn đã gửi nhưng chưa có bước xử lý.'
+    : blockedStep?.blockedReason === 'NO_ELIGIBLE_APPROVER'
+      ? 'Bước “' + blockedStep.name + '” chưa có đủ người duyệt phù hợp.'
+      : 'Bước duyệt đang bị tạm dừng.';
   return {
-    ...request, canCancel: detail.canCancel, canEdit: detail.canEdit, canSubmit: detail.canSubmit,
+    canRetryApproval: blocked && !!progress.workflowVersion,
+    ...request, blocked, canCancel: detail.canCancel, canEdit: detail.canEdit, canSubmit: detail.canSubmit,
     submitted_at: request.submitted_at ?? latest?.submittedAt ?? null,
     decision_comment: detail.revisionReason ?? null, submissions, steps: runs,
     approver_name:tasks.filter(t=>t.round===progress.currentRound && (request.status!=='PENDING' || t.status==='PENDING')).map(t=>t.assignee_snapshot.name).join(', ') || null,
     logs:activity(submissions,tasks),
-    attachments: draft ? request.attachments : latest?.attachments ?? request.attachments,
+    attachments: detail.request.status === 'NEEDS_REVISION' ? request.attachments : latest?.attachments ?? request.attachments,
     tasks,
     instance: progress.workflowVersion ? {
       id: detail.request.workflow?.id ?? id, current_round: progress.currentRound,
       workflow_version: progress.workflowVersion,
-      status: request.status === 'PENDING' ? 'RUNNING' : request.status === 'DRAFT' ? 'BLOCKED' : request.status,
+      status: blocked ? 'BLOCKED' : request.status === 'PENDING' ? 'RUNNING' : request.status === 'DRAFT' ? 'BLOCKED' : request.status,
+      blocked_reason: blocked ? reason : null,
       definition: { schemaVersion: 1, steps },
     } : null,
   };
@@ -198,13 +205,13 @@ export async function loadTask(id: string, actor: Actor, signal?: AbortSignal) {
     ...request, submissions, canRequestRevision:data.canRequestRevision, id, taskId: id, requestId: data.request.id, submissionRound: data.round,
     canApprove: data.canApprove, canReject: data.canReject,
     approver_name: actor.fullName, approver_position: actor.positionName, decided_at: task.decidedAt,
-    decision_comment: task.decisionComment,
+    decision_comment: task.feedback ?? task.decisionComment,
     tasks: [{
       id: task.id, status: task.status === 'REVISION_REQUESTED' ? 'RETURNED' as const : task.status,
       step_index: step.stepIndex, round: data.round, step_name: step.name, assignee_assignment_id: actor.assignmentId,
       delegatedBy:task.delegatedBy,delegatedAt:task.delegatedAt,
       assignee_snapshot: { name: task.delegatedTo??actor.fullName, position: actor.positionName, unit: actor.unitName },
-      due_at: task.dueAt, decided_at: task.decidedAt, comment: task.decisionComment,
+      due_at: task.dueAt, decided_at: task.decidedAt, comment: task.feedback ?? task.decisionComment,
     }],
   };
   return {...detail,logs:activity(submissions,detail.tasks)};

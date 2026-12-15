@@ -34,6 +34,7 @@ export type Template = {
   name: string;
   description: string;
   status: string;
+  approvalSteps?: {name:string;conditional:boolean}[];
   workflow_id: string;
   workflow_status: string;
   approver_type: string;

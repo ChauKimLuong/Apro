@@ -47,21 +47,21 @@ async function post(page, person, path, data) {
   );
   return response.json();
 }
-let grant, schedule, dung;
+let schedule, dung;
 try {
   const wf = await db.workflow.findFirstOrThrow({
-    where: { status: 'ACTIVE', templateRevision: { fields: { some: { key: 'so_ngay' } } } },
+    where: {
+      status: 'ACTIVE',
+      templateRevision: { fields: { some: { key: 'so_ngay' } } },
+      steps: { some: {
+        stepIndex: 1,
+        approverRules: { equals: [{ type: 'ASSIGNMENT', assignmentId: ids.dung }] },
+      } },
+    },
     orderBy: { createdAt: 'desc' },
   });
   const role = await db.systemRole.findUniqueOrThrow({ where: { code: 'REQUESTER' } });
-  grant = await db.roleAssignment.create({
-    data: {
-      employeeAssignmentId: ids.minh,
-      systemRoleId: role.id,
-      scopeType: 'ORGANIZATIONAL_UNIT',
-      validFrom: new Date(),
-    },
-  });
+  assert(await db.roleAssignment.findFirst({where: { employeeAssignmentId: ids.minh, systemRoleId: role.id, revokedAt: null }}), "Run seed:requesters before testing");
   const ha = await login('ha', 1366);
   dung = await login('dung', 1920);
   const minh = await login('minh', 1366);
@@ -106,7 +106,7 @@ try {
   console.log('PASS temporary decision');
   for (const [page, path, label] of [
     [ha, '/inbox', 'Lịch sử duyệt thay'],
-    [dung, '/delegations', 'Lịch sử giao việc'],
+    [dung, '/delegations', 'Lịch sử ủy quyền'],
   ]) {
     await page.goto(base + path);
     await button(page, label).click();
@@ -119,6 +119,7 @@ try {
     .getByText(/Hà · Theo ủy quyền của Dũng/)
     .first()
     .waitFor();
+  await minh.getByText('QA duyệt thay', { exact: true }).filter({ visible: true }).first().waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS history of sender, owner, delegate');
 } finally {
@@ -128,7 +129,6 @@ try {
         where: { id: schedule.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-    if (grant) await db.roleAssignment.delete({ where: { id: grant.id } });
   } finally {
     await browser.close();
     await db.$disconnect();

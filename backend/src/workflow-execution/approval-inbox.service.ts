@@ -141,6 +141,7 @@ export class ApprovalInboxService {
       input.comment?.trim() || null,
       userId,
       actorAssignmentId,
+      input.feedback?.trim() || null,
     );
     return this.formatDecision(result, 'Đã duyệt nhiệm vụ.');
   }

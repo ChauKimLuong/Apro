@@ -54,6 +54,7 @@ model ApprovalTask {
   dueAt                DateTime?          @map("due_at") @db.Timestamptz(6)
   remindAt             DateTime?          @map("remind_at") @db.Timestamptz(6)
   actorAssignmentId    String?            @map("actor_assignment_id") @db.Uuid
+  feedback             String?            @db.Text
   decisionComment      String?            @map("decision_comment") @db.Text
   decidedAt            DateTime?          @map("decided_at") @db.Timestamptz(6)
 

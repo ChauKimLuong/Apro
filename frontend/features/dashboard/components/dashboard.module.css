@@ -661,3 +661,5 @@
 .indicators { margin: 0 0 12px; font-size: 13px; }
 .indicators div {display:flex;justify-content:space-between;gap:10px;padding:7px 0}
 .indicators dd {margin:0;font-weight:700;white-space:nowrap}
+.queueColumn {display:grid;min-width:0;gap:var(--shell-gutter,12px);container-type:inline-size}
+@container (max-width:740px){.ledger :is(th,td):nth-child(2){display:none}.ledger th:first-child{width:auto}.ledger th:last-child{width:40px}}

@@ -83,6 +83,7 @@ export function Dashboard() {
       <WorkloadChart activity={d} />
 
       <div className={styles.workarea}>
+        <div className={styles.queueColumn}>
         <section className={styles.focus} aria-labelledby="desk-focus-title">
           <div className={styles.sectionHead}>
             <h2 id="desk-focus-title">
@@ -130,7 +131,7 @@ export function Dashboard() {
                   </Link>
                   {!approver && (
                     <div className={styles.queueStatus}>
-                      <Badge status={request.status} />
+                      <Badge status={request.blocked ? 'BLOCKED' : request.status} />
                     </div>
                   )}
                 </li>
@@ -164,6 +165,69 @@ export function Dashboard() {
             </div>
           )}
         </section>
+        <section className={styles.recent} aria-labelledby="desk-recent-title">
+        <div className={styles.sectionHead}>
+          <h2 id="desk-recent-title">Yêu cầu gần đây</h2>
+          <Link className={styles.textLink} href="/requests">
+            Xem tất cả <TbArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </div>
+        {d.recent.length ? (
+          <div className={styles.ledger}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Hồ sơ yêu cầu</th>
+                  <th scope="col">Người gửi</th>
+                  <th scope="col">Trạng thái</th>
+                  <th scope="col">Ngày tạo</th>
+                  <th scope="col">
+                    <span className="sr-only">Chi tiết</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.recent.map((request) => (
+                  <tr key={request.id}>
+                    <td>
+                      <Link className={styles.ledgerTitle} href={'/requests/' + request.id}>
+                        {request.form_name}
+                      </Link>
+                      <span className={styles.ledgerCode}>
+                        {request.request_code || 'Chưa cấp mã · Bản nháp'}
+                      </span>
+                    </td>
+                    <td className={styles.sender}>{request.requester_name}</td>
+                    <td>
+                      <Badge status={request.blocked ? 'BLOCKED' : request.status} />
+                    </td>
+                    <td className={styles.date}>{fmtDate(request.created_at)}</td>
+                    <td>
+                      <Link
+                        className={styles.detailLink}
+                        href={'/requests/' + request.id}
+                        aria-label={'Xem ' + (request.request_code || request.form_name)}
+                      >
+                        <TbArrowUpRight size={19} aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className={styles.noRecent}>
+            <p>Chưa có yêu cầu trong không gian của bạn.</p>
+            {can(actor, 'REQUEST_CREATE') && (
+              <Link className={styles.textLink} href="/requests/new">
+                Tạo yêu cầu đầu tiên <TbPlus size={17} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        )}
+      </section>
+        </div>
         <aside className={styles.rail} aria-label="Góc làm việc và thống kê">
           {approver && <dl className={styles.indicators}>
             <div><dt>Nhiệm vụ quá hạn</dt><dd>{d.overdueInbox??0}</dd></div>
@@ -199,68 +263,6 @@ export function Dashboard() {
           </section>
         </aside>
       </div>
-      <section className={styles.recent} aria-labelledby="desk-recent-title">
-        <div className={styles.sectionHead}>
-          <h2 id="desk-recent-title">Yêu cầu gần đây</h2>
-          <Link className={styles.textLink} href="/requests">
-            Xem tất cả <TbArrowRight size={17} aria-hidden="true" />
-          </Link>
-        </div>
-        {d.recent.length ? (
-          <div className={styles.ledger}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Hồ sơ yêu cầu</th>
-                  <th scope="col">Người gửi</th>
-                  <th scope="col">Trạng thái</th>
-                  <th scope="col">Ngày tạo</th>
-                  <th scope="col">
-                    <span className="sr-only">Chi tiết</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.recent.map((request) => (
-                  <tr key={request.id}>
-                    <td>
-                      <Link className={styles.ledgerTitle} href={'/requests/' + request.id}>
-                        {request.form_name}
-                      </Link>
-                      <span className={styles.ledgerCode}>
-                        {request.request_code || 'Chưa cấp mã · Bản nháp'}
-                      </span>
-                    </td>
-                    <td className={styles.sender}>{request.requester_name}</td>
-                    <td>
-                      <Badge status={request.status} />
-                    </td>
-                    <td className={styles.date}>{fmtDate(request.created_at)}</td>
-                    <td>
-                      <Link
-                        className={styles.detailLink}
-                        href={'/requests/' + request.id}
-                        aria-label={'Xem ' + (request.request_code || request.form_name)}
-                      >
-                        <TbArrowUpRight size={19} aria-hidden="true" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className={styles.noRecent}>
-            <p>Chưa có yêu cầu trong không gian của bạn.</p>
-            {can(actor, 'REQUEST_CREATE') && (
-              <Link className={styles.textLink} href="/requests/new">
-                Tạo yêu cầu đầu tiên <TbPlus size={17} aria-hidden="true" />
-              </Link>
-            )}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

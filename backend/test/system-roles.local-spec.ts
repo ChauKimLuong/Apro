@@ -1,3 +1,4 @@
+import { grantDefaultRequester } from '../src/users/default-requester';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -84,6 +85,53 @@ describe('Custom system roles (local e2e)', () => {
       .post('/auth/login')
       .send({ email: 'chi@example.test', password })
       .expect(200);
+  });
+
+  it('grants requester once and respects explicit revocation', async () => {
+    const rollback = new Error('rollback requester fixture');
+    await expect(
+      database.$transaction(async (tx) => {
+        const at = new Date();
+        const { userId, positionId, organizationalUnitId } =
+          await tx.employeeAssignment.findUniqueOrThrow({
+            where: { id: chiId },
+          });
+        const assignment = await tx.employeeAssignment.create({
+          data: {
+            userId,
+            positionId,
+            organizationalUnitId,
+            startedAt: at,
+            type: 'TEMPORARY',
+            isPrimary: false,
+            endedAt: new Date(+at + 3600000),
+          },
+        });
+        expect(await grantDefaultRequester(tx, at, assignment.id)).toBe(0);
+        await tx.employeeAssignment.delete({ where: { id: assignment.id } });
+        await tx.roleAssignment.deleteMany({
+          where: {
+            employeeAssignmentId: chiId,
+            systemRole: { code: 'REQUESTER' },
+          },
+        });
+        expect(await grantDefaultRequester(tx, at, chiId)).toBe(1);
+        expect(await grantDefaultRequester(tx, at, chiId)).toBe(0);
+        const role = await tx.roleAssignment.findFirstOrThrow({
+          where: {
+            employeeAssignmentId: chiId,
+            systemRole: { code: 'REQUESTER' },
+          },
+        });
+        expect(role.scopeType).toBe('ORGANIZATIONAL_UNIT');
+        await tx.roleAssignment.update({
+          where: { id: role.id },
+          data: { revokedAt: at },
+        });
+        expect(await grantDefaultRequester(tx, at, chiId)).toBe(0);
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
   });
 
   afterAll(async () => {

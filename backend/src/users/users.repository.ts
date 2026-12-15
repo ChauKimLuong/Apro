@@ -1,3 +1,4 @@
+import { grantDefaultRequester } from './default-requester';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
@@ -321,6 +322,7 @@ export class UsersRepository {
             select: createdAssignmentFields,
           });
 
+          await grantDefaultRequester(tx, new Date(), assignment.id);
           return { kind: 'created', assignment } as const;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -590,8 +592,13 @@ export class UsersRepository {
                   revokedAt: null,
                   OR: [{ validUntil: null }, { validUntil: { gt: now } }],
                 },
-                take: 1,
-                select: { id: true },
+                select: {
+                  id: true,
+                  validFrom: true,
+                  validUntil: true,
+                  scopeType: true,
+                  systemRole: { select: { code: true } },
+                },
               },
             },
           });
@@ -615,7 +622,17 @@ export class UsersRepository {
           ) {
             return { kind: 'unchanged' } as const;
           }
-          if (current.roleAssignments.length > 0) {
+          // A perpetual local requester grant follows the primary assignment.
+          if (
+            current.roleAssignments.some(
+              (g) =>
+                !current.isPrimary ||
+                g.systemRole.code !== 'REQUESTER' ||
+                g.scopeType !== 'ORGANIZATIONAL_UNIT' ||
+                g.validFrom > now ||
+                g.validUntil !== null,
+            )
+          ) {
             return { kind: 'linked' } as const;
           }
 
@@ -728,6 +745,23 @@ export class UsersRepository {
             },
           });
 
+          if (current.isPrimary) {
+            if (current.roleAssignments.length) {
+              await tx.roleAssignment.updateMany({
+                where: { id: { in: current.roleAssignments.map((g) => g.id) } },
+                data: { revokedAt: now },
+              });
+            }
+            const prior = await tx.roleAssignment.findFirst({
+              where: {
+                employeeAssignmentId: current.id,
+                systemRole: { code: 'REQUESTER' },
+              },
+              select: { id: true },
+            });
+            if (!prior || current.roleAssignments.length)
+              await grantDefaultRequester(tx, now, assignment.id);
+          }
           const temporary = acting
             ? await tx.employeeAssignment.create({
                 data: {
@@ -840,8 +874,8 @@ export class UsersRepository {
   async createEmployee(input: EmployeeAccountInput) {
     try {
       const user = await this.database.$transaction(
-        (tx) =>
-          tx.user.create({
+        async (tx) => {
+          const created = await tx.user.create({
             data: {
               fullName: input.fullName,
               email: input.email,
@@ -882,7 +916,14 @@ export class UsersRepository {
                 },
               },
             },
-          }),
+          });
+          await grantDefaultRequester(
+            tx,
+            new Date(),
+            created.assignments[0].id,
+          );
+          return created;
+        },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
 

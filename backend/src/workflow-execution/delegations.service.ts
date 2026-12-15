@@ -137,6 +137,7 @@ export class DelegationsService {
           requestId: true,
           status: true,
           decisionComment: true,
+          feedback: true,
           decidedAt: true,
           ...historyFields,
           stepRun: {
@@ -151,7 +152,7 @@ export class DelegationsService {
         stepName: t.stepRun.step.name,
         ...describeDelegation(t),
         status: t.status,
-        comment: t.decisionComment,
+        comment: t.feedback ?? t.decisionComment,
         decidedAt: t.decidedAt,
       }));
     });

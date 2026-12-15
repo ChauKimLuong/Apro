@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import AproLogo from '@/components/shared/apro-logo';
-import { publicMediaUrl } from '@/config/public-media';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import ParticleHeading from './particle-heading';
 import MagneticLink from './magnetic-link';
@@ -104,7 +103,7 @@ function SectionTitle({ label, title, text }: { label: string; title: string; te
 }
 
 const systemScreens = {
-  dashboard: { file: 'dashboard', width: 1585, alt: 'Giao diện tổng quan công việc Apro với số liệu minh họa' },
+  dashboard: { file: 'dashboard', width: 1600, alt: 'Giao diện tổng quan công việc Apro với số liệu minh họa' },
   'form-builder': { file: 'formBuilder', width: 1600, alt: 'Trình thiết kế biểu mẫu thực tế của Apro' },
   workflow: { file: 'workflow', width: 1600, alt: 'Màn hình cấu hình quy trình phê duyệt thực tế của Apro' },
 } as const;
@@ -114,14 +113,14 @@ function SystemScreenshot({ screen, hero = false }: { screen: keyof typeof syste
   return (
     <a
       className={`lp-system-shot-link${hero ? ' is-hero' : ''}`}
-      href={publicMediaUrl(shot.file)}
+      href={`/apro-demo/${shot.file}-demo.jpg`}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={'Xem ảnh đầy đủ: ' + shot.alt}
     >
       <Image
         className="lp-system-shot"
-        src={publicMediaUrl(shot.file)}
+        src={`/apro-demo/${shot.file}-demo.jpg`}
         alt={shot.alt}
         width={shot.width}
         height={1000}

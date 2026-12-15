@@ -14,7 +14,7 @@ export const statusLabels: Record<string, string> = {
   LOCKED: 'Đã khóa',
   PENDING_REVIEW: 'Chờ thẩm định',
   RUNNING: 'Đang xử lý',
-  BLOCKED: 'Cần kiểm tra quy trình',
+  BLOCKED: 'Tạm dừng xử lý',
   SKIPPED: 'Bỏ qua theo điều kiện',
   WAITING: 'Chưa tới bước',
 };

@@ -319,6 +319,7 @@ export class RequestsRepository {
             stepRuns: {
               where: { status: 'RUNNING' },
               select: {
+                step: { select: { name: true } },
                 tasks: {
                   where: { status: 'PENDING' },
                   select: {
@@ -547,6 +548,7 @@ export class RequestsRepository {
                     status: true,
                     decidedAt: true,
                     decisionComment: true,
+                    feedback: true,
                     ...historyFields,
                     assignee: { select: approvalAssigneeSelect },
                   },
@@ -576,6 +578,12 @@ export class RequestsRepository {
         const { event, requestId, page } = query;
         const pageSize = 10;
         const where: Prisma.AuditLogWhereInput = { eventType: event };
+        if (query.actor?.trim())
+          where.actor = { user: { fullName: { contains: query.actor.trim(), mode: 'insensitive' } } };
+        if (query.day) {
+          const start = new Date(query.day + 'T00:00:00+07:00');
+          where.occurredAt = { gte: start, lt: new Date(start.getTime() + 86400000) };
+        }
         if (requestId) {
           const prefix = requestId.slice(3);
           where.requestId = /^YC-/i.test(requestId)
@@ -1110,6 +1118,35 @@ export class RequestsRepository {
       round: request.currentRound,
       requesterAssignmentId: request.requesterAssignmentId,
       at: submittedAt,
+    });
+  }
+
+  retryApproval(id: string, userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(async (tx) => {
+      if (!(await this.canSubmitDraft(userId, actorAssignmentId, tx)))
+        return { kind: 'forbidden' } as const;
+      // Serialize retries and cancellation while keeping the pinned workflow.
+      await tx.$queryRaw`SELECT id FROM requests WHERE id=${id}::uuid AND requester_assignment_id=${actorAssignmentId}::uuid FOR UPDATE`;
+      const row = await tx.request.findFirst({
+        where: { id, requesterAssignmentId: actorAssignmentId },
+        select: { status: true, workflowId: true, currentRound: true },
+      });
+      if (!row) return { kind: 'not_found' } as const;
+      if (row.status !== 'PENDING' || !row.workflowId || !row.currentRound)
+        return { kind: 'conflict' } as const;
+      const submission = await tx.requestSubmission.findFirst({
+        where: { requestId: id, round: row.currentRound },
+        select: { round: true },
+      });
+      if (!submission) return { kind: 'conflict' } as const;
+      const stepRun = await this.execution.retry(tx, {
+        requestId: id,
+        requesterAssignmentId: actorAssignmentId,
+        workflowId: row.workflowId,
+        round: row.currentRound,
+        at: new Date(),
+      });
+      return { kind: 'retried', stepRun } as const;
     });
   }
 

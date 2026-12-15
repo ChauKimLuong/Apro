@@ -5,6 +5,7 @@ export type Selector = {
   level?: number;
   positionId?: string;
   assignmentId?: string;
+  fallbackAssignmentId?: string;
   roleId?: string;
   unitId?: string;
 };

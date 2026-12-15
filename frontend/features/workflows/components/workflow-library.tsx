@@ -186,7 +186,7 @@ export function WorkflowLibrary({
                   </CatalogCardCanopy>
                   <h2>{item.name}</h2>
                   <p className="workflow-catalog-facts">
-                    {steps.length} bước xử lý <span aria-hidden="true">·</span> Mẫu v{item.template_version}
+                    <span>{item.status === 'ACTIVE' ? 'Đang dùng' : item.status === 'DRAFT' ? 'Bản nháp' : 'Đã ngừng'} · {steps.length} bước</span> <span aria-hidden="true">·</span> Mẫu v{item.template_version}
                   </p>
                   {steps.length ? (
                     <WorkflowStepStrip steps={steps} />
@@ -208,7 +208,7 @@ export function WorkflowLibrary({
                       disabled={busy || !available}
                       onClick={() => onOpen(item.id)}
                     >
-                      {item.status === 'ACTIVE' ? 'Xem bản đang dùng' : canEdit && item.status === 'DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
+                      {item.status === 'ACTIVE' ? `Xem bản đang dùng v${item.published_version} · ${steps.length} bước` : canEdit && item.status === 'DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
                       <TbArrowRight size={17} aria-hidden="true" />
                     </button>
                   </div>

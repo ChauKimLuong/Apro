@@ -47,6 +47,13 @@ async function main() {
   });
 
   try {
+    if (process.argv.includes('--default-requesters')) {
+      const { grantDefaultRequester } = require('../dist/users/default-requester.js');
+      const count = await prisma.$transaction(tx => grantDefaultRequester(tx, new Date()), { isolationLevel: 'Serializable' });
+      console.log('Phân công chính được bổ sung REQUESTER:', count);
+      return;
+    }
+
     if (process.argv.includes('--approvers-only')) {
       await prisma.$transaction((tx) => seedExampleApprovers(tx, new Date()));
       console.log(

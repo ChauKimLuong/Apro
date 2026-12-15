@@ -17,6 +17,7 @@ assert.equal(resolvePrintConfig({}).economy, false);
 assert.equal(resolvePrintConfig({}).density, 'standard');
 assert.equal(resolvePrintConfig({ decoration: 'frame', economy: true }).decoration, 'frame');
 assert.equal(resolvePrintConfig({ decoration: 'frame', economy: true }).economy, true);
+assert.equal(requestDocumentContext({status:'PENDING',blocked:true,template_snapshot:{version:1}}).status,'BLOCKED');
 const context = requestDocumentContext({
   request_code: 'YC-1',
   status: 'APPROVED',

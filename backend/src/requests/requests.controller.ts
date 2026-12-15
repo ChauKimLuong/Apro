@@ -70,10 +70,36 @@ export class RequestsController {
     };
   }
 
+  @Post(':requestId/retry-approval')
+  @HttpCode(200)
+  retryApproval(
+    @Param('requestId', requestIdPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.retryApproval(
+      id,
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('drafts')
   @Header('Cache-Control', 'no-store')
   listDrafts(@Req() request: AuthenticatedRequest) {
     return this.requests.listDrafts(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
+  @Get(':requestId/detail')
+  @Header('Cache-Control', 'no-store')
+  getDetail(
+    @Param('requestId', requestIdPipe) requestId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.requests.getDetail(
+      requestId,
       request.authUser.id,
       readActorAssignmentId(request),
     );

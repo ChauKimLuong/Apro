@@ -6,6 +6,7 @@ import type { Field } from '@/features/forms/types';
 import type { PrintConfig } from '../types';
 import { PrintConfigEditor } from './print-config-editor';
 import { DocumentPaper } from './document-paper';
+import { ZoomControls } from './zoom-controls';
 import { DocumentViewport } from './document-viewport';
 import { DocumentAppearance, DocumentInkSelect, type DocumentInkMode } from './document-appearance';
 
@@ -25,6 +26,7 @@ export function PrintWorkspace({
   onChange: (config: PrintConfig) => void;
 }) {
   const [inkMode, setInkMode] = useState<DocumentInkMode>('template');
+  const [zoom,setZoom]=useState<number|'fit'>('fit');
   const [width, setWidth] = useState(360);
   useEffect(() => {
     try {
@@ -69,10 +71,10 @@ export function PrintWorkspace({
       <section className="studio-print-preview" aria-label="Xem bản in A4">
         <header>
           <span>A4 · 210 × 297 mm</span>
-          <DocumentInkSelect value={inkMode} onChange={setInkMode} />
+          <div className="document-zoom"><DocumentInkSelect value={inkMode} onChange={setInkMode} /><ZoomControls zoom={zoom} setZoom={setZoom}/></div>
         </header>
         <DocumentAppearance mode={inkMode}>
-          <DocumentViewport>
+          <DocumentViewport zoom={zoom}>
             <DocumentPaper
               name={name}
               code={code}

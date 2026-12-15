@@ -27,7 +27,8 @@ try {
     try {
       await path('/forgot-password');
       await page.getByRole('heading',{name:'Đặt lại mật khẩu'}).waitFor();
-      assert.equal(await page.locator('form.auth-form').count(),0);
+      await button('Gửi mã đặt lại',page.locator('form')).waitFor();
+      assert.equal(await button('Đăng nhập',page.locator('form')).count(),0);
       await path('/login');
       await page.getByLabel('Email công việc').fill('an@example.test');
       await page.getByPlaceholder('Nhập mật khẩu').fill(process.env.SEED_PROVISIONING_PASSWORD);
@@ -36,7 +37,7 @@ try {
       await path('/people');
       const dung=page.locator('tbody tr').filter({hasText:'dung@example.test'}).first();
       await dung.waitFor();
-      const employeeCode=await dung.locator('.mono').innerText();
+      const employeeCode=await dung.locator('.person-code').innerText();
       assert.match(employeeCode,/^\d{6}D\d*$/);
       const search=page.getByPlaceholder(/Mã nhân viên/).first();
       for(const query of [employeeCode.toLowerCase(),'dung','dung@example.test']) {
@@ -164,15 +165,15 @@ try {
       await panel.locator('.workflow-version-item').first().waitFor();
       await button('Danh sách quy trình').click();
       await page.getByPlaceholder(/Tìm theo tên hoặc mã biểu mẫu/).fill(code);
-      await page.getByText('2 bước xử lý').waitFor();
-      await button('Xem bản đang dùng',page.locator('article').filter({hasText:code})).click();
+      await page.getByText('Đang dùng · 2 bước').waitFor();
+      await button('Xem bản đang dùng v1 · 2 bước',page.locator('article').filter({hasText:code})).click();
       await button('Tạo bản nháp chỉnh sửa').click();
       await button('Thêm bước').click();
       await button('Lưu nháp').click();
       await page.getByText('Bản nháp đã lưu',{exact:true}).waitFor();
       await button('Danh sách quy trình').click();
       const group=page.locator('article').filter({hasText:code});
-      await group.getByText('2 bước xử lý').waitFor();
+      await group.getByText('Đang dùng · 2 bước').waitFor();
       await group.getByText('Tiếp tục sửa nháp · 3 bước').waitFor();
       await path('/requests/new?template='+id);
       await button('Gửi phê duyệt').waitFor();

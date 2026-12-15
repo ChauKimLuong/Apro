@@ -79,6 +79,8 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
         canOpen: request.requesterAssignmentId === actor,
         form_name,
         name: step.name,
+        dueAt: step.slaMinutes == null ? null
+          : new Date(row.enteredAt.getTime() + step.slaMinutes * 60000).toISOString(),
         duration_minutes: minutes,
         breached,
         blocked: row.status === 'BLOCKED',

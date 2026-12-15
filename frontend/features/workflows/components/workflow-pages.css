@@ -1137,3 +1137,16 @@
 .workflow-editor-page .workflow-visual-layout .workflow-step-header { position:relative; }
 .workflow-editor-page .workflow-visual-layout .workflow-step-header .actions { position:absolute; top:0; right:0; }
 .workflow-editor-page .workflow-visual-layout .workflow-step-header label { gap:14px; padding-top:4px; }
+
+.wf-flow {position:relative}
+.wf-overview {position:absolute;inset:0;z-index:8;background:var(--surface);overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.wf-overview-step {position:relative;width:min(94%,480px);display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text);background:var(--surface);border:1px solid var(--cloud-border);border-radius:12px;padding:14px;text-align:left;font-size:14px;overflow-wrap:anywhere}
+.wf-overview-step span {white-space:nowrap;color:var(--muted)}
+.wf-overview-step[aria-current],.wf-overview-step:hover {border-color:var(--primary,#2563eb)}
+.wf-overview-step+.wf-overview-step:before{content:'';position:absolute;left:50%;height:14px;bottom:100%;border-left:2px solid var(--cloud-border)}
+
+.wf-issues {display:grid;gap:6px;margin:12px 0;font-size:14px}
+.wf-issues button {border:1px solid var(--cloud-border);background:var(--surface);color:var(--text);text-align:left;line-height:1.5;padding:9px 12px;border-radius:10px}
+.wf-issues button:hover {border-color:var(--primary,#2563eb)}
+.workflow-editor-page .wf-inspector-step {padding:12px;gap:10px}
+.workflow-editor-page .wf-inspector-step .wf-step-picker {margin-bottom:10px}

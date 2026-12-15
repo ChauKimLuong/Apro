@@ -136,6 +136,8 @@ export function FormLibrary() {
     router = useRouter();
   const { search, filter, page, setPage, changeSearch, changeFilter, clear, committed } =
     useLibraryFilters();
+  const [listView,setListView]=useState(false);
+  const [copied,setCopied]=useState('');
   const [preview, setPreview] = useState<Template | null>(null),
     [review, setReview] = useState<Template | null>(null),
     [proposal, setProposal] = useState<Template | null>(null);
@@ -218,16 +220,19 @@ export function FormLibrary() {
           <span className="form-library-count" role="status">
             {!resource.loading && !resource.error && `${templates.length} biểu mẫu`}
           </span>
-          <div className="toolbar-actions">{pageActions}</div>
+          <div className="toolbar-actions"><button type="button" className="button" aria-pressed={listView} onClick={()=>setListView(!listView)}>{listView?'Dạng thẻ':'Danh sách'}</button>{pageActions}</div>
         </div>
         {resource.loading ? (
           <Loading />
         ) : visibleTemplates.length ? (
-          <div className="form-library-grid catalog-grid">
+          <div className={'form-library-grid catalog-grid'+(listView?' form-list-mode':'')}>
             {visibleTemplates.map((f) => (
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
-                <FormCardCanopy code={f.code} version={f.version} status={f.status} />
-                <h2>{f.name}</h2>
+                {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
+                <h2 title={f.name}>{f.name}</h2>
+                <button className="form-code-copy" type="button" title={f.code+' · Sao chép mã'} onClick={async()=>{
+                  if(await action.run(()=>navigator.clipboard.writeText(f.code))) setCopied(f.id);
+                }}>{listView && <span>{f.code} · v{f.version}</span>}<small>{copied===f.id?'Đã chép':'Sao chép mã'}</small></button>
                 {f.description && <p className="form-card-description">{f.description}</p>}
                 <div className="form-card-facts">
                   {f.status !== 'ACTIVE' && <Badge status={f.status} />}

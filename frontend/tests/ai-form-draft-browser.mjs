@@ -146,12 +146,12 @@ try {
   await page.getByRole('button', { name: 'Lưu mẫu nháp', exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('.studio-save-state')?.textContent?.trim());
   assert.equal(saves.length, 1);
-  assert.match(saves[0].code, /^BM_[A-F0-9]{12}$/);
+  assert.match(saves[0].code, /^BM_[A-F0-9]{8}$/);
   assert.equal(saves[0].name, name);
   assert.deepEqual(saves[0].fields, [
-    { key: 'item', label: 'Tên thiết bị nội bộ', type: 'TEXT', isRequired: true },
-    { key: 'quantity', label: 'Số lượng', type: 'NUMBER', isRequired: true },
-    { key: date.key, label: date.label, type: 'DATE', isRequired: false },
+    { key: 'item', label: 'Tên thiết bị nội bộ', type: 'TEXT', fullWidth: false, isRequired: true },
+    { key: 'quantity', label: 'Số lượng', type: 'NUMBER', fullWidth: false, isRequired: true },
+    { key: date.key, label: date.label, type: 'DATE', fullWidth: false, isRequired: false },
   ]);
   assert.deepEqual(errors, []);
 

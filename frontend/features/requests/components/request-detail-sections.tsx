@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useId, type ReactNode } from 'react';
 import type { IconType } from 'react-icons';
 import { TbFileDescription, TbGitBranch, TbVersions, TbMessages, TbHistory } from 'react-icons/tb';
 
@@ -16,7 +17,14 @@ const sectionIcons: Record<string, IconType> = {
 };
 
 export function RequestDetailSections({ sections }: { sections: DetailSection[] }) {
-  const [selected, setSelected] = useState('document');
+  const tab = useSearchParams().get('tab');
+  const selected = sections.find(section=>section.id===tab)?.id ?? 'document';
+  function setSelected(id:string){
+    const url=new URL(window.location.href);
+    if(id==='document') url.searchParams.delete('tab');
+    else url.searchParams.set('tab',id);
+    window.history.replaceState(null,'',url);
+  }
   const prefix = useId();
   return (
     <div className="request-detail-content">

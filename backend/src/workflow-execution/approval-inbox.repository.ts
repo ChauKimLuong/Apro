@@ -50,6 +50,7 @@ const approvalTaskDetailSelect = {
   dueAt: true,
   actorAssignmentId: true,
   decisionComment: true,
+  feedback: true,
   decidedAt: true,
   stepRun: {
     select: {
@@ -368,6 +369,7 @@ export class ApprovalInboxRepository {
     comment: string | null,
     userId: string,
     actorAssignmentId: string,
+    feedback: string | null = null,
   ) {
     return this.database.$transaction(
       async (tx) => {
@@ -406,7 +408,8 @@ export class ApprovalInboxRepository {
           task.stepRun.round === task.stepRun.request.currentRound &&
           task.status === decision &&
           task.actorAssignmentId === actorAssignmentId &&
-          task.decisionComment === comment
+          task.decisionComment === comment &&
+          task.feedback === feedback
         ) {
           const currentStep = await this.execution.findLatestStep(
             tx,
@@ -428,6 +431,7 @@ export class ApprovalInboxRepository {
             status: decision,
             actorAssignmentId,
             decisionComment: comment,
+            feedback,
             decidedAt: at,
           },
         });
@@ -451,7 +455,7 @@ export class ApprovalInboxRepository {
                 delegateAssignmentId: actorAssignmentId,
                 actingName: task.delegation.delegate.user.fullName,
                 decision,
-                comment,
+                comment: feedback ?? comment,
               },
             }),
             occurredAt: at,
