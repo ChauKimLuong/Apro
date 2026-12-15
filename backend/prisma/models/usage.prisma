@@ -31,3 +31,18 @@ model AiUsage {
  @@index([started])
  @@map("ai_usage_logs")
 }
+
+model WorkplaceSetting {
+ id Int @id
+ settings Json
+ @@map("workplace_settings")
+}
+model AiFeedback {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ userId String @map("user_id") @db.Uuid
+ user User @relation(fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ feature String
+ action String
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@map("ai_feedback")
+}
