@@ -113,7 +113,6 @@ export function WorkflowMetrics() {
   const query = normalizeSearchText(search.trim());
   function matches(item: {
     form_name: string;
-  templateVersion?: number;
     name: string;
     request_code?: string;
     breached: number | boolean;

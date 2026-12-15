@@ -65,7 +65,7 @@ export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, 
         <details>
           <summary>Nâng cao · Mã tự sinh</summary>
           <label className="field-label">
-          Mã biểu mẫu
+            Mã biểu mẫu
           <small>Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới.</small>
           <input
             id="studio-form-code"
