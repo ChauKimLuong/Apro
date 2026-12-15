@@ -157,7 +157,7 @@ export function FormLibrary() {
   const query = normalizeSearchText(search.trim());
   const templates = (resource.data ?? []).filter(
     (template) =>
-      (filter === 'all' || template.status === filter) &&
+      (filter === 'all' || template.status === filter || (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
       normalizeSearchText(`${template.name} ${template.code}`).includes(query),
   );
   const activePage = Math.min(page, Math.max(1, Math.ceil(templates.length / PAGE_SIZE)));
@@ -214,7 +214,7 @@ export function FormLibrary() {
               {creator && <option value="DRAFT">Bản nháp</option>}
               <option value="PENDING_REVIEW">Chờ thẩm định</option>
               {creator && <option value="RETURNED">Cần bổ sung</option>}
-              <option value="INACTIVE">Ngừng hoạt động</option>
+              <option value="MISSING">Chưa có quy trình</option><option value="INACTIVE">Ngừng hoạt động</option>
             </FilterSelect>
           )}
           <span className="form-library-count" role="status">
