@@ -457,7 +457,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   errors={{ ...action.errors, ...errors }}
                 />
                 {leaveDays !== null && Number.isFinite(leaveDays) && <p role="status">{leaveDays} ngày làm việc</p>}
-                <label className="field-label">
+                <label className="field-label" style={{marginTop: 20}}>
                   Tệp đính kèm (PDF, PNG, JPEG)
                   <span className="compose-file-control">
                     <b className="button">Chọn tệp</b>
