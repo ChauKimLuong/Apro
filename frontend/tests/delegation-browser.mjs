@@ -132,6 +132,28 @@ try {
   assert(await db.approvalTask.findFirst({where:{requestId,status:'APPROVED',assigneeAssignmentId:ids.ha,delegationId:schedule.id}}));
   for(const eventType of ['REQUEST_SUBMITTED','TASK_TRANSFERRED','TASK_RECALLED'])assert.equal(await db.auditLog.count({where:{requestId:another,eventType}}),1);
   console.log('PASS duplicate detection, submission audit and pending-only recall');
+  await button(minh,'Tạo đơn mới từ đơn này').click();
+  await minh.waitForURL('**/requests/new?template='+wf.formTemplateId);
+  await minh.locator('#field-so_ngay').waitFor();
+  assert.equal(await minh.locator('#field-so_ngay').inputValue(),'1');
+  console.log('PASS copy previously approved form');
+  const second=randomUUID();
+  await post(minh,'minh','requests/submit',{requestId:second,formTemplateId:wf.formTemplateId,templateVersion:wf.templateVersion,values:{so_ngay:2}});
+  const targets=await db.approvalTask.findMany({where:{requestId:{in:[another,second]},assigneeAssignmentId:ids.dung,status:'PENDING'}});
+  assert.equal(targets.length,2);
+  await dung.goto(base+'/inbox?search=Minh',{waitUntil:'networkidle'});
+  await dung.getByText('Duyệt nhiều đơn trên trang này',{exact:true}).click();
+  const links=await dung.locator('table a.table-title').evaluateAll(nodes=>nodes.map(n=>n.href));
+  for(const t of targets){
+    const index=links.findIndex(href=>href.includes(t.id));
+    assert(index>=0,'Missing QA task in filtered inbox of '+links.length+' entries');
+    await dung.locator('details input[type=checkbox]').nth(index).check();
+  }
+  await button(dung,'Duyệt 2 đơn').click();
+  await button(dung,'Xác nhận').click();
+  await dung.waitForTimeout(1200);
+  assert.equal(await db.approvalTask.count({where:{id:{in:targets.map(t=>t.id)},status:'APPROVED'}}),2);
+  console.log('PASS batch approval of both QA tasks');
 } finally {
   try {
     if (schedule)
