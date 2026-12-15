@@ -57,7 +57,7 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
         <section aria-labelledby="help-guides-title" className="help-section">
           <h2 id="help-guides-title"><TbBook size={20} aria-hidden="true" /> Hướng dẫn nhanh</h2>
           <label className="field-label">Tìm hướng dẫn
-            <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Ví dụ: phân quyền, tạo mẫu, ủy quyền"/>
+            <input type="search" value={search} onChange={e=>setSearch(e.target.value)} style={{borderRadius: 999}} placeholder="Tìm cách tạo mẫu, phân quyền, ủy quyền…"/>
           </label>
           {!availableGroups.length && <p role="status">Chưa tìm thấy hướng dẫn. Thử từ khóa khác.</p>}
           {availableGroups.map((group) => (
@@ -72,6 +72,8 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
                       <TbChevronDown className="help-chevron" size={18} aria-hidden="true" />
                     </summary>
                     <div className="help-guide-body">
+                      {['/requests', '/requests/new', '/forms', '/inbox'].includes(guide.href) &&
+                        <p>Gõ tên đơn có dấu hoặc không dấu, ví dụ “nghi phep” để tìm ĐƠN XIN NGHỈ PHÉP.</p>}
                       <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
                       {guide.illustration && <HelpIllustration {...guide.illustration} />}
                       <Link href={guide.href} className="help-action">{guide.action} <TbArrowRight size={16} aria-hidden="true" /></Link>
@@ -114,7 +116,7 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
               </article>
             )}
           </div>
-          <p className="help-note">Khi gửi hỗ trợ, hãy kèm mã yêu cầu (nếu có), thao tác đang thực hiện và thông báo lỗi.</p>
+          <p className="help-note">Khi gửi hỗ trợ, hãy kèm tên đơn và ngày gửi (nếu có), thao tác đang thực hiện và thông báo lỗi.</p>
         </section>
     </div>
   );
