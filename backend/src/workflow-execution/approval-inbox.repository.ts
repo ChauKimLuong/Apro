@@ -426,7 +426,7 @@ export class ApprovalInboxRepository {
 
         const at = new Date();
         const updated = await tx.approvalTask.updateMany({
-          where: { id: task.id, status: 'PENDING' },
+          where: { id: task.id, status: 'PENDING',assigneeAssignmentId:actorAssignmentId,assigneeUserId:userId },
           data: {
             status: decision,
             actorAssignmentId,
