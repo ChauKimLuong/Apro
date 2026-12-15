@@ -355,7 +355,7 @@ export function FormBuilder({ id }: { id?: string }) {
       return;
     }
     void action.run(async ()=>{
-      await saveForm({existing:template,name,code,description,printConfig,fields,targetUnitId:targetUnit || undefined});
+      await saveForm({existing:template && baseVersion != null ? {...template, version:baseVersion} : template,name,code,description,printConfig,fields,targetUnitId:targetUnit || undefined});
       removeEditorDraft(draftKey);
       setDirty(false);
       router.push('/forms');
