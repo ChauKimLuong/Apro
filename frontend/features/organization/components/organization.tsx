@@ -23,6 +23,7 @@ import {
   TbPlus as Plus,
   TbUsers as Users,
 } from 'react-icons/tb';
+import {OrgChart} from './org-chart';
 import { useState } from 'react';
 const unitTypes: Record<string, string> = {
   COMPANY: 'Công ty',
@@ -40,6 +41,7 @@ export function Organization() {
   const resource = useResource<any>('organization', loadOrganization),
     { actor } = useSession(),
     action = useAction();
+  const [diagram,setDiagram]=useState(false);
   const [tree,setTree]=useState(true);
   const [tab, setTab] = useState('units'),
     [search, setSearch] = useState(''),
@@ -139,9 +141,9 @@ export function Organization() {
       <div className="directory-tabs" role="group" aria-label="Danh mục tổ chức">
         <button
           type="button"
-          aria-pressed={tab === 'units'}
+          aria-pressed={!diagram && tab === 'units'}
           onClick={() => {
-            setTab('units');
+            setDiagram(false); setTab('units');
             setType('');
             setPage(1);
           }}
@@ -156,7 +158,7 @@ export function Organization() {
           type="button"
           aria-pressed={tab === 'positions'}
           onClick={() => {
-            setTab('positions');
+            setDiagram(false); setTab('positions');
             setType('');
             setPage(1);
           }}
@@ -167,10 +169,12 @@ export function Organization() {
             <span className="directory-tab-count">{resource.data.positions.length}</span>
           )}
         </button>
-        {tab==='units' && <button type="button" aria-pressed={hierarchical} disabled={hasFilters}
+        <button aria-pressed={diagram} onClick={()=>{setDiagram(true);setTab('units');clearFilters()}}>Sơ đồ tổ chức</button>
+{!diagram&&tab==='units' && <button type="button" aria-pressed={hierarchical} disabled={hasFilters}
           title={hasFilters ? 'Bỏ bộ lọc để xem phân cấp' : undefined}
           onClick={()=>{setTree(!tree);setPage(1)}}>{hierarchical?'Xem bảng phẳng':'Xem phân cấp'}</button>}
       </div>
+{diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
         <Search
           size="large"
@@ -338,6 +342,7 @@ export function Organization() {
           </>
         )}
       </div>
+      </>}
       {editing && (
         <Modal
           title={
