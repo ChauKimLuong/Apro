@@ -1,4 +1,5 @@
 'use client';
+import {Sessions} from './account-tools';
 
 import { ErrorBox, PageHeader } from '@/components/shared';
 import { useAction } from '@/components/shared/use-action';
@@ -200,7 +201,7 @@ export function Settings() {
               </form>
             </div>
           </section>
-        </div>
+        <Sessions/></div>
       </div>
     </section>
   );

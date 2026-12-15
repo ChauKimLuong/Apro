@@ -34,10 +34,11 @@ export class AuthController {
   async login(
     @Body() body: LoginDto,
     @Res({ passthrough: true }) response: Response,
-  ) {
+  @Req() request?:Request, ) {
     const { user, token, expiresAt } = await this.authService.login(
       body.email,
       body.password,
+      ...(request?[request.get("user-agent")??""]:[]),
     );
 
     response.cookie(AUTH_SESSION_COOKIE, token, {
