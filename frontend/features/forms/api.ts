@@ -40,7 +40,7 @@ function toTemplate(record: FormRecord, access?: { edit?: boolean; review?: bool
     workflow_id: '', workflow_status: record.workflowReady === false ? 'MISSING' : 'ACTIVE', approver_type: '', request_count: 0,
     submitted_at: record.submittedAt, reviewed_at: record.reviewedAt, review_comment: record.reviewComment,
     canReview: access?.review, canPublish: record.canPublish, workingDraft: record.workingDraft,
-    targetUnitId: record.targetOrganizationalUnit?.id, leaveDaysConfig: record.leaveDaysConfig,
+    targetUnitId: record.targetOrganizationalUnit?.id, targetUnitName: record.targetOrganizationalUnit?.name, leaveDaysConfig: record.leaveDaysConfig,
   };
 }
 

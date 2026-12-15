@@ -1081,7 +1081,6 @@ export function FormBuilder({ id }: { id?: string }) {
               content: (
                 <section className="studio-preview-form" aria-label="Điền thử biểu mẫu">
                   <header>
-                    {code && <span>{code}</span>}
                     <h3>{name || 'Biểu mẫu chưa đặt tên'}</h3>
                     {description && <p>{description}</p>}
                   </header>

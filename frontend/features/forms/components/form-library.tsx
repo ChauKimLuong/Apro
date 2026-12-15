@@ -230,9 +230,7 @@ export function FormLibrary() {
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
                 {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
                 <h2 title={f.name}>{f.name}</h2>
-                <button className="form-code-copy" type="button" title={f.code+' · Sao chép mã'} onClick={async()=>{
-                  if(await action.run(()=>navigator.clipboard.writeText(f.code))) setCopied(f.id);
-                }}>{listView && <span>{f.code} · v{f.version}</span>}<small>{copied===f.id?'Đã chép':'Sao chép mã'}</small></button>
+                {(listView || f.targetUnitName) && <span className="subtext">{[f.targetUnitName, listView && 'Phiên bản ' + f.version].filter(Boolean).join(' · ')}</span>}
                 {f.description && <p className="form-card-description">{f.description}</p>}
                 <div className="form-card-facts">
                   {f.status !== 'ACTIVE' && <Badge status={f.status} />}
@@ -335,6 +333,9 @@ export function FormLibrary() {
                       ((can(actor, 'WORKFLOW_UPDATE') || can(actor, 'FORM_MANAGE')) &&
                         hasPublishedVersion(f))) && (
                       <FormCardActions name={f.name}>
+                        <button className="button form-card-menu-item" type="button" onClick={async () => {
+                          if (await action.run(() => navigator.clipboard.writeText(f.code), 'Đã sao chép mã biểu mẫu.')) setCopied(f.id);
+                        }}>{copied === f.id ? 'Sao chép lại mã' : 'Sao chép mã'}</button>
                         {f.can_edit && (
                           <Link
                             className="button form-card-menu-item"

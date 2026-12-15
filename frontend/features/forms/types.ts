@@ -25,6 +25,7 @@ export type Template = {
   canReview?: boolean;
   canPublish?: boolean;
   targetUnitId?: string;
+  targetUnitName?: string;
   workingDraft?: { version: number; status: string; isOwner: boolean } | null;
   version: number;
   can_edit: boolean;
