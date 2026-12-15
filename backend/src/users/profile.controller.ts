@@ -40,6 +40,16 @@ export class ProfileController{
  async me(@Req() r:R){
  return this.db.user.findUniqueOrThrow({where:{id:r.authUser.id},select:{phone:true,avatarKey:true,noticeSettings:true}});
  }
+ @Patch('read-all')
+ async readAll(@Req() r:R){
+   return this.db.notification.updateMany({where:{recipientAssignmentId:await this.actor(r),readAt:null},data:{readAt:new Date()}});
+ }
+ @Patch('alerts')
+ async alerts(@Req() r:R,@Body('types') types:string[],@Body('desktop') desktop:boolean){
+   const allowed=['APPROVAL_REQUIRED','APPROVAL_REMINDER','APPROVAL_OVERDUE','REQUEST_APPROVED','REQUEST_REJECTED','REQUEST_REVISION_REQUESTED'];
+   if(typeof desktop!=='boolean'||!Array.isArray(types)||types.some(t=>!allowed.includes(t)))throw new BadRequestException();
+   return this.db.user.update({where:{id:r.authUser.id},data:{noticeSettings:{desktop,types:[...new Set(types)]}},select:{noticeSettings:true}});
+ }
  @Get('photo/:id')
  async photo(@Param('id',ParseUUIDPipe) id:string){
  const u=await this.db.user.findFirst({where:{OR:[{id},{assignments:{some:{id}}}]},select:{avatarKey:true}});

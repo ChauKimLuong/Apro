@@ -68,12 +68,20 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
           created_at: item.createdAt, read_at: item.readAt, request_id: item.canOpenTask===false?null:item.requestId, approval_task_id: item.canOpenTask===false?null:item.approvalTaskId,
         }));
         const known = seen.get(assignment);
-        const fresh = known ? items.filter((item) => item.type === 'APPROVAL_REQUIRED' &&
-          item.approval_task_id && !item.read_at && !known.has(item.id)).reverse() : [];
+        const fresh = known ? items.filter(item=>!item.read_at&&!known.has(item.id+item.created_at)&&item.request_id).reverse():[];
+        if(fresh.length){
+          const {noticeSettings:p}=await api<{noticeSettings:{types:string[],desktop:boolean}|null}>('profile');
+          if(lifecycle.signal.aborted)return;
+          const selected=fresh.filter(item=>p?p.types.includes(item.type):item.type==='APPROVAL_REQUIRED');
+          if(selected.length)setQueue(previous=>[...previous,...selected]);
+          if(p?.desktop&&selected.length&&'Notification' in window&&Notification.permission==='granted'){
+            try{new Notification('Apro',{body:'Bạn có '+selected.length+' thông báo mới.',tag:'apro'})}catch{}
+          }
+        }
         const ids = known ?? new Set<string>();
-        for (const item of items) ids.add(item.id);
+        for (const item of items) ids.add(item.id+item.created_at);
         seen.set(assignment, ids);
-        if (fresh.length) setQueue((previous) => [...previous, ...fresh]);
+        
         setData(items);
         setUnread(result.unreadCount);
         setError('');
