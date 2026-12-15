@@ -142,7 +142,7 @@ export class OperationsController {
             request: {
               select: {
                 requesterAssignmentId: true,
-                templateRevision: { select: { name: true } },
+                templateRevision: { select: { name: true, version: true } },
               },
             },
           },

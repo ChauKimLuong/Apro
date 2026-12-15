@@ -7,12 +7,13 @@ type Row = {
   step: { id: string; name: string; slaMinutes: number | null };
   request: {
     requesterAssignmentId: string;
-    templateRevision: { name: string };
+    templateRevision: { name: string; version?: number };
   };
 };
 type Group = {
   name: string;
   form_name: string;
+  templateVersion?: number;
   step_id: string;
   samples: number;
   waiting: number;
@@ -42,6 +43,7 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
       step.slaMinutes !== null &&
       (completedAt ? minutes > step.slaMinutes : minutes >= step.slaMinutes);
     const group: Group = groups.get(step.id) ?? {
+      templateVersion: request.templateRevision.version,
       step_id: step.id,
       name: step.name,
       form_name,
@@ -74,6 +76,7 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
       );
       pending.push({
         id: row.id,
+        templateVersion: request.templateRevision.version,
         request_id: row.requestId,
         request_code: 'YC-' + row.requestId.slice(0, 8).toUpperCase(),
         canOpen: request.requesterAssignmentId === actor,
