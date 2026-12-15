@@ -23,7 +23,8 @@ try {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow '+name);
     };
     const code='UI_'+width+'_'+Date.now();
-    const title='Đề nghị công tác '+width;
+    const title='Đề nghị công tác '+width+' '+Date.now();
+    const displayTitle=title.toLocaleUpperCase('vi');
     try {
       await path('/forgot-password');
       await page.getByRole('heading',{name:'Đặt lại mật khẩu'}).waitFor();
@@ -63,6 +64,9 @@ try {
       await page.locator('.studio-title-button').click();
       await page.locator('#studio-form-name').fill(title);
       assert.match(await page.locator('#studio-form-code').inputValue(),/^[A-Z][A-Z0-9_]*$/);
+      assert.equal(await page.locator('#studio-form-name').inputValue(), displayTitle);
+      assert(await page.locator('#studio-form-code').isHidden());
+      await page.getByText('Nâng cao · Mã tự sinh').click();
       await page.locator('#studio-form-code').fill(code);
       await page.locator('#studio-form-description').fill('Kiểm tra bố cục');
       await button('Áp dụng').click();
@@ -93,8 +97,8 @@ try {
       assert.equal(await page.getByRole('textbox',{name:'Kính gửi'}).inputValue(),'Ban giám đốc');
       assert.equal(await page.getByRole('textbox',{name:'Lời dẫn'}).inputValue(),'Xin duyệt lịch công tác');
       console.log(width,'template saved and restored',code);
-      await path('/forms?search='+code);
-      const card=page.locator('article').filter({hasText:code});
+      await path('/forms?search='+encodeURIComponent(displayTitle));
+      const card=page.locator('article').filter({hasText:displayTitle});
       await card.getByText('1 trường thông tin').waitFor();
       await button('Thẩm định / Ban hành',card).click();
       await button('Ban hành mẫu').click();
@@ -164,15 +168,15 @@ try {
       await button('Lịch sử',panel).click();
       await panel.locator('.workflow-version-item').first().waitFor();
       await button('Danh sách quy trình').click();
-      await page.getByPlaceholder(/Tìm theo tên hoặc mã biểu mẫu/).fill(code);
+      await page.getByPlaceholder(/Tìm theo tên đơn/).fill(title.replace('Đề nghị công tác','de nghi cong tac'));
       await page.getByText('Đang dùng · 2 bước').waitFor();
-      await button('Xem bản đang dùng v1 · 2 bước',page.locator('article').filter({hasText:code})).click();
+      await button('Xem bản đang dùng v1 · 2 bước',page.locator('article').filter({hasText:displayTitle})).click();
       await button('Tạo bản nháp chỉnh sửa').click();
       await button('Thêm bước').click();
       await button('Lưu nháp').click();
       await page.getByText('Bản nháp đã lưu',{exact:true}).waitFor();
       await button('Danh sách quy trình').click();
-      const group=page.locator('article').filter({hasText:code});
+      const group=page.locator('article').filter({hasText:displayTitle});
       await group.getByText('Đang dùng · 2 bước').waitFor();
       await group.getByText('Tiếp tục sửa nháp · 3 bước').waitFor();
       await path('/requests/new?template='+id);

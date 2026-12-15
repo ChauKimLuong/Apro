@@ -91,7 +91,7 @@ try {
   console.log('PASS inbox visible without personal approval role');
   await ha.goto(base + '/inbox');
   await ha
-    .getByText('YC-' + requestId.slice(0, 8).toUpperCase(), { exact: true })
+    .locator('a[href*="' + task.id + '"]')
     .first()
     .waitFor();
   await ha.goto(base + '/inbox/' + task.id);

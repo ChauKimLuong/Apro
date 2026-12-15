@@ -32,10 +32,10 @@ try {
     await button(/Thu gọn bảng Thành phần/).click();
     await button(/Mở bảng Thành phần/).click();
     await button(/Từ mẫu có sẵn/).click();
-    const search=page.getByPlaceholder('Tên hoặc mã biểu mẫu');
+    const search=page.getByPlaceholder('Tìm theo tên đơn');
     await search.fill('NO_MATCH_TEST_12345');
     await page.getByText('Không tìm thấy mẫu phù hợp').waitFor();
-    await search.fill('công tác');
+    await search.fill('cong tac');
     await page.locator('.studio-reference-grid button').first().waitFor();
     await search.clear();
     await page.keyboard.press('Escape');
