@@ -363,7 +363,6 @@ export function Roles() {
                             </td>
                             <td>
                               <b>{row.name}</b>
-                              <span className="subtext mono">{row.code}</span>
                             </td>
                             <td>
                               <span className="roles-scope">
@@ -690,7 +689,7 @@ export function Roles() {
               <div className="roles-grant-summary">
                 <TbShieldCheck size={21} aria-hidden="true" />
                 <p>
-                  <b>{formAssignment.full_name}</b> sẽ nhận vai trò <b>{formRole.name}</b> trong
+                  <b>{formAssignment.full_name}</b> ({formAssignment.position_name} · {formAssignment.unit_name}) sẽ nhận vai trò <b>{formRole.name}</b> trong
                   phạm vi{' '}
                   <b>
                     {form.scopeType === 'ORGANIZATION' ? 'toàn tổ chức' : formAssignment.unit_name}
