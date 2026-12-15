@@ -64,7 +64,7 @@ const normalizeStatus = (status: RequestRecord['status']): RequestStatus =>
 export const requestReference=(id:string)=>'YC-'+id.slice(0,8).toUpperCase();
 function ownSummary(row: OwnRow, actor: Actor): RequestSummary {
   return {
-    id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: row.templateName,
+    id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: (row.templateName).toLocaleUpperCase('vi'),
     currentStep: row.currentStep,
     blocked: row.status === 'PENDING' && row.approvers?.length === 0,
     requester_name: actor.fullName, requester_assignment_id: actor.assignmentId,
@@ -78,7 +78,7 @@ export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: Abo
   if (inbox) {
     const { data } = await api<{ data: InboxRow[] }>('approval-tasks/inbox', 'GET', undefined, { signal });
     return data.map((row): RequestSummary => ({
-      id: row.taskId, request_code: requestReference(row.requestId),currentStep:row.delegatedBy?row.stepName+' · '+row.delegatedBy+' ủy quyền':row.stepName,dueAt:row.dueAt, status: 'PENDING', form_name: row.templateName,
+      id: row.taskId, request_code: requestReference(row.requestId),currentStep:row.delegatedBy?row.stepName+' · '+row.delegatedBy+' ủy quyền':row.stepName,dueAt:row.dueAt, status: 'PENDING', form_name: (row.templateName).toLocaleUpperCase('vi'),
       requester_name: row.requesterName, requester_assignment_id: '', unit_id: '',
       unit_name: row.requesterUnitName, approver_name: actor.fullName,
       created_at: row.submittedAt, submitted_at: row.submittedAt,

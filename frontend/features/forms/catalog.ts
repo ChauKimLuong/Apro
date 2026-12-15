@@ -21,7 +21,7 @@ export function toField(field: ApiField): Field {
 
 function toTemplate(form: ActiveTemplate): Template {
   return {
-    id: form.id, code: form.code ?? '', name: form.name, version: form.version, status: 'ACTIVE',
+    id: form.id, code: form.code ?? '', name: (form.name).toLocaleUpperCase('vi'), version: form.version, status: 'ACTIVE',
     approvalSteps:form.approvalSteps, fieldCount:form.fieldCount, print_config:form.printConfig, description: form.description ?? '', can_edit: false, workflow_id: '', workflow_status: form.workflowReady === false ? 'MISSING' : 'ACTIVE', approver_type: '',
     request_count: 0, fields: (form.fields ?? []).map(toField),
     leaveDaysConfig: form.leaveDaysConfig, canSubmitRequest: form.canSubmitRequest,

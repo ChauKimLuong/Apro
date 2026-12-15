@@ -25,7 +25,7 @@ type Detail = Omit<Row, 'templateRevision'> & {
 
 function rowFor(row: Row, template: { id: string; code: string; status: string }): WorkflowListItem {
   return {
-    id: row.id, created_at:row.createdAt, code: template.code, name: row.templateRevision.name, status: row.status,
+    id: row.id, created_at:row.createdAt, code: template.code, name: (row.templateRevision.name).toLocaleUpperCase('vi'), status: row.status,
     form_status: template.status, form_template_id: template.id, template_version: row.templateVersion,
     published_version: row.status === 'DRAFT' ? null : row.version,
     draft_definition: row.status === 'DRAFT' ? { schemaVersion:1,steps:row.steps?.map(toStep) ?? [] } : null,

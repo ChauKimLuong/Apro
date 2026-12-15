@@ -64,7 +64,7 @@ const fieldTypes = [
   { type: 'SELECT', label: 'Danh sách chọn', icon: ListBullets },
   { type: 'CHECKBOX', label: 'Xác nhận', icon: CheckSquare },
 ];
-const defaultFormName = 'Biểu mẫu mới';
+const defaultFormName = 'BIỂU MẪU MỚI';
 const defaultFormCode = 'BM_MOI';
 const newCode = () => 'BM_' + crypto.randomUUID().slice(0,8).toUpperCase();
 const fieldLabelLimit = 120;
@@ -193,7 +193,7 @@ export function FormBuilder({ id }: { id?: string }) {
     }
     if (!id && !f) setCode(newCode());
     if (f) {
-      setName(f.name + (id ? '' : ' (bản sao)'));
+      setName(f.name + (id ? '' : ' (BẢN SAO)'));
       setCode(id ? f.code : newCode());
       setTargetUnit(id ? f.targetUnitId ?? '' : '');
       setDescription(f.description);
@@ -206,7 +206,7 @@ export function FormBuilder({ id }: { id?: string }) {
     const restored = readEditorDraft(draftKey, isFormStudioDraft);
     // An explicit clone starts a new composition instead of restoring a different new form.
     if (restored && (id || !f)) {
-      setName(restored.name);
+      setName(restored.name.toLocaleUpperCase('vi'));
       setCode(restored.code);
       setDescription(restored.description);
       setFields(restored.fields);
@@ -244,7 +244,7 @@ export function FormBuilder({ id }: { id?: string }) {
       next.fields.some((f) => f.key === selected) ? selected : (next.fields[0]?.key ?? ''),
     );
     setPrintConfig(next.printConfig);
-    setName(next.name);
+    setName(next.name.toLocaleUpperCase('vi'));
     setCode(next.code);
     setDescription(next.description);
     setTargetUnit(next.targetUnit ?? '');
@@ -297,7 +297,7 @@ export function FormBuilder({ id }: { id?: string }) {
     setSelected(next[0]?.key ?? '');
     setPreviewValues({});
     setPrintConfig(resolvePrintConfig(template.print_config));
-    if (name === defaultFormName || name === '') setName(template.name);
+    if (name === defaultFormName || name === '') setName(template.name.toLocaleUpperCase('vi'));
     setReferencesOpen(false);
     setStudioView('fields');
   }
@@ -315,7 +315,7 @@ export function FormBuilder({ id }: { id?: string }) {
         : mapped;
     });
     edit(next);
-    setName(draft.name);
+    setName(draft.name.toLocaleUpperCase('vi'));
 
     setSelected(next.some((field) => field.key === selected) ? selected : next[0]?.key ?? '');
     setPreviewValues({});
@@ -1068,7 +1068,7 @@ export function FormBuilder({ id }: { id?: string }) {
           onSave={(next) => {
             if (next.name !== name || next.code !== code || next.description !== description || next.targetUnit!==targetUnit) {
               rememberEdit();
-              setName(next.name);
+              setName(next.name.toLocaleUpperCase('vi'));
               setCode(next.code);
               setDescription(next.description);
               setTargetUnit(next.targetUnit ?? '');

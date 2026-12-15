@@ -50,7 +50,7 @@ function rows(value: unknown): RequestSummary[] {
       id: text(row.id),
       status,
       request_code: nullableText(row.request_code),
-      form_name: text(row.form_name),
+      form_name: (text(row.form_name)).toLocaleUpperCase('vi'),
       requester_name: text(row.requester_name),
       requester_assignment_id: text(row.requester_assignment_id),
       unit_id: text(row.unit_id),
