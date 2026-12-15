@@ -161,7 +161,6 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
               <AproLogo className="brand-mark" />
               <span className="sidebar-label brand-type">
                 <span className="brand-name">Apro</span>
-                <span className="brand-subtitle">Approval Workspace</span>
               </span>
             </Link>
             <button

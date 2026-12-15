@@ -592,14 +592,6 @@ b {
   font-size: 25px;
   line-height: 1.15;
 }
-.brand-subtitle {
-  font-size: 8px;
-  letter-spacing: 1.55px;
-  font-weight: 600;
-  display: block;
-  margin-top: 6px;
-  color: var(--muted);
-}
 .workspace-switch {
   display: flex;
   gap: 9px;
@@ -2571,9 +2563,6 @@ tbody tr:hover {
 .brand.inverse {
   padding: 0;
   font-size: 29px;
-}
-.brand.inverse .brand-subtitle {
-  color: #8fa9c4;
 }
 .login-message {
   max-width: 470px;

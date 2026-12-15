@@ -101,7 +101,6 @@
 }
 .workspace-shell .brand-type { overflow: hidden; text-overflow: clip; }
 .workspace-shell .brand-name { font-size: 18px; }
-.workspace-shell .brand-subtitle { margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
 .workspace-shell .sidebar-close { display: none; flex-shrink: 0; }
 .workspace-shell .nav-group { margin-bottom: 18px; }
 .workspace-shell .nav-group > p {
@@ -311,7 +310,6 @@
   .workspace-shell .breadcrumb { font-size: 13px; }
   .workspace-shell .workspace-date { font-size: 12px; }
   .workspace-shell .nav-group > p { font-size: 12px; line-height: 1.5; letter-spacing: .05em; }
-  .workspace-shell .brand-subtitle { font-size: 12px; letter-spacing: .01em; text-transform: none; }
   .workspace-shell :is(.badge, .tag, .directory-count, .account-menu-assignment small) { font-size: 12px; }
 }
 @media (min-width: 761px) {
