@@ -1,4 +1,5 @@
 'use client';
+import {EditPerson} from '@/features/settings/components/account-tools';
 import { AssignmentPicker } from './assignment-picker';
 import {
   Avatar,
@@ -256,7 +257,7 @@ export function People() {
                             type="button"
                             onClick={() => openPerson(p)}
                           >
-                            <Avatar name={p.full_name} />
+                            <Avatar id={p.user_id} name={p.full_name} />
                             <div>
                               <span className="person-name-row">
                                 <b>{p.full_name}</b>
@@ -503,7 +504,7 @@ export function People() {
         <Modal title="Hồ sơ nhân sự" wide onClose={() => setMode(null)}>
           <div className="directory-person-profile">
             <div className="profile-heading">
-              <Avatar name={selected.full_name} />
+              <Avatar id={selected.user_id} name={selected.full_name} />
               <div>
                 <div className="person-name-row">
                   <h2>{selected.full_name}</h2>
@@ -515,6 +516,7 @@ export function People() {
               </div>
               <Badge status={selected.status} />
             </div>
+            {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<EditPerson person={selected} reload={people.reload}/>}
             {selected.status === 'ACTIVE' && (
               <section className="directory-account-access directory-profile-access">
                 <h3>Thông tin đăng nhập</h3>
