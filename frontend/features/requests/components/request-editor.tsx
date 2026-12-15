@@ -289,7 +289,8 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     },450);
     return ()=>{clearTimeout(timer);controller.abort()};
   },[ready,key]);
-  const plan=routePlan?.key===key?routePlan.plan:undefined;
+  const pendingPreview=ready&&routePlan?.key!==key;
+  const plan=ready&&routePlan?.key===key?routePlan.plan:undefined;
   const leave = draft?.leaveDaysConfig ?? selected?.leaveDaysConfig;
   const start = leave ? values[leave.startFieldKey] : null;
   const end = leave ? values[leave.endFieldKey] : null;
@@ -317,8 +318,8 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
       }
       if (
         !(await confirm(
-          plan?.duplicate?'Đã có đơn giống hệt đang chờ. Vẫn gửi thêm?':plan&&!plan.valid?'Luồng duyệt có cảnh báo. Vẫn thử gửi?':'Gửi yêu cầu phê duyệt?',
-          'Sau khi gửi, nội dung đơn được giữ nguyên. Người duyệt sẽ nhận thông báo để xử lý.',
+          plan?.duplicate?'Đã có đơn cùng nội dung đang chờ. Vẫn gửi thêm?':plan&&!plan.valid?'Luồng duyệt có cảnh báo. Vẫn thử gửi?':'Gửi yêu cầu phê duyệt?',
+          ready&&!plan?'Chưa kiểm tra được luồng và đơn trùng. Bạn vẫn có thể gửi để hệ thống kiểm tra điều kiện phê duyệt.':'Sau khi gửi, nội dung đơn được giữ nguyên. Người duyệt sẽ nhận thông báo để xử lý.',
         ))
       )
         return;
@@ -539,7 +540,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 <button
                   type="button"
                   className="button primary"
-                  disabled={action.busy || saveOperation.creationUnknown || !(draft?.canSubmit ?? selected?.canSubmitRequest ?? can(actor, 'REQUEST_SUBMIT'))}
+                  disabled={pendingPreview || action.busy || saveOperation.creationUnknown || !(draft?.canSubmit ?? selected?.canSubmitRequest ?? can(actor, 'REQUEST_SUBMIT'))}
                   onClick={() => save(true)}
                 >
                   <PaperPlaneTilt className="tactile-icon" size={18} aria-hidden="true" />{' '}
@@ -563,6 +564,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 <ShieldCheck size={20} aria-hidden="true" /> Luồng phê duyệt
               </h2>
               <Step title="Soạn yêu cầu" active />
+              {pendingPreview&&<p role="status">Đang kiểm tra luồng duyệt và đơn trùng…</p>}
               {plan?.duplicate&&<p role="alert">Bạn đã có một đơn cùng nội dung đang chờ duyệt.</p>}
               {ready&&routePlan?.key===key&&!plan&&<p role="status">Chưa thể tính các bước dự kiến.</p>}
               {plan?plan.steps.map(step=><Step key={step.id} title={step.name} description={step.error||(!step.condition.matched?'Bỏ qua theo điều kiện':step.assignees.map(a=>a.name).join(', ')||'Chưa xác định người duyệt')}/>):!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
