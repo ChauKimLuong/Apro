@@ -1,3 +1,4 @@
+import {policy} from '../common/workday';
 import {readLeaveDaysConfig,countLeaveDays} from '../common/forms/leave-days';
 import type { SimulateWorkflowDto } from './dto/simulate-workflow.dto';
 import { WorkflowApproverResolver } from '../workflow-execution/workflow-approver-resolver';
@@ -277,7 +278,7 @@ export class WorkflowsRepository {
         });
         if (!requester) return { kind: 'not-found' } as const;
         const config=readLeaveDaysConfig(workflow.templateRevision.leaveDaysConfig);
-        if(preview&&config)input.values['@leaveDays']=countLeaveDays(input.values[config.startFieldKey],input.values[config.endFieldKey]);
+        if(preview&&config)input.values['@leaveDays']=countLeaveDays(input.values[config.startFieldKey],input.values[config.endFieldKey],await policy(tx));
         const fields = workflowConditionFields(workflow.templateRevision);
         const steps = [];
         for (const step of workflow.steps) {

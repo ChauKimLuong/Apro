@@ -1,4 +1,4 @@
-type Row = {
+type Row = {tasks?:{dueAt:Date|null}[];
   id: string;
   requestId: string;
   enteredAt: Date;
@@ -39,7 +39,7 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
       0,
       (+(completedAt ?? now) - +row.enteredAt) / 60000,
     );
-    const breached =
+    const due=row.tasks?.[0]?.dueAt;const breached = due ? (completedAt?completedAt>due:now>=due):
       step.slaMinutes !== null &&
       (completedAt ? minutes > step.slaMinutes : minutes >= step.slaMinutes);
     const group: Group = groups.get(step.id) ?? {
@@ -83,8 +83,8 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
         canOpen: request.requesterAssignmentId === actor,
         form_name,
         name: step.name,
-        dueAt: step.slaMinutes == null ? null
-          : new Date(row.enteredAt.getTime() + step.slaMinutes * 60000).toISOString(),
+        dueAt: due?.toISOString()??(step.slaMinutes == null ? null
+          : new Date(row.enteredAt.getTime() + step.slaMinutes * 60000).toISOString()),
         duration_minutes: minutes,
         breached,
         blocked: row.status === 'BLOCKED',

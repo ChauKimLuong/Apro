@@ -1,3 +1,4 @@
+import {policy,parsePolicy,type Policy} from '../common/workday';
 import {BadRequestException, Body, ConflictException,Controller,ForbiddenException,Get,Param,ParseUUIDPipe,Patch,Post,Req,UseGuards,ServiceUnavailableException} from '@nestjs/common';
 import {isEmail} from 'class-validator';
 import {createHash,randomUUID} from 'node:crypto';
@@ -35,6 +36,22 @@ export class ProfileController{
  const id=readActorAssignmentId(r);
  if(!(await this.auth.listAssignmentUnitAncestors(id,this.db,r.authUser.id)).length)throw new ForbiddenException();
  return id;
+ }
+ private async manager(r:R){
+ const id=await this.actor(r);
+ if(!await this.auth.hasGlobalPermission(r.authUser.id,id,'ORGANIZATION_MANAGE'))throw new ForbiddenException();
+ return id;
+ }
+ @Get('calendar')
+ async calendar(@Req() r:R){await this.actor(r);return policy(this.db)}
+ @Patch('calendar')
+ async setCalendar(@Req() r:R,@Body() input:Policy){
+ const actorAssignmentId=await this.manager(r),settings=parsePolicy(input);
+ return this.db.$transaction(async tx=>{
+ await tx.workplaceSetting.upsert({where:{id:1},create:{id:1,settings},update:{settings}});
+ await tx.auditLog.create({data:{actorAssignmentId,eventType:'ADMIN_CHANGE',details:{action:'Cập nhật lịch và hạn mức lưu trữ',settings}}});
+ return settings;
+ });
  }
  @Get()
  async me(@Req() r:R){

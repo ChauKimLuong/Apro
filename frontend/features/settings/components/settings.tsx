@@ -1,4 +1,5 @@
 'use client';
+import {Workplace} from './workplace';
 import {Sessions} from './account-tools';
 
 import { ErrorBox, PageHeader } from '@/components/shared';
@@ -201,7 +202,7 @@ export function Settings() {
               </form>
             </div>
           </section>
-        <Sessions/></div>
+        <Sessions/><Workplace/></div>
       </div>
     </section>
   );

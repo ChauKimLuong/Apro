@@ -1,3 +1,4 @@
+import {policy,deadline} from '../common/workday';
 import { DelegationsService } from './delegations.service';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { leaveDaysKey } from '../common/forms/leave-days';
@@ -147,7 +148,7 @@ export class WorkflowExecutionService {
     const dueAt =
       step.slaMinutes === null
         ? null
-        : new Date(at.getTime() + step.slaMinutes * 60_000);
+        : deadline(at,step.slaMinutes,await policy(tx));
     const remindAt =
       dueAt && step.remindBeforeMinutes !== null
         ? new Date(dueAt.getTime() - step.remindBeforeMinutes * 60_000)

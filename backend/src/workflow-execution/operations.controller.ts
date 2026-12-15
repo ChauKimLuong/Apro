@@ -134,7 +134,7 @@ export class OperationsController {
           select: {
             id: true,
             requestId: true,
-            enteredAt: true,
+            enteredAt: true,tasks:{select:{dueAt:true},take:1},
             completedAt: true,
             status: true,
             step: { select: { id: true, name: true, slaMinutes: true } },

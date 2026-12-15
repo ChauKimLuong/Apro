@@ -293,7 +293,8 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
   const leave = draft?.leaveDaysConfig ?? selected?.leaveDaysConfig;
   const start = leave ? values[leave.startFieldKey] : null;
   const end = leave ? values[leave.endFieldKey] : null;
-  const leaveDays = typeof start === 'string' && typeof end === 'string' && start <= end
+  const calendar=useResource<{holidays:string[],makeup:string[]}>("profile/calendar").data;
+  let leaveDays = typeof start === 'string' && typeof end === 'string' && start <= end
     ? Array.from({ length: 7 }, (_, day) => {
         const first = Date.parse(start + 'T00:00:00Z');
         const last = Date.parse(end + 'T00:00:00Z');
@@ -301,6 +302,9 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
         return day === 0 || day === 6 ? 0 : Math.max(0, Math.floor((last - first - offset * 86400000) / 604800000) + 1);
       }).reduce((sum, count) => sum + count, 0)
     : null;
+  if(leaveDays!==null&&calendar&&typeof start==='string'&&typeof end==='string'){
+    leaveDays+=calendar.makeup.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6===0).length-calendar.holidays.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6!==0).length;
+  }
   async function save(submit: boolean) {
     if (submit) {
       const invalid = validate(fields, values);

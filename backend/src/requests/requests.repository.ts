@@ -1,3 +1,4 @@
+import {policy} from '../common/workday';
 import { historyFields } from '../workflow-execution/delegation-policy';
 import type { ListAuditDto } from './dto/list-audit.dto';
 import { Injectable } from '@nestjs/common';
@@ -1067,7 +1068,7 @@ export class RequestsRepository {
             formData: {
               ...formData,
               values,
-              ...submittedLeaveDays(leaveDaysConfig, values),
+              ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
           },
         });
@@ -1305,7 +1306,7 @@ export class RequestsRepository {
             submittedAt,
             formData: {
               ...requestFormData(publication, values),
-              ...submittedLeaveDays(leaveDaysConfig, values),
+              ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
             ...(files.length && {
               attachments: {
