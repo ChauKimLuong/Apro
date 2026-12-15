@@ -48,15 +48,6 @@ export class RequestsController {
 
   @Post('ai-fill')
   @HttpCode(200)
-  @UseGuards(ThrottlerGuard)
-  @Throttle({
-    default: {
-      limit: 5,
-      ttl: 60_000,
-      getTracker: (_request, context) =>
-        context.switchToHttp().getRequest<AuthenticatedRequest>().authUser.id,
-    },
-  })
   async suggestValues(
     @Body() input: RequestAiFillDto,
     @Req() request: AuthenticatedRequest,

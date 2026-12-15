@@ -1,3 +1,4 @@
+import { AiMeter, type Caller, type Usage } from './ai-meter';
 import {
   BadGatewayException,
   GatewayTimeoutException,
@@ -8,6 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 type GeminiResponse = {
+  usageMetadata?: Usage;
   promptFeedback?: { blockReason?: string };
   candidates?: {
     finishReason?: string;
@@ -33,9 +35,13 @@ function providerUnavailable() {
 export class GeminiStructuredClient {
   private readonly logger = new Logger(GeminiStructuredClient.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private meter: AiMeter,
+  ) {}
 
   async generate(
+    caller: Caller,
     context: object,
     instructions: string,
     responseJsonSchema: object,
@@ -51,66 +57,91 @@ export class GeminiStructuredClient {
     const model =
       this.config.get<string>('GEMINI_FORM_MODEL')?.trim() ||
       'gemini-3.5-flash-lite';
-    const signal = AbortSignal.timeout(12_000);
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        redirect: 'error',
-        headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instructions }] },
-          contents: [
-            { role: 'user', parts: [{ text: JSON.stringify(context) }] },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseJsonSchema,
-            maxOutputTokens,
-          },
-        }),
-        signal,
-      },
-    ).catch(() => {
-      if (signal.aborted) throw this.timeout();
-      this.logger.warn('Gemini request failed before receiving a response.');
-      throw providerUnavailable();
-    });
-
-    if (!response.ok) {
-      this.logger.warn(`Gemini returned HTTP ${response.status}.`);
-      await response.body?.cancel().catch(() => undefined);
-      throw providerUnavailable();
-    }
-
-    const payload = (await response.json().catch(() => {
-      if (signal.aborted) throw this.timeout();
-      throw invalidAiResponse();
-    })) as GeminiResponse | null;
-    const candidate = Array.isArray(payload?.candidates)
-      ? payload.candidates[0]
-      : undefined;
-    if (
-      payload?.promptFeedback?.blockReason ||
-      candidate?.finishReason === 'SAFETY'
-    ) {
-      return { status: 'blocked' };
-    }
-    const parts = candidate?.content?.parts;
-    if (candidate?.finishReason !== 'STOP' || !Array.isArray(parts)) {
-      throw invalidAiResponse();
-    }
-    const text = parts
-      .filter((part) => part && !part.thought && typeof part.text === 'string')
-      .map((part) => part.text)
-      .join('');
+    const ticket = await this.meter.reserve(caller, model);
+    const started = Date.now();
+    let usage: Usage | undefined;
+    let status = 'ERROR';
     try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      throw invalidAiResponse();
+      const signal = AbortSignal.timeout(ticket.timeout * 1000);
+      maxOutputTokens = Math.min(maxOutputTokens, ticket.cap);
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          redirect: 'error',
+          headers: {
+            'x-goog-api-key': key,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instructions }] },
+            contents: [
+              { role: 'user', parts: [{ text: JSON.stringify(context) }] },
+            ],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseJsonSchema,
+              maxOutputTokens,
+            },
+          }),
+          signal,
+        },
+      ).catch(() => {
+        if (signal.aborted) throw this.timeout();
+        this.logger.warn('Gemini request failed before receiving a response.');
+        throw providerUnavailable();
+      });
+
+      if (!response.ok) {
+        this.logger.warn(`Gemini returned HTTP ${response.status}.`);
+        await response.body?.cancel().catch(() => undefined);
+        throw providerUnavailable();
+      }
+
+      const payload = (await response.json().catch(() => {
+        if (signal.aborted) throw this.timeout();
+        throw invalidAiResponse();
+      })) as GeminiResponse | null;
+      usage = payload?.usageMetadata;
+      const candidate = Array.isArray(payload?.candidates)
+        ? payload.candidates[0]
+        : undefined;
+      if (
+        payload?.promptFeedback?.blockReason ||
+        candidate?.finishReason === 'SAFETY'
+      ) {
+        status = 'BLOCKED';
+        return { status: 'blocked' };
+      }
+      const parts = candidate?.content?.parts;
+      if (candidate?.finishReason !== 'STOP' || !Array.isArray(parts)) {
+        throw invalidAiResponse();
+      }
+      const text = parts
+        .filter(
+          (part) => part && !part.thought && typeof part.text === 'string',
+        )
+        .map((part) => part.text)
+        .join('');
+      try {
+        const parsed = JSON.parse(text) as unknown;
+        status = 'OK';
+        return parsed;
+      } catch {
+        throw invalidAiResponse();
+      }
+    } catch (e) {
+      status =
+        e instanceof GatewayTimeoutException
+          ? 'TIMEOUT'
+          : e instanceof BadGatewayException
+            ? 'INVALID'
+            : 'ERROR';
+      throw e;
+    } finally {
+      await this.meter.finish(ticket, status, Date.now() - started, usage);
     }
   }
-
   private timeout() {
     return new GatewayTimeoutException({
       code: 'AI_PROVIDER_TIMEOUT',

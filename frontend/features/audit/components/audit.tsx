@@ -177,7 +177,7 @@ export function Audit() {
           }}
         >
           <option value="">Tất cả sự kiện</option>
-          {Object.entries(eventLabels).filter(([key])=>key==='TASK_TRANSFERRED' || key.startsWith('APPROVAL_TASK_') || key.startsWith('FORM_TEMPLATE_') || key==='WORKFLOW_STATUS_CHANGED' || key==='REQUEST_RESUBMITTED').map(([value, label]) => (
+          {Object.entries(eventLabels).filter(([key])=>key==='AI_SETTINGS_CHANGED'||key==='TASK_TRANSFERRED' || key.startsWith('APPROVAL_TASK_') || key.startsWith('FORM_TEMPLATE_') || key==='WORKFLOW_STATUS_CHANGED' || key==='REQUEST_RESUBMITTED').map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>

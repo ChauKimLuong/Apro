@@ -50,7 +50,11 @@ function requestsCredential(label: string) {
 export class AiFormDraftService {
   constructor(private readonly gemini: GeminiStructuredClient) {}
 
-  async generate(input: GenerateAiFormDraftDto) {
+  async generate(
+    input: GenerateAiFormDraftDto,
+    user: string,
+    assignment: string,
+  ) {
     const currentDraft = input.currentDraft;
     if (currentDraft) assertValidFields(currentDraft.fields);
     const question = currentDraft
@@ -58,6 +62,7 @@ export class AiFormDraftService {
       : clarificationQuestions.create;
 
     const result = await this.gemini.generate(
+      { user, assignment, feature: 'form' },
       {
         message: input.message,
         ...(currentDraft && { currentDraft }),

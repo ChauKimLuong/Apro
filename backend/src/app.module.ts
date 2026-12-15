@@ -1,3 +1,6 @@
+import { UsageController } from './usage/usage.controller';
+import { AuthorizationModule } from './authorization/authorization.module';
+import { GeminiAiModule } from './common/ai/gemini-ai.module';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -18,6 +21,8 @@ import { NotificationsModule } from './notifications/notifications.module';
       envFilePath: '.env',
     }),
     DatabaseModule,
+    AuthorizationModule,
+    GeminiAiModule,
     AuthModule,
     UsersModule,
     OrganizationModule,
@@ -26,7 +31,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     RequestsModule,
     NotificationsModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, UsageController],
   providers: [AppService],
 })
 export class AppModule {}
