@@ -663,3 +663,8 @@
 .indicators dd {margin:0;font-weight:700;white-space:nowrap}
 .queueColumn {display:grid;min-width:0;gap:var(--shell-gutter,12px);container-type:inline-size}
 @container (max-width:740px){.ledger :is(th,td):nth-child(2){display:none}.ledger th:first-child{width:auto}.ledger th:last-child{width:40px}}
+
+.breakdown{display:flex;flex-wrap:wrap;gap:8px;background:var(--surface);padding:10px;border-radius:18px;border:1px solid var(--border)}
+.breakdown a{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1 1 130px;min-height:44px;padding:8px 14px;font-size:14px;font-weight:600;border-radius:12px;color:var(--text)}
+.breakdown a:hover,.breakdown a:focus-visible{background:var(--bg)}
+.breakdown b{font-size:19px;color:var(--primary)}

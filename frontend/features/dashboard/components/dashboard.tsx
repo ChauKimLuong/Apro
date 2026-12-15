@@ -74,11 +74,15 @@ export function Dashboard() {
                 <Icon size={19} aria-hidden="true" />
                 {label}
               </dt>
-              <dd>{number(value).padStart(2, '0')}</dd>
+              <dd><Link aria-label={label} href={index===1?'/requests':approver?'/inbox':'/requests?status=DRAFT'}>{number(value).padStart(2,'0')}</Link></dd>
             </div>
           ))}
         </dl>
       </header>
+      <nav aria-label="Yêu cầu theo trạng thái" className={styles.breakdown}>
+      {([['PENDING','Chờ duyệt'],['RETURNED','Cần bổ sung'],['APPROVED','Đã duyệt'],['REJECTED','Từ chối'],['CANCELLED','Đã hủy']] as const).map(([key,label])=>
+       <Link key={key} href={'/requests?status='+key}>{label}<b>{d.mine[key]??0}</b></Link>)}
+      </nav>
 
       {!(approver && queue.length) && <WorkloadChart activity={d} />}
 
