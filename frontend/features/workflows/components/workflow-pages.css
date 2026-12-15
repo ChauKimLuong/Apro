@@ -246,9 +246,6 @@
     padding-inline: var(--shell-gutter);
   }
 }
-.workspace-shell:has(.workflow-editor-page) .app-footer {
-  display: none;
-}
 .workflow-editor-page[data-expanded='true'] {
   position: fixed;
   inset: 0;

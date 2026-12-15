@@ -206,9 +206,6 @@
   }
 }
 @media (min-width: 761px) {
-  .workspace-shell:has(.form-studio) .app-footer {
-    display: none;
-  }
   .workspace-shell:has(.form-studio[data-navigation-open='false']) {
     --sidebar-width: 0px;
     --shell-sidebar-offset: 0px;

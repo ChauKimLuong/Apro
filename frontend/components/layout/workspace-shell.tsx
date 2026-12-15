@@ -249,10 +249,6 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
           <main id="main-content" className="main-content" key={actor.assignmentId + ':' + path}>
             {content}
           </main>
-          <footer className="app-footer">
-            <span>Apro</span>
-            <span>HCM-UTE</span>
-          </footer>
         </div>
       </div>
     </>

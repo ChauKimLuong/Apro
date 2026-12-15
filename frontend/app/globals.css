@@ -816,14 +816,6 @@ b {
 .page-heading > .actions {
   flex-shrink: 0;
 }
-.app-footer {
-  padding: 18px 34px;
-  border-top: 1px solid #e7ebf2;
-  display: flex;
-  justify-content: space-between;
-  font-size: 10px;
-  color: #728198;
-}
 .panel {
   background: white;
   border: 1px solid var(--border);
@@ -3261,13 +3253,6 @@ tbody tr:hover {
     min-height: 44px;
     font-size: 12px;
   }
-  .app-footer {
-    padding: 20px 16px;
-    font-size: 9px;
-  }
-  .app-footer > span:last-child {
-    display: none;
-  }
   .panel-pad {
     padding: 20px;
   }
@@ -3805,7 +3790,6 @@ tbody tr:hover {
   }
   .sidebar,
   .topbar,
-  .app-footer,
   .no-print,
   .modal > header,
   .modal-actions,

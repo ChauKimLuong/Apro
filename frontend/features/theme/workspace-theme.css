@@ -149,7 +149,6 @@
   }
   html[data-theme='dark']
     :is(
-      .app-footer,
       .subtext,
       .muted,
       .account-helper,
@@ -544,8 +543,7 @@
     :is(
       .notification-menu-header,
       .notification-menu-footer,
-      .account-profile-facts > div,
-      .app-footer
+      .account-profile-facts > div
     ) {
     border-color: var(--border);
   }

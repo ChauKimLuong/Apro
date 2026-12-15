@@ -293,17 +293,12 @@
   .workspace-shell:not(.sidebar-collapsed) .nav-item .sidebar-label { white-space: normal; }
 }
 @media screen and (min-width: 761px) {
-  .workspace-shell > :where(.main-shell) > :is(.main-content, .app-footer) {
+  .workspace-shell > :where(.main-shell) > .main-content {
     padding-inline: var(--shell-gutter) calc(2 * var(--shell-gutter));
   }
   .workspace-shell > .main-shell > .main-content:not(:has(> .form-studio, > .workflow-editor-page)) {
     max-width: none;
     padding-block: var(--shell-gutter);
-  }
-  .workspace-shell .app-footer {
-    padding-block: var(--shell-gutter);
-    font-size: 12px;
-    color: var(--muted);
   }
   .workspace-shell .topbar { padding-inline: 8px; }
   .workspace-shell .topbar-left { gap: 6px; }
@@ -358,4 +353,21 @@
  .workspace-shell .nav-group{margin-bottom:10px}
  .workspace-shell .nav-group>p{margin-block:6px}
  .workspace-shell .sidebar nav{scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+}
+
+/* Keep catalog pagination below long results and at the bottom of short pages. */
+@media screen and (min-width: 761px) {
+  .main-content:has(> .form-library, > .workflow-library-page),
+  .main-content > :is(.form-library, .workflow-library-page) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .main-content > :is(.form-library, .workflow-library-page) {
+    flex: 1;
+  }
+
+  .main-content > :is(.form-library, .workflow-library-page) > .catalog-grid {
+    margin-bottom: auto;
+  }
 }

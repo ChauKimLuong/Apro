@@ -328,9 +328,6 @@
     height: 100dvh;
     overflow: hidden;
   }
-  .workspace-shell:has(.request-compose) .app-footer {
-    display: none;
-  }
   .workspace-shell .main-content:has(.request-compose) {
     display: flex;
     min-height: 0;
