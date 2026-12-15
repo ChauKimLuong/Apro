@@ -22,6 +22,7 @@ import {
   writeRequestDraft,
 } from '../request-draft';
 import Link from 'next/link';
+import {api} from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 
 import {
@@ -275,6 +276,20 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     updateValues(updates);
     closeAi();
   }
+  type Plan={duplicate:boolean,valid:boolean,steps:{id:string,name:string,error:string|null,condition:{matched:boolean},assignees:{name:string}[]}[]};
+  const [routePlan,setRoutePlan]=useState<{key:string,plan?:Plan}>();
+  const key=JSON.stringify({id:aiTemplateId,requesterAssignmentId:actor.assignmentId,values});
+  const ready=!!aiTemplateId&&(draft?.canSubmit??selected?.canSubmitRequest??false);
+  useEffect(()=>{
+    if(!ready)return;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{
+      const {id,...body}=JSON.parse(key);
+      api<{data:Plan}>('workflows/'+id+'/preview','POST',body,{signal:controller.signal}).then(({data})=>{if(!controller.signal.aborted)setRoutePlan({key,plan:data})}).catch(()=>{if(!controller.signal.aborted)setRoutePlan({key})});
+    },450);
+    return ()=>{clearTimeout(timer);controller.abort()};
+  },[ready,key]);
+  const plan=routePlan?.key===key?routePlan.plan:undefined;
   const leave = draft?.leaveDaysConfig ?? selected?.leaveDaysConfig;
   const start = leave ? values[leave.startFieldKey] : null;
   const end = leave ? values[leave.endFieldKey] : null;
@@ -298,7 +313,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
       }
       if (
         !(await confirm(
-          'Gửi yêu cầu phê duyệt?',
+          plan?.duplicate?'Đã có đơn giống hệt đang chờ. Vẫn gửi thêm?':plan&&!plan.valid?'Luồng duyệt có cảnh báo. Vẫn thử gửi?':'Gửi yêu cầu phê duyệt?',
           'Sau khi gửi, nội dung đơn được giữ nguyên. Người duyệt sẽ nhận thông báo để xử lý.',
         ))
       )
@@ -544,7 +559,9 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 <ShieldCheck size={20} aria-hidden="true" /> Luồng phê duyệt
               </h2>
               <Step title="Soạn yêu cầu" active />
-              {!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
+              {plan?.duplicate&&<p role="alert">Bạn đã có một đơn cùng nội dung đang chờ duyệt.</p>}
+              {ready&&routePlan?.key===key&&!plan&&<p role="status">Chưa thể tính các bước dự kiến.</p>}
+              {plan?plan.steps.map(step=><Step key={step.id} title={step.name} description={step.error||(!step.condition.matched?'Bỏ qua theo điều kiện':step.assignees.map(a=>a.name).join(', ')||'Chưa xác định người duyệt')}/>):!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
                 <Step key={i} title={step.name} description={step.conditional ? 'Có thể bỏ qua theo điều kiện' : 'Bước bắt buộc'} />
               ) : <Step title="Chờ phê duyệt" description={approver} />}
               <Step title="Nhận kết quả" />

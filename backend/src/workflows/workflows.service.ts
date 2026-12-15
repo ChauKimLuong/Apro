@@ -187,10 +187,10 @@ export class WorkflowsService {
     id: string,
     body: SimulateWorkflowDto,
     userId: string,
-    actor: string,
+    actor: string, preview=false,
   ) {
     return readWorkflowResult(
-      await this.workflows.simulate(id, body, userId, actor),
+      await this.workflows.simulate(id, body, userId, actor,preview),
       {
         code: 'WORKFLOW_NOT_FOUND',
         message: 'Không tìm thấy quy trình hoặc người gửi đang làm việc.',
