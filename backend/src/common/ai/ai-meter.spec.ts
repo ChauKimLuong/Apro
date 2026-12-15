@@ -28,22 +28,52 @@ function setup(
     employeeAssignment: {
       findFirst: jest.fn().mockResolvedValue({ roleAssignments: [] }),
     },
-    aiUsage: { findMany: jest.fn().mockResolvedValue(entries), create, update },
+    aiUsage: {
+      aggregate: jest.fn().mockResolvedValue({ _sum: { cost: 0 } }),
+      findMany: jest.fn().mockResolvedValue(entries),
+      create,
+      update,
+    },
   };
   const db = {
     ...tx,
     $transaction: (fn: (client: typeof tx) => unknown) => fn(tx),
   };
   return {
+    tx,
     meter: new AiMeter(db as unknown as DatabaseService, new ConfigService()),
     create,
     update,
   };
 }
 describe('AI metering', () => {
-  beforeEach(() => {jest.useFakeTimers().setSystemTime(new Date('2026-12-16T01:00:00Z'));});
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-16T01:00:00Z'));
+  });
   afterEach(() => {
     jest.useRealTimers();
+  });
+  it('reserves monthly cost before contacting the provider and prevents overspend', async () => {
+    const { tx, meter, create } = setup();
+    const base = await meter['policy'](tx as never);
+    tx.aiPolicy.findUnique.mockResolvedValue({
+      revision: 1,
+      settings: {
+        ...base.settings,
+        strict: true,
+        budget: 1,
+        inputPrice: 1,
+        outputPrice: 2,
+      },
+    });
+    const ticket = await meter.reserve(caller, 'demo', 128);
+    expect(ticket.reserved).toBe((128 + 8192 * 2) / 1000000);
+    expect(create.mock.calls[0][0].data.cost).toBe(ticket.reserved);
+    tx.aiUsage.aggregate.mockResolvedValue({ _sum: { cost: 0.999 } });
+    await expect(meter.reserve(caller, 'demo', 128)).rejects.toMatchObject({
+      status: 429,
+    });
+    expect(create.mock.calls[1][0].data.cost).toBeNull();
   });
   const previous = {
     started: new Date('2026-12-16T00:59:45Z'),

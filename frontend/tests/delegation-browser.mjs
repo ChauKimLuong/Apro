@@ -122,6 +122,16 @@ try {
   await minh.getByText('QA duyệt thay', { exact: true }).filter({ visible: true }).first().waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS history of sender, owner, delegate');
+  const another=randomUUID();
+  await post(minh,'minh','requests/submit',{requestId:another,formTemplateId:wf.formTemplateId,templateVersion:wf.templateVersion,values:{so_ngay:1}});
+  const plan=await post(minh,'minh','workflows/'+wf.formTemplateId+'/preview',{requesterAssignmentId:ids.ha,values:{so_ngay:1}});
+  assert.equal(plan.data.duplicate,true);
+  const result=await post(dung,'dung','operations/delegations/'+schedule.id+'/revoke',{recall:true});
+  assert(result.recalled>=1);
+  assert(await db.approvalTask.findFirst({where:{requestId:another,status:'PENDING',assigneeAssignmentId:ids.dung,delegationId:null}}));
+  assert(await db.approvalTask.findFirst({where:{requestId,status:'APPROVED',assigneeAssignmentId:ids.ha,delegationId:schedule.id}}));
+  for(const eventType of ['REQUEST_SUBMITTED','TASK_TRANSFERRED','TASK_RECALLED'])assert.equal(await db.auditLog.count({where:{requestId:another,eventType}}),1);
+  console.log('PASS duplicate detection, submission audit and pending-only recall');
 } finally {
   try {
     if (schedule)
