@@ -77,15 +77,14 @@ export class OperationsController {
     );
   }
   @Post('delegations/:id/revoke')
-  revoke(
+  revoke(@Body('recall') recall:boolean,
     @Req() req: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.schedules.revoke(
       req.authUser.id,
       readActorAssignmentId(req),
-      id,
-    );
+      id, recall===true);
   }
   @Post('sla/run')
   async run(@Req() req: AuthenticatedRequest) {

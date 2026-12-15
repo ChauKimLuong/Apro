@@ -21,7 +21,7 @@ import {
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { DatabaseService } from '../database/database.service';
 import { lockRequest } from '../database/lock-request';
-import type { Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 
 export class ScheduleDto {
   @IsUUID('4') delegateAssignmentId!: string;
@@ -226,7 +226,7 @@ export class DelegationsService {
     });
     return result;
   }
-  revoke(user: string, ownerId: string, id: string) {
+  revoke(user: string, ownerId: string, id: string, recall=false) {
     return this.db.$transaction(async (tx) => {
       await this.check(tx, user, ownerId);
       const updated = await tx.approvalDelegation.updateMany({
@@ -235,7 +235,21 @@ export class DelegationsService {
       });
       if (!updated.count)
         throw new NotFoundException('Không tìm thấy lịch còn hiệu lực.');
-      return { id };
+      let recalled=0;
+      if(recall){
+        const tasks=await tx.approvalTask.findMany({where:{delegationId:id,status:'PENDING'},orderBy:{id:'asc'}});
+        for(const task of tasks){
+          const changed=await tx.approvalTask.updateMany({where:{id:task.id,delegationId:id,status:'PENDING'},data:{delegationId:null,delegatedAt:null,delegationSnapshot: Prisma.DbNull,assigneeAssignmentId:ownerId,assigneeUserId:user}});
+          if(!changed.count)continue;
+          recalled++;
+          await tx.auditLog.create({data:{requestId:task.requestId,actorAssignmentId:ownerId,eventType:'TASK_RECALLED',details:{taskId:task.id,delegationId:id,previous:task.delegationSnapshot}}});
+          await tx.notification.updateMany({where:{approvalTaskId:task.id,recipientAssignmentId:task.assigneeAssignmentId,readAt:null},data:{readAt:new Date()}});
+          const notice={approvalTaskId:task.id,recipientAssignmentId:ownerId,type:'APPROVAL_REQUIRED' as const};
+          const content={readAt:null,createdAt:new Date(),title:'Đã nhận lại nhiệm vụ',message:'Đơn đang chờ bạn phê duyệt sau khi thu hồi ủy quyền.'};
+          await tx.notification.upsert({where:{approvalTaskId_type_recipientAssignmentId:notice},create:{...notice,...content,requestId:task.requestId},update:content});
+        }
+      }
+      return { id,recalled };
     });
   }
   // Caller owns the request lock. Never forward a task more than once.
