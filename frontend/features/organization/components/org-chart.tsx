@@ -12,6 +12,10 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import {useResource} from '@/lib/api/use-resource';
+import {api} from '@/lib/api/client';
+import {useSession} from '@/features/auth/hooks/use-session';
+import {useAction} from '@/components/shared/use-action';
 import type { Chart } from '../api';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import './org-chart.css';
@@ -39,6 +43,7 @@ const nodeTypes = {
 };
 
 export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => void }) {
+  const leaders=useResource<Record<string,string>>('profile/leaders'),action=useAction(),{actor}=useSession();
   const [fold, setFold] = useState<string[]>([]);
   const [selected, setSelected] = useState('');
   const [search, setSearch] = useState('');
@@ -70,7 +75,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
     const y = level * 204;
     const total = new Set(people(u)).size;
     const managers = u.members.filter((m) =>
-      m.assignments.some((a) => ['MANAGER', 'LEADER', 'EXECUTIVE'].includes(a.position.type)),
+      m.assignments.some((a)=>a.id===leaders.data?.[u.id]),
     );
     nodes.push({
       id: u.id,
@@ -97,7 +102,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
                 {u.members.length} trực thuộc · {total} tổng cộng
               </span>
               {managers.length > 0 && (
-                <small>Quản lý: {managers.map((m) => m.fullName).join(', ')}</small>
+                <small>Phụ trách: {managers.map((m) => m.fullName).join(', ')}</small>
               )}
             </button>
             {u.children.length > 0 && (
@@ -248,7 +253,11 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
                 Thêm đơn vị con
               </button>
             )}
-            <h4>Nhân sự trực thuộc ({current.members.length})</h4>
+            {actor.permissions.ORGANIZATION_MANAGE?.includes('ORGANIZATION')&&leaders.data&&<label className="field-label">Người phụ trách đơn vị
+ <select disabled={action.busy} value={leaders.data[current.id]||''} onChange={e=>{const assignment=e.target.value;void action.run(async()=>{await api('profile/leaders/'+current.id,'PATCH',{assignment});leaders.reload()},'Đã lưu người phụ trách.')}}>
+ <option value="">Chưa chỉ định</option>{current.members.flatMap(m=>m.assignments.map(a=><option key={a.id} value={a.id}>{m.fullName} · {a.position.name}</option>))}</select></label>}
+ {(action.error||leaders.error)&&<p role="alert">{action.error||leaders.error}</p>}
+ <h4>Nhân sự trực thuộc ({current.members.length})</h4>
             {current.members.map((m) => (
               <p key={m.employeeId}>
                 <Avatar small name={m.fullName} id={m.employeeId}/> <strong>{m.fullName}</strong> · {m.employeeCode}

@@ -1,6 +1,6 @@
 import {policy,parsePolicy,type Policy} from '../common/workday';
 import {BadRequestException, Body, ConflictException,Controller,ForbiddenException,Get,Param,ParseUUIDPipe,Patch,Post,Req,UseGuards,ServiceUnavailableException} from '@nestjs/common';
-import {isEmail} from 'class-validator';
+import {isEmail,isUUID} from 'class-validator';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,writeFile,unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -41,6 +41,26 @@ export class ProfileController{
  const id=await this.actor(r);
  if(!await this.auth.hasGlobalPermission(r.authUser.id,id,'ORGANIZATION_MANAGE'))throw new ForbiddenException();
  return id;
+ }
+ @Get('leaders')
+ async leaders(@Req() r:R){
+ const actor=await this.actor(r);
+ if(!(await this.auth.findAssignmentPermissionScopes(r.authUser.id,actor,'ORGANIZATION_VIEW',this.db)).length)throw new ForbiddenException();
+ return (await this.db.workplaceSetting.findUnique({where:{id:2}}))?.settings??{};
+ }
+ @Patch('leaders/:unit')
+ async leader(@Req() r:R,@Param('unit',ParseUUIDPipe) unit:string,@Body('assignment') assignment:string){
+ const actorAssignmentId=await this.manager(r);
+ return this.db.$transaction(async tx=>{
+ await tx.$executeRaw`SELECT pg_advisory_xact_lock(728420)`;
+ const now=new Date();
+ if(assignment!==''&&(!isUUID(assignment)||!await tx.employeeAssignment.findFirst({where:{id:assignment,organizationalUnitId:unit,user:{status:'ACTIVE'},startedAt:{lte:now},OR:[{endedAt:null},{endedAt:{gt:now}}]}})))throw new BadRequestException('Hãy chọn nhân sự đang làm việc tại đơn vị.');
+ const row=await tx.workplaceSetting.findUnique({where:{id:2}});
+ const settings={...row?.settings as Record<string,string>,[unit]:assignment};
+ await tx.workplaceSetting.upsert({where:{id:2},create:{id:2,settings},update:{settings}});
+ await tx.auditLog.create({data:{actorAssignmentId,eventType:'ADMIN_CHANGE',details:{action:'Đổi người phụ trách đơn vị',unit,assignment}}});
+ return settings;
+ });
  }
  @Get('storage')
  async storage(@Req() r:R){
