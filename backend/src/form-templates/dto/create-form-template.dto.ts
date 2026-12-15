@@ -127,7 +127,7 @@ export class CreateFormTemplateDto {
   code!: string;
 
   @Type(() => Object)
-  @Transform(({ value }: { value: unknown }) => trimText(value))
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim().normalize('NFC').toLocaleUpperCase('vi') : value)
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
