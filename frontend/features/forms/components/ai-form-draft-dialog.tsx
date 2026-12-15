@@ -1,6 +1,7 @@
 'use client';
 
 import { ErrorBox, Modal } from '@/components/shared';
+import { useAiLimit } from '@/lib/api/use-ai-limit';
 import { ApiError } from '@/lib/api/errors';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { generateAiFormDraft, type AiFormDraft } from '../api';
@@ -41,6 +42,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
   onClose: () => void;
 }) {
   const [message, setMessage] = useState('');
+  const {seconds, limited} = useAiLimit();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [clarification, setClarification] = useState<{ question: string; previousMessage: string } | null>(null);
@@ -65,6 +67,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (seconds) return;
     if (problem || !trimmed || tooLong || request.current) return;
 
     const controller = new AbortController();
@@ -102,7 +105,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setFeedback(error instanceof ApiError ? error.message : 'Không nhận được phản hồi từ AI. Vui lòng thử lại.');
+        setFeedback(limited(error) ? '' : error instanceof ApiError ? error.message : 'Không nhận được phản hồi từ AI. Vui lòng thử lại.');
       }
     } finally {
       if (request.current === controller) {
@@ -137,13 +140,13 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
           </label>
           <div className="studio-ai-composer-actions">
             <small id={inputId + '-hint'}>Chỉ mô tả cấu trúc mẫu. Tránh nhập dữ liệu cá nhân hoặc thông tin xác thực.</small>
-            <button type="submit" className={proposal ? 'button' : 'button primary'} disabled={pending || !trimmed || tooLong || Boolean(problem)}>
+            <button type="submit" className={proposal ? 'button' : 'button primary'} disabled={pending || seconds > 0 || !trimmed || tooLong || Boolean(problem)}>
               {pending ? 'Đang xử lý…' : clarification ? 'Gửi bổ sung' : revision ? 'Gửi yêu cầu sửa' : 'Tạo bản nháp'}
             </button>
           </div>
           {pending && <span className="sr-only" role="status">AI đang xử lý yêu cầu.</span>}
         </form>
-        <ErrorBox message={feedback} />
+        <ErrorBox message={seconds ? "Tạm giới hạn AI. Thử lại sau " + seconds + " giây." : feedback} />
         {proposal && (
           <section className="studio-ai-result" aria-label="Bản nháp đề xuất">
             <header>

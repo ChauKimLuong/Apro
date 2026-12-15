@@ -47,6 +47,7 @@ export async function aproFetch(
       ? Object.fromEntries(data.errors.map(({ field, message }: { field: string; message: string }) => [field.replace(/^values\./, ''), message]))
       : data.errors,
     data.code,
+    data.retryAfter,
   );
 }
 

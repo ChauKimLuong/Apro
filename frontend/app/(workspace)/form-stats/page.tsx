@@ -1,0 +1,257 @@
+'use client';
+import { useState } from 'react';
+import { useResource } from '@/lib/api/use-resource';
+import { ErrorBox, Loading, PageHeader } from '@/components/shared';
+import { normalizeSearchText } from '@/lib/format/search-text';
+import '@/features/operations/insights.css';
+
+type Row = {
+  id: string;
+  name: string;
+  status: string;
+  uses: number;
+  people: number;
+  rate: number | null;
+  hours: number | null;
+  last: string | null;
+};
+type Report = {
+  report: {
+    rows: Row[];
+    people: number;
+    trend: { month: string; uses: number }[];
+    versions: { id: string; version: number; uses: number }[];
+  };
+  units: { id: string; name: string }[];
+};
+const headers = [
+  'Biểu mẫu',
+  'Lượt gửi',
+  'Người dùng',
+  'Tỷ lệ duyệt',
+  'Xử lý TB (giờ)',
+  'Gửi gần nhất',
+];
+function cells(r: Row) {
+  return [
+    r.name,
+    r.uses,
+    r.people,
+    r.rate === null ? '—' : r.rate + '%',
+    r.hours ?? '—',
+    r.last ? new Date(r.last).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—',
+  ];
+}
+function download(rows: Row[]) {
+  const csv = [headers, ...rows.map(cells)]
+    .map((row) =>
+      row
+        .map(
+          (value) =>
+            '"' +
+            String(value)
+              .replace(/^([=+@-])/, "'$1")
+              .replaceAll('"', '""') +
+            '"',
+        )
+        .join(','),
+    )
+    .join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+  link.download = 'thong-ke-bieu-mau.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+export default function Stats() {
+  const [start, a] = useState(''),
+    [end, b] = useState(''),
+    [unit, c] = useState(''),
+    [search, d] = useState(''),
+    [sort, e] = useState('uses'),
+    [idle, f] = useState('0');
+  const { data, error, loading } = useResource<Report>(
+    'usage/forms?' + new URLSearchParams({ start, end, unit }),
+  );
+  const report = data?.report;
+  const rows = (report?.rows ?? [])
+    .filter(
+      (r) =>
+        normalizeSearchText(r.name).includes(normalizeSearchText(search.trim())) &&
+        (!+idle || !r.last || new Date(r.last).getTime() < Date.now() - Number(idle) * 86400000),
+    )
+    .sort((x, y) =>
+      sort === 'name'
+        ? x.name.localeCompare(y.name, 'vi')
+        : sort === 'people'
+          ? y.people - x.people
+          : y.uses - x.uses,
+    );
+  const trend = report?.trend.slice(-12) ?? [];
+  const top = rows
+    .filter((r) => r.uses)
+    .sort((a, b) => (sort === 'people' ? b.people - a.people : b.uses - a.uses))
+    .slice(0, 10);
+  return (
+    <div className="insights">
+      <PageHeader
+        title="Thống kê biểu mẫu"
+        actions={
+          <button className="button primary" disabled={!rows.length} onClick={() => download(rows)}>
+            Xuất CSV
+          </button>
+        }
+      />
+      <section className="panel ins-line">
+        <label>
+          Từ ngày
+          <input type="date" value={start} onChange={(v) => a(v.target.value)} />
+        </label>
+        <label>
+          Đến ngày
+          <input type="date" value={end} onChange={(v) => b(v.target.value)} />
+        </label>
+        <label>
+          Đơn vị người gửi
+          <select value={unit} onChange={(v) => c(v.target.value)}>
+            <option value="">Tất cả đơn vị</option>
+            {data?.units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="button"
+          onClick={() => {
+            a('');
+            b('');
+            c('');
+            d('');
+            e('uses');
+            f('0');
+          }}
+        >
+          Đặt lại
+        </button>
+      </section>
+      <ErrorBox message={error} />
+      {loading && <Loading />}
+      {report && (
+        <>
+          <section className="panel ins-numbers">
+            {[
+              ['Biểu mẫu', report.rows.length],
+              ['Đang hoạt động', report.rows.filter((r) => r.status === 'ACTIVE').length],
+              ['Lượt gửi', report.rows.reduce((sum, r) => sum + r.uses, 0)],
+              ['Người gửi', report.people],
+              ['Không có lượt gửi', report.rows.filter((r) => !r.uses).length],
+            ].map(([title, value]) => (
+              <div key={title}>
+                {title}
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </section>
+          <section className="panel">
+            <div className="ins-line">
+              <label>
+                Tên biểu mẫu
+                <input
+                  value={search}
+                  placeholder="Tìm theo tên đơn…"
+                  onChange={(v) => d(v.target.value)}
+                />
+              </label>
+              <label>
+                Sắp xếp theo
+                <select value={sort} onChange={(v) => e(v.target.value)}>
+                  <option value="uses">Lượt gửi</option>
+                  <option value="people">Số người dùng</option>
+                  <option value="name">Tên A → Z</option>
+                </select>
+              </label>
+              <label>
+                Trong phạm vi báo cáo
+                <select value={idle} onChange={(v) => f(v.target.value)}>
+                  <option value="0">Tất cả mẫu</option>
+                  {[30, 60, 90].map((n) => (
+                    <option key={n} value={n}>
+                      Không dùng {n} ngày qua
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p>
+              Mỗi đơn tính một lần khi gửi lần đầu. Tỷ lệ duyệt tính trên các đơn đã duyệt hoặc từ
+              chối. Chọn tên để xem phiên bản.
+            </p>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {headers.map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <details>
+                          <summary>{r.name}</summary>
+                          {r.uses
+                            ? report.versions
+                                .filter((v) => v.id === r.id)
+                                .map((v) => (
+                                  <p key={v.version}>
+                                    Phiên bản {v.version} · {v.uses} lượt
+                                  </p>
+                                ))
+                            : 'Chưa có lượt gửi'}
+                        </details>
+                      </td>
+                      {cells(r)
+                        .slice(1)
+                        .map((v, i) => (
+                          <td key={i}>{v}</td>
+                        ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!rows.length && <p>Không có biểu mẫu phù hợp.</p>}
+          </section>
+          <div className="ins-grid">
+            {[
+              top.map((r) => ({ label: r.name, value: sort === 'people' ? r.people : r.uses })),
+              trend.map((r) => ({ label: r.month, value: r.uses })),
+            ].map((bars, i) => (
+              <section className="panel" key={i}>
+                <h2>
+                  {i
+                    ? 'Lượt gửi theo tháng'
+                    : sort === 'people'
+                      ? 'Top 10 theo số người gửi'
+                      : 'Top 10 theo lượt gửi'}
+                </h2>
+                {bars.map((r, j) => (
+                  <div className="ins-bar" key={j}>
+                    <span>{r.label}</span>
+                    <progress value={r.value} max={Math.max(...bars.map((b) => b.value), 1)} />
+                    <b>{r.value}</b>
+                  </div>
+                ))}
+                {!bars.length && <p>Chưa có lượt gửi.</p>}
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

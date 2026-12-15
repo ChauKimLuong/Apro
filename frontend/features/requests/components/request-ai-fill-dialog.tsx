@@ -2,6 +2,7 @@
 
 import { ErrorBox, Modal } from '@/components/shared';
 import type { Field } from '@/features/forms/types';
+import { useAiLimit } from '@/lib/api/use-ai-limit';
 import { ApiError } from '@/lib/api/errors';
 import { money } from '@/lib/format';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -27,6 +28,7 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
   const input = useRef<HTMLTextAreaElement>(null);
   const request = useRef<AbortController | null>(null);
   const [message, setMessage] = useState('');
+  const {seconds, limited} = useAiLimit();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<RequestAiFillResult | null>(null);
@@ -42,6 +44,7 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (seconds) return;
     const description = message.trim();
     if (!description || request.current) return;
     const controller = new AbortController();
@@ -56,7 +59,7 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
       if (!controller.signal.aborted) setResult(result);
     } catch (error) {
       if (!controller.signal.aborted) {
-        setError(error instanceof ApiError ? error.message : 'Không nhận được phản hồi từ AI. Vui lòng thử lại.');
+        setError(limited(error) ? '' : error instanceof ApiError ? error.message : 'Không nhận được phản hồi từ AI. Vui lòng thử lại.');
       }
     } finally {
       request.current = null;
@@ -82,12 +85,12 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
             />
             <small>Chỉ mô tả nội dung cần điền. Tránh nhập thông tin xác thực hoặc dữ liệu nhạy cảm.</small>
           </label>
-          <button type="submit" className="button" disabled={pending || !message.trim()}>
+          <button type="submit" className="button" disabled={pending || seconds > 0 || !message.trim()}>
             {pending ? 'Đang xử lý…' : 'Đề xuất điền'}
           </button>
           {pending && <span className="sr-only" role="status">AI đang đọc nội dung đơn.</span>}
         </form>
-        <ErrorBox message={error} />
+        <ErrorBox message={seconds ? "Tạm giới hạn AI. Thử lại sau " + seconds + " giây." : error} />
         {result?.message && <p className="request-ai-message" role="status">{result.message}</p>}
         {suggestions.length > 0 && (
           <section aria-label="Giá trị AI đề xuất" className="request-ai-result">
