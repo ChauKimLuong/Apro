@@ -138,13 +138,6 @@ export function Settings() {
               </div>
             </div>
             <div className="account-security-content">
-              <div className="account-password-note">
-                <TbKey size={19} aria-hidden="true" />
-                <p>
-                  Mật khẩu mới cần ít nhất {NEW_PASSWORD_MIN_LENGTH} ký tự. Sau khi cập nhật, các
-                  phiên đăng nhập khác sẽ được đăng xuất.
-                </p>
-              </div>
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -192,6 +185,13 @@ export function Settings() {
                   />
                 </div>
                 <ErrorBox message={action.error} />
+              <div className="account-password-note">
+                <TbKey size={19} aria-hidden="true" />
+                <p>
+                  Mật khẩu mới cần ít nhất {NEW_PASSWORD_MIN_LENGTH} ký tự. Sau khi cập nhật, các
+                  phiên đăng nhập khác sẽ được đăng xuất.
+                </p>
+              </div>
                 <div className="account-form-actions">
                   <button type="submit" className="button primary" disabled={action.busy}>
                     {action.busy ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}
