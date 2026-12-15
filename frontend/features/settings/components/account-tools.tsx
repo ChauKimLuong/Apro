@@ -46,7 +46,11 @@ export function Photo() {
       return;
     wait(true);
     try {
-      const data = remove ? null : canvas.current?.toDataURL('image/webp', 0.86);
+      let data = remove ? null : canvas.current?.toDataURL('image/webp', 0.86);
+      for(const quality of [0.75,0.6,0.45]) {
+        if(!data || data.length <= 96000)break;
+        data=canvas.current?.toDataURL('image/webp',quality);
+      }
       await api('profile/photo', 'POST', { image: data });
       window.dispatchEvent(new Event('apro-photo'));
       info.reload();

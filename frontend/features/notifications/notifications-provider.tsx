@@ -70,7 +70,7 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
         const known = seen.get(assignment);
         const fresh = known ? items.filter(item=>!item.read_at&&!known.has(item.id+item.created_at)&&item.request_id).reverse():[];
         if(fresh.length){
-          const {noticeSettings:p}=await api<{noticeSettings:{types:string[],desktop:boolean}|null}>('profile');
+          const {noticeSettings:p}=await api<{noticeSettings:{types:string[],desktop:boolean}|null}>('profile').catch(()=>({noticeSettings:{desktop:false,types:[] as string[]}}));
           if(lifecycle.signal.aborted)return;
           const selected=fresh.filter(item=>p?p.types.includes(item.type):item.type==='APPROVAL_REQUIRED');
           if(selected.length)setQueue(previous=>[...previous,...selected]);
@@ -81,7 +81,7 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
         const ids = known ?? new Set<string>();
         for (const item of items) ids.add(item.id+item.created_at);
         seen.set(assignment, ids);
-        
+
         setData(items);
         setUnread(result.unreadCount);
         setError('');
