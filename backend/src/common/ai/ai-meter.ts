@@ -136,6 +136,21 @@ export class AiMeter {
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(8703133)`;
       const prev = await this.policy(tx);
+      const userIds = settings.overrides
+        .filter((o) => o.kind === 'user')
+        .map((o) => o.id);
+      const roleIds = settings.overrides
+        .filter((o) => o.kind === 'role')
+        .map((o) => o.id);
+      if (
+        (userIds.length &&
+          (await tx.user.count({ where: { id: { in: userIds } } })) !==
+            userIds.length) ||
+        (roleIds.length &&
+          (await tx.systemRole.count({ where: { id: { in: roleIds } } })) !==
+            roleIds.length)
+      )
+        throw new BadRequestException('Nhân viên hoặc vai trò không tồn tại.');
       if (body.revision !== prev.revision)
         throw new ConflictException(
           'Cấu hình vừa thay đổi. Hãy tải lại trang.',

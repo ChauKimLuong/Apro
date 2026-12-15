@@ -60,7 +60,7 @@ export class UsageController {
     return this.db.$queryRaw`
  SELECT t.id, f.user_id IS NOT NULL AS pinned FROM form_templates t
  LEFT JOIN form_favorites f ON f.template_id=t.id AND f.user_id=${r.authUser.id}::uuid
- LEFT JOIN (SELECT form_template_id,count(*) AS uses FROM requests WHERE current_round>0 GROUP BY form_template_id) c ON c.form_template_id=t.id
+ LEFT JOIN (SELECT form_template_id,count(*) AS uses FROM requests q JOIN request_submissions rs ON rs.request_id=q.id AND rs.round=1 GROUP BY form_template_id) c ON c.form_template_id=t.id
  WHERE t.status='ACTIVE' AND t.deleted_at IS NULL AND t.target_organizational_unit_id=ANY(${units}::uuid[])
  ORDER BY c.uses DESC NULLS LAST,t.reviewed_at DESC NULLS LAST,t.id`;
   }
