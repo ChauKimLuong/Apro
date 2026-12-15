@@ -385,7 +385,6 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   <FileText size={24} aria-hidden="true" />
                 </span>
                 <div>
-                  <span className="request-compose-code">{code}</span>
                   <h1 id="request-compose-title" ref={titleRef} tabIndex={-1}>
                     {name}
                   </h1>

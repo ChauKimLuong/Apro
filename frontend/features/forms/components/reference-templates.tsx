@@ -45,7 +45,7 @@ export function ReferenceTemplates({
             <button type="button" key={template.id} disabled={action.busy} onClick={() => action.run(async () => onChoose(await loadActiveTemplate(template.id)))}>
               <b>{template.name}</b>
               <span>
-                {template.code} · {template.fieldCount ?? template.fields.length} thành phần
+                {template.fieldCount ?? template.fields.length} thành phần
               </span>
             </button>
           ))}

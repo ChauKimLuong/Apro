@@ -52,7 +52,6 @@ export function TemplateReview({ template, onClose, onReviewed }: {
             <Badge status={template.status} />
             <h3>Thông tin thẩm định</h3>
             <dl>
-              <div><dt>Mã biểu mẫu</dt><dd>{template.code}</dd></div>
               <div><dt>Phiên bản</dt><dd>{template.version}</dd></div>
               {template.creator_name && <div><dt>Người thiết kế</dt><dd>{template.creator_name}</dd></div>}
             </dl>

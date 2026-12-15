@@ -45,17 +45,20 @@ export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, 
             onChange={e => updateTitle(e.currentTarget)}
           />
         </label>
-        <label className="field-label">
+        <details>
+          <summary>Nâng cao · Mã tự sinh</summary>
+          <label className="field-label">
           Mã biểu mẫu
           <small>Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới.</small>
           <input
             id="studio-form-code"
             value={value.code}
             disabled={disableCode}
-            required maxLength={64} pattern="[A-Z][A-Z0-9_]*" title="Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới"
+            onInvalid={e => e.currentTarget.closest('details')?.setAttribute('open','')} required maxLength={64} pattern="[A-Z][A-Z0-9_]*" title="Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới"
             onChange={(e) => setValue({ ...value, code: e.target.value.toUpperCase() })}
           />
         </label>
+        </details>
         <label className="field-label">
           Mô tả biểu mẫu
           <textarea

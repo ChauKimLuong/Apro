@@ -103,7 +103,7 @@ export function RequestTemplatePicker({
                     <TbFileDescription size={19} aria-hidden="true" />
                     <span>
                       {template.name}
-                      <small>{template.code}{template.workflow_status==='MISSING' && ' · Chỉ lưu nháp'}</small>
+                      {template.workflow_status==='MISSING' && <small>Chỉ lưu nháp</small>}
                     </span>
                     <TbArrowRight size={17} aria-hidden="true" />
                   </button>
@@ -135,7 +135,6 @@ export function RequestTemplatePicker({
                             <Icon size={23} aria-hidden="true" />
                           </span>
                           <span>{label}</span>
-                          <small>{template.code}</small>
                         </span>
                         <strong>{template.name}</strong>
                         {template.description && (

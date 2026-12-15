@@ -633,17 +633,6 @@ export function FormBuilder({ id }: { id?: string }) {
                 >
                   <div className="builder-sheet-heading">
                     {printConfig.organization && <span>{printConfig.organization}</span>}
-                    <button
-                      type="button"
-                      className="studio-sheet-code"
-                      title="Sửa thông tin biểu mẫu"
-                      aria-label={`Sửa mã biểu mẫu ${code}`}
-                      aria-haspopup="dialog"
-                      onClick={(e) => openFormInfo(e.currentTarget)}
-                    >
-                      {code || 'Mã biểu mẫu'}
-                      <TbPencil size={13} aria-hidden="true" />
-                    </button>
                     <h2>
                       <button
                         type="button"
