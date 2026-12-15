@@ -33,11 +33,11 @@ export default function ParticleHeading() {
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = '#ffffff';
       ctx.shadowColor = 'rgba(220, 242, 255, 0.8)';
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = 2;
       ctx.beginPath();
       for (const p of particles) {
-        ctx.moveTo(p.x + 1.2, p.y);
-        ctx.arc(p.x, p.y, 1.2, 0, Math.PI * 2);
+        ctx.moveTo(p.x + 1.72, p.y);
+        ctx.arc(p.x, p.y, 1.72, 0, Math.PI * 2);
       }
       ctx.fill();
       ctx.shadowBlur = 0;

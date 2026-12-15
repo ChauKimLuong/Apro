@@ -340,11 +340,10 @@
 }
 .lp-particle-heading.particles-ready canvas {
   opacity: 1;
-  filter: drop-shadow(0 0 16px #c2e5ff50);
+  filter: drop-shadow(0 3px 6px #10264aaa);
 }
 .lp-particle-heading.particles-ready .lp-particle-text {
-  opacity: 0.84;
-  text-shadow: 0 2px 12px #10264a99;
+  opacity: 0;
 }
 .lp-scroll-words > span {
   opacity: clamp(0.18, calc(var(--reveal, 1) * var(--word-count) - var(--word-i)), 1);
