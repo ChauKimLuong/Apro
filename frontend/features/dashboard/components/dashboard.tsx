@@ -80,7 +80,7 @@ export function Dashboard() {
         </dl>
       </header>
 
-      <WorkloadChart activity={d} />
+      {!(approver && queue.length) && <WorkloadChart activity={d} />}
 
       <div className={styles.workarea}>
         <div className={styles.queueColumn}>
@@ -113,9 +113,6 @@ export function Dashboard() {
                       aria-hidden="true"
                     />
                     <div className={styles.requestInfo}>
-                      <span className={styles.requestCode}>
-                        {request.request_code || 'BẢN NHÁP'}
-                      </span>
                       <h3>{request.form_name}</h3>
                       <p>
                         {request.requester_name}
@@ -193,9 +190,6 @@ export function Dashboard() {
                       <Link className={styles.ledgerTitle} href={'/requests/' + request.id}>
                         {request.form_name}
                       </Link>
-                      <span className={styles.ledgerCode}>
-                        {request.request_code || 'Chưa cấp mã · Bản nháp'}
-                      </span>
                     </td>
                     <td className={styles.sender}>{request.requester_name}</td>
                     <td>
@@ -206,7 +200,7 @@ export function Dashboard() {
                       <Link
                         className={styles.detailLink}
                         href={'/requests/' + request.id}
-                        aria-label={'Xem ' + (request.request_code || request.form_name)}
+                        aria-label={'Xem ' + request.form_name}
                       >
                         <TbArrowUpRight size={19} aria-hidden="true" />
                       </Link>
@@ -263,6 +257,7 @@ export function Dashboard() {
           </section>
         </aside>
       </div>
+      {approver && queue.length > 0 && <WorkloadChart activity={d} />}
     </div>
   );
 }
