@@ -123,7 +123,6 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <ArrowLeft size={18} aria-hidden="true" />
           {source === 'inbox' ? 'Về hộp phê duyệt' : 'Về yêu cầu của tôi'}
         </Link>
-        {r.request_code && <details className="subtext"><summary>Thông tin tra cứu</summary>Mã yêu cầu · {r.request_code}</details>}
         <PageHeader
           eyebrow={r.request_code ? undefined : 'BẢN NHÁP'}
           title={r.form_name}
@@ -349,6 +348,12 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 </div>
               )}
             </div>
+            {r.request_code && (
+              <details className="subtext">
+                <summary>Thông tin tra cứu</summary>
+                Mã yêu cầu · {r.request_code}
+              </details>
+            )}
             {r.decision_comment && (
               <div className={'decision-note ' + r.status.toLowerCase()}>
                 <b>{r.status==='RETURNED' ? 'Nội dung cần bổ sung' : 'Nhận xét của người duyệt'}</b>
@@ -408,8 +413,10 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             <br />
             {r.requester_name} · {fmtDate(r.created_at, true)}
             <br />
-            {task?.step_name} <small> · {r.request_code}</small>
-            <br />
+            {task?.step_name}
+          </p>
+          {r.request_code && <details className="subtext"><summary>Thông tin tra cứu</summary>{r.request_code}</details>}
+          <p className="modal-description">
             {decision === 'RETURNED'
               ? 'Người gửi sẽ bổ sung rồi gửi lại từ bước đầu. Lịch sử và phiên bản quy trình được giữ.'
               : 'Quyết định và nhận xét của bạn sẽ được lưu vào lịch sử yêu cầu.'}

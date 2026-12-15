@@ -78,7 +78,7 @@ export function RequestTable({
                   </td>
                 )}
                 {source==='inbox' && <td>{r.dueAt ? fmtDate(r.dueAt,true) : 'Chưa đặt hạn'}</td>}
-                <td className="nowrap muted">{fmtDate(r.created_at)}</td>
+                <td className="nowrap muted">{fmtDate(r.created_at, true)}</td>
                 <td>
                   <Link
                     className="icon-button"
