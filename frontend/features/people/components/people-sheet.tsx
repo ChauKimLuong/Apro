@@ -1,0 +1,48 @@
+'use client';
+import {useState} from 'react';
+import {Modal,ErrorBox} from '@/components/shared';
+import {useAction} from '@/components/shared/use-action';
+import {useSession} from '@/features/auth/hooks/use-session';
+import {api} from '@/lib/api/client';
+type Ref={id:string,name:string};
+type Entry={fullName:string,email:string,organizationalUnitId:string,positionId:string};
+type Person={full_name:string,email:string,employee_code:string,assignments:{unit_name:string,position_name:string,is_primary:boolean}[]};
+export function PeopleSheet({people,options,reload}:{people:Person[],options?:{units:Ref[],positions:Ref[]},reload:()=>void}){
+ const [open,set]=useState(false),[rows,preview]=useState<Entry[]>([]),[results,report]=useState<string[]>([]);
+ const {confirm}=useSession(),action=useAction();
+ async function download(blank:boolean){
+ const {Workbook}=await import('exceljs');const book=new Workbook(),sheet=book.addWorksheet('Nhân sự');
+ sheet.addRow(['Họ tên','Email','Đơn vị','Chức danh','Mã nhân viên']);
+ if(!blank)for(const p of people){const a=p.assignments.find(a=>a.is_primary);sheet.addRow([p.full_name,p.email,a?.unit_name,a?.position_name,p.employee_code])}
+ sheet.columns.forEach(c=>c.width=32);sheet.getRow(1).font={bold:true};
+ if(blank&&options){const refs=book.addWorksheet('Danh mục');refs.addRow(['Đơn vị','Chức danh']);for(let i=0;i<Math.max(options.units.length,options.positions.length);i++)refs.addRow([options.units[i]?.name,options.positions[i]?.name]);refs.columns.forEach(c=>c.width=38)}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]));a.download=blank?'mau-nhan-su.xlsx':'nhan-su.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }
+ async function read(file:File){
+ preview([]);report([]);
+ if(!options||file.size>1048576||!file.name.toLowerCase().endsWith('.xlsx'))throw Error('Chọn tệp .xlsx tối đa 1 MiB.');
+ const {Workbook}=await import('exceljs');const book=new Workbook();await book.xlsx.load(await file.arrayBuffer());
+ const sheet=book.worksheets[0];if(!sheet||sheet.rowCount<2||sheet.rowCount>101)throw Error('Trang đầu phải có từ 1 đến 100 dòng dữ liệu.');
+ const used=new Set(people.map(p=>p.email.toLowerCase())),batch:Entry[]=[];
+ for(let i=2;i<=sheet.rowCount;i++){
+ const row=sheet.getRow(i);if(!row.hasValues)continue;
+ const [fullName,address,unit,position]=[1,2,3,4].map(n=>row.getCell(n).text.trim());
+ const email=address.toLowerCase(),units=options.units.filter(x=>x.name===unit),positions=options.positions.filter(x=>x.name===position);
+ if(!fullName||!/^\S+@\S+\.\S+$/.test(email)||used.has(email)||units.length!==1||positions.length!==1)throw Error('Dòng '+i+' có tên hoặc email không hợp lệ, email trùng hoặc danh mục không xác định duy nhất.');
+ used.add(email);batch.push({fullName,email,organizationalUnitId:units[0].id,positionId:positions[0].id})
+ }
+ preview(batch)
+ }
+ return <><button className="button" onClick={()=>{set(true);preview([]);report([]);action.setError('')}}>Excel</button>
+ {open&&<Modal title="Dữ liệu nhân sự" wide onClose={()=>{if(!action.busy)set(false)}}>
+ <div className="modal-body" style={{display:'grid',gap:14,maxHeight:'65vh',overflow:'auto',padding:20}}>
+ <button className="button" disabled={action.busy} onClick={()=>action.run(()=>download(false))}>Xuất danh sách ({people.length})</button>
+ {options&&<><button className="button" disabled={action.busy} onClick={()=>action.run(()=>download(true))}>Tải mẫu nhập và danh mục</button>
+ <label className="field-label">Nhập nhân sự mới · tối đa 100 dòng<input type="file" accept=".xlsx" disabled={action.busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void action.run(()=>read(f))}}/></label>
+ {rows.map(r=><p key={r.email}>{r.fullName} · {r.email} · {options.units.find(u=>u.id===r.organizationalUnitId)?.name} · {options.positions.find(u=>u.id===r.positionId)?.name}</p>)}
+ {!!rows.length&&<button className="button primary" disabled={action.busy} onClick={async()=>{
+ if(!await confirm('Tạo '+rows.length+' tài khoản?','Mỗi nhân sự sẽ được gửi email đăng nhập. Các dòng hợp lệ được lưu riêng.'))return;
+ await action.run(async()=>{const log:string[]=[];for(const r of rows){try{const result=await api<{emailDelivery:string}>('users','POST',r);log.push(r.email+(result.emailDelivery==='SENT'?' · Đã tạo và gửi email':' · Đã tạo, cần gửi lại email'))}catch(e){log.push(r.email+' · '+(e as Error).message)}}report(log);preview([]);reload()})
+ }}>Tạo tài khoản và gửi email</button>}</>}
+ {results.map(r=><p key={r}>{r}</p>)}<ErrorBox message={action.error}/></div></Modal>}</>
+}

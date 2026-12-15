@@ -1,4 +1,5 @@
 'use client';
+import {PeopleSheet} from './people-sheet';
 import {EditPerson} from '@/features/settings/components/account-tools';
 import { AssignmentPicker } from './assignment-picker';
 import {
@@ -133,7 +134,7 @@ export function People() {
         Mở hồ sơ nhân sự để xem vị trí công tác, quản lý trực tiếp và lịch sử phân công. Sau khi tạo
         tài khoản, thêm phân công chính thức làm phân công chính để nhận quyền gửi yêu cầu mặc định.
       </HelpPopover>
-      {can(actor, 'USER_CREATE') && (
+      {people.data&&<PeopleSheet people={people.data} options={provisioning.data??undefined} reload={people.reload}/>}{can(actor, 'USER_CREATE') && (
         <button
           type="button"
           className="button primary"
