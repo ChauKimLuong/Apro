@@ -49,12 +49,29 @@ export function Organization() {
     [editing, setEditing] = useState<any>(null);
   const editable = can(actor, 'ORGANIZATION_MANAGE');
   const query = normalizeSearchText(search.trim());
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const hierarchical = tree && tab === 'units' && !query && !type && !status;
+  const unitsById = new Map<string, {name:string; parent_id?:string}>();
+  const parents = new Set<string>();
+  for (const unit of resource.data?.units ?? []) {
+    unitsById.set(unit.id, unit);
+    if (unit.parent_id) parents.add(unit.parent_id);
+  }
+  function hiddenByParent(id?: string) {
+    const seen = new Set<string>();
+    while (id && !seen.has(id)) {
+      if (collapsed.has(id)) return true;
+      seen.add(id);
+      id = unitsById.get(id)?.parent_id;
+    }
+    return false;
+  }
   function parentPath(parentId?:string) {
     const names:string[]=[];
     const seen=new Set<string>();
     while(parentId && !seen.has(parentId)){
       seen.add(parentId);
-      const unit=resource.data?.units.find((u:{id:string})=>u.id===parentId);
+      const unit=unitsById.get(parentId);
       if(!unit) break;
       names.unshift(unit.name);
       parentId=unit.parent_id;
@@ -63,11 +80,11 @@ export function Organization() {
   }
   const rows = (resource.data?.[tab] || []).filter(
     (r: any) =>
+      (!hierarchical || !hiddenByParent(r.parent_id)) &&
       normalizeSearchText([r.name,r.code, parentPath(r.parent_id)].join(' ')).includes(query) &&
       (!status || r.status === status) &&
       (!type || r.type === type),
   );
-  const hierarchical=tree && tab==='units' && !query && !type && !status;
   if (hierarchical) {
     const path=(unit: typeof rows[number])=>[parentPath(unit.parent_id),unit.name].filter(Boolean).join(' › ');
     rows.sort((a: typeof rows[number],b: typeof rows[number])=>path(a).localeCompare(path(b),'vi'));
@@ -262,6 +279,15 @@ export function Organization() {
                     <tr key={r.id}>
                       <td>
                         <div className="person-cell" style={hierarchical && r.parent_id ? {paddingInlineStart:Math.min(6,parentPath(r.parent_id).split(' › ').length)*20}:undefined}>
+                          {hierarchical && parents.has(r.id) && (
+                            <button type="button" className="icon-button" aria-expanded={!collapsed.has(r.id)}
+                              aria-label={(collapsed.has(r.id) ? 'Mở rộng ' : 'Thu gọn ') + r.name}
+                              onClick={() => setCollapsed(previous => {
+                                const next = new Set(previous);
+                                if (next.has(r.id)) next.delete(r.id); else next.add(r.id);
+                                return next;
+                              })}>{collapsed.has(r.id) ? '▸' : '▾'}</button>
+                          )}
                           {hierarchical && r.parent_id && <span aria-hidden="true">↳</span>}
                           <span className="table-icon">
                             {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
