@@ -49,7 +49,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
       body: body as BodyInit | undefined,
       cache: 'no-store',
       redirect: 'manual',
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(15000)]),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(path.some(x=>['ai-draft','ai-fill'].includes(x))?130000:15000)]),
     });
     const result = new NextResponse(upstream.body, {
       status: upstream.status,

@@ -27,7 +27,7 @@ const more = {
 };
 type Base = Record<keyof typeof basic, number> & { enabled: boolean };
 type Rule = Base & { kind: 'role' | 'user'; id: string; until: string };
-type Policy = Base & Record<keyof typeof more, number> & { overrides: Rule[] };
+type Policy = {strict?:boolean} & Base & Record<keyof typeof more, number> & { overrides: Rule[] };
 type Group = {
   userId: string;
   feature: string;
@@ -51,7 +51,7 @@ type Log = {
   duration: number | null;
   assignment: { userId: string; organizationalUnit: { name: string } };
 };
-type Report = {
+type Report = {feedback?:{feature:string,action:string,_count:number}[];
   settings: Policy;
   revision: number;
   model: string;
@@ -370,9 +370,9 @@ export default function AI() {
                 <h2>Giới hạn theo chức năng và chi phí</h2>
                 <p>
                   Mỗi kỳ dùng số phút ở trên. Giới hạn đầu ra tối đa 8.192 token cho tạo mẫu và
-                  2.048 cho điền đơn. Giá 0 cho cả hai chiều nghĩa là chưa tính phí. Ngân sách chỉ
-                  dùng để cảnh báo.
+                  2.048 cho điền đơn. Giá 0 cho cả hai chiều nghĩa là chưa tính phí. Chế độ khóa cần ngân sách và cả hai đơn giá dương. Hệ thống ước tính đầu vào theo số byte, giữ trước chi phí đầu ra tối đa và đối soát khi có số liệu thực.
                 </p>
+                {toggle(!!config.strict,v=>change({...config,strict:v}),'Chặn yêu cầu dự kiến vượt ngân sách tháng hoặc hạn mức token ngày')}
                 {fields(config, more, change)}
               </>
             ) : (
