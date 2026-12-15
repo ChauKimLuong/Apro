@@ -198,6 +198,7 @@ export function WorkflowCanvas({
       });
     });
   }, [graph, layout, playbackNodeId, setNodes]);
+  const previousFocus = useRef('');
   const isSimulating = useEffectEvent(() => simulation !== null);
   useEffect(() => {
     if (!flow || !focusNodeIds) return;
@@ -207,12 +208,15 @@ export function WorkflowCanvas({
       frame = requestAnimationFrame(() => {
         if (isSimulating()) return;
         void flow.fitView({
-          nodes: focusNodeIds.split('|').map((id) => ({ id })),
+          nodes: previousFocus.current && previousFocus.current !== focusNodeIds
+            ? focusNodeIds.split('|').map((id) => ({ id }))
+            : undefined,
           padding: 0.12,
           minZoom: 0.4,
           maxZoom: 1,
           duration: 0,
         });
+        previousFocus.current = focusNodeIds;
       });
     };
     fit();
