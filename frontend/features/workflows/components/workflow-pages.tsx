@@ -498,7 +498,7 @@ export function Workflows() {
               <ArrowLeft size={18} />
             </button>
             <div className="wf-document-info">
-              <h1 title={selected.name}>{selected.name}</h1>
+              <h1 tabIndex={0} title={selected.name}>{selected.name}</h1>
               <p className="wf-document-facts">
                 <span>Mẫu v{selected.template_version}</span>
                 <span>{published ? `Đang dùng v${published.version}` : 'Chưa ban hành'}</span>

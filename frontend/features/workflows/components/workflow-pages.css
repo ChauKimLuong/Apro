@@ -1155,4 +1155,5 @@
 .workflow-editor-page .wf-flow > .react-flow { overflow: visible !important; }
 .workflow-editor-page .wf-flow .react-flow__controls { bottom: -50px; margin-block: 0; }
 .workflow-editor-page .wf-flow .react-flow__renderer { overflow: hidden; }
+.workflow-editor-page .wf-document-info h1:focus-visible,
 .catalog-card h2:focus-visible { display: block; white-space: normal; overflow-wrap: anywhere; }

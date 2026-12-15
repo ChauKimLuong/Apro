@@ -176,7 +176,11 @@ export function WorkflowCanvas({
     ),
     [definition, directory, fields, simulation, selectedStepId, playbackStepId, playbackStep],
   );
-  const focusNodeIds = workflowStepFocusIds(graph.nodes, selectedStepId).join('|');
+  // Include the entry node when editing step one, even on tall workflows.
+  const focusNodeIds = [
+    ...(selectedStepId === definition.steps[0]?.id ? ['start'] : []),
+    ...workflowStepFocusIds(graph.nodes, selectedStepId),
+  ].join('|');
   const playbackNodeId = playbackStepId
     ? workflowStepFocusIds(graph.nodes, playbackStepId, true).at(-1)
     : undefined;
@@ -198,7 +202,6 @@ export function WorkflowCanvas({
       });
     });
   }, [graph, layout, playbackNodeId, setNodes]);
-  const previousFocus = useRef('');
   const isSimulating = useEffectEvent(() => simulation !== null);
   useEffect(() => {
     if (!flow || !focusNodeIds) return;
@@ -208,15 +211,12 @@ export function WorkflowCanvas({
       frame = requestAnimationFrame(() => {
         if (isSimulating()) return;
         void flow.fitView({
-          nodes: previousFocus.current && previousFocus.current !== focusNodeIds
-            ? focusNodeIds.split('|').map((id) => ({ id }))
-            : undefined,
+          nodes: focusNodeIds.split('|').map(id => ({ id })),
           padding: 0.12,
           minZoom: 0.4,
           maxZoom: 1,
           duration: 0,
         });
-        previousFocus.current = focusNodeIds;
       });
     };
     fit();
