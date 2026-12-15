@@ -28,6 +28,7 @@ type Range = { from: string; to: string };
 type Bottleneck = {
   step_id: string;
   form_name: string;
+  templateVersion?: number;
   name: string;
   samples: number;
   waiting: number;
@@ -43,6 +44,7 @@ type PendingStep = {
   request_id: string;
   request_code: string;
   form_name: string;
+  templateVersion?: number;
   name: string;
   duration_minutes: number | string;
   breached: boolean;
@@ -109,6 +111,7 @@ export function WorkflowMetrics() {
   const query = normalizeSearchText(search.trim());
   function matches(item: {
     form_name: string;
+  templateVersion?: number;
     name: string;
     request_code?: string;
     breached: number | boolean;
@@ -349,8 +352,8 @@ export function WorkflowMetrics() {
                 }}
                 placeholder={
                   tab === 'pending'
-                    ? 'Tìm theo mã yêu cầu, biểu mẫu hoặc bước…'
-                    : 'Tìm theo biểu mẫu hoặc tên bước…'
+                    ? 'Tìm theo tên đơn hoặc bước…'
+                    : 'Tìm theo tên đơn hoặc bước…'
                 }
               />
               <FilterSelect
@@ -393,7 +396,7 @@ export function WorkflowMetrics() {
                             <th scope="col">TB hoàn tất</th>
                             <th scope="col">
                               <abbr title="Thời gian mà 95% lượt hoàn tất không vượt quá">
-                                p95 hoàn tất
+                                <abbr title="95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.">P95 hoàn tất</abbr>
                               </abbr>
                             </th>
                             <th scope="col">Chờ lâu nhất</th>
@@ -405,7 +408,7 @@ export function WorkflowMetrics() {
                             .map((item, index) => (
                               <tr key={item.step_id + ':' + index}>
                                 <td>
-                                  <b>{item.form_name}</b>
+                                  <b>{item.form_name.toLocaleUpperCase('vi')}</b> <small>v{item.templateVersion}</small>
                                   <span className="subtext">{item.name}</span>
                                 </td>
                                 <td>{item.samples}</td>
@@ -439,9 +442,9 @@ export function WorkflowMetrics() {
                             <tr key={item.id}>
                               <td>
                                 {item.canOpen ? <Link className="table-title" href={'/requests/' + item.request_id}>
-                                  {item.request_code}
-                                </Link> : <strong>{item.request_code}</strong>}
-                                <span className="subtext">{item.form_name}</span>
+                                  {item.form_name.toLocaleUpperCase('vi')}
+                                </Link> : <strong>{item.form_name.toLocaleUpperCase('vi')}</strong>}
+                                <span className="subtext">Mẫu v{item.templateVersion} · {item.request_code}</span>
                               </td>
                               <td>{item.name}{item.blocked && <strong className="subtext">Tạm dừng xử lý</strong>}</td>
                               <td className={item.breached ? 'metrics-breached' : ''}>
@@ -460,7 +463,7 @@ export function WorkflowMetrics() {
                                 {item.canOpen ? <Link
                                   className="icon-button"
                                   href={'/requests/' + item.request_id}
-                                  aria-label={'Xem ' + item.request_code}
+                                  aria-label={'Xem ' + item.form_name}
                                 >
                                   <TbArrowRight size={18} aria-hidden="true" />
                                 </Link> : '—'}
