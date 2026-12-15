@@ -453,6 +453,10 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               }
             }}
           >
+            <label className="field-label">Gợi ý phản hồi
+            <select disabled={busy} value="" onChange={e=>{if(e.target.value)setComment(old=>[old,e.target.value].filter(Boolean).join(' '))}}>
+            <option value="">Thêm câu có sẵn…</option>
+            {(decision==='APPROVED'?['Đã đối chiếu thông tin và đồng ý.','Đồng ý theo đề xuất.']:['Vui lòng bổ sung chứng từ liên quan.','Thông tin chưa khớp với tài liệu đính kèm.','Nội dung chưa phù hợp với quy định hiện hành.']).map(t=><option key={t}>{t}</option>)}</select></label>
             <label className="field-label">
               {decision === 'APPROVED' ? 'Ý kiến gửi người tạo đơn (không bắt buộc)' : 'Lý do *'}
               <textarea

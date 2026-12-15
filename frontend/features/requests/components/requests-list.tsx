@@ -12,6 +12,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
 import { RequestTable } from '@/features/requests/components/request-table';
 import { RequestSummary } from '@/features/requests/types';
+import {api} from '@/lib/api/client';
 import { loadRequestList } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import { fmtDate } from '@/lib/format';
@@ -226,6 +227,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           resource.data &&
           (resource.data.items.length ? (
             <>
+              {inbox&&<Batch key={params.toString()} rows={resource.data.items} reload={resource.reload}/>}
               <RequestTable
                 items={resource.data.items}
                 showApprover={!inbox}
@@ -267,4 +269,18 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       </div>
     </section>
   );
+}
+
+function Batch({rows,reload}:{rows:RequestSummary[],reload:()=>void}){
+ const {confirm}=useSession(),action=useAction();
+ const [ids,set]=useState<string[]>([]);
+ const selected=rows.filter(r=>ids.includes(r.id));
+ return <details className="panel panel-pad"><summary style={{cursor:'pointer'}}>Duyệt nhiều đơn trên trang này</summary>
+ <p className="helper">Mở từng đơn để kiểm tra nội dung trước khi chọn. Hệ thống kiểm tra lại quyền cho từng quyết định.</p>
+ {rows.map(r=><label style={{display:'block',paddingBlock:8}} key={r.id}><input disabled={action.busy} type="checkbox" checked={ids.includes(r.id)} onChange={e=>set(e.target.checked?[...ids,r.id]:ids.filter(i=>i!==r.id))}/> {r.form_name} · {r.requester_name} · {r.currentStep}</label>)}
+ <button className="button primary" disabled={action.busy||!selected.length} onClick={async()=>{
+ if(!await confirm('Phê duyệt '+selected.length+' đơn?',selected.map(r=>r.form_name+' · '+r.requester_name).join(', ')))return;
+ await action.run(async()=>{const failed:string[]=[];for(const r of selected){try{await api('approval-tasks/'+r.id+'/approve','POST',{})}catch(e){failed.push(r.form_name+' · '+r.requester_name+' — '+(e as Error).message)}}
+ set([]);if(failed.length){window.alert('Đã duyệt '+(selected.length-failed.length)+'/'+selected.length+'. Chưa duyệt được '+failed.join(', '))}reload();
+ })}}>Duyệt {selected.length} đơn</button><ErrorBox message={action.error}/></details>
 }
