@@ -18,13 +18,36 @@
     radial-gradient(ellipse 62% 380px at 95% 5%, var(--cloud-accent), transparent),
     var(--bg);
 }
-html[data-theme='dark'] .workspace-shell {
-  --cloud-sky: #1a2d45;
-  --cloud-panel: #172334;
-  --cloud-tint: #1c2e46;
-  --cloud-accent: #213956;
-  --cloud-border: #2c4059;
-  --cloud-shadow: 0 14px 32px -16px #010914b8, 0 2px 6px #01091430;
+@media screen {
+  html[data-theme='dark'] .workspace-shell {
+    --cloud-sky: var(--bg-canvas);
+    --cloud-panel: var(--bg-card);
+    --cloud-tint: var(--bg-card-inner);
+    --cloud-accent: var(--accent-soft);
+    --cloud-border: var(--border-card);
+    --cloud-shadow: var(--card-shadow);
+    background: var(--bg-canvas);
+  }
+  html[data-theme='dark'] .workspace-shell > .sidebar {
+    background: var(--bg-sidebar);
+  }
+  html[data-theme='dark'] .workspace-shell .nav-group > p {
+    color: var(--text-muted);
+  }
+  html[data-theme='dark'] .workspace-shell .nav-item:not(.selected):hover {
+    background: var(--bg-hover);
+  }
+  html[data-theme='dark'] .workspace-shell .nav-item.selected {
+    background: var(--bg-active-nav);
+    border-color: transparent;
+    color: var(--accent-text);
+    box-shadow: none;
+  }
+  html[data-theme='dark'] .workspace-shell .topbar {
+    background:
+      radial-gradient(ellipse 480px 92px at calc(100% - 26px) calc(100% + 44px), var(--cloud-wave) 98%, transparent),
+      var(--bg-card);
+  }
 }
 .workspace-shell > .sidebar {
   inset: var(--shell-gutter) auto var(--shell-gutter) var(--shell-gutter);
@@ -66,9 +89,6 @@ html[data-theme='dark'] .workspace-shell {
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
-  border-radius: var(--cloud-control-radius);
-  background: radial-gradient(circle at 100% 0, #325a83, var(--navy) 80%);
-  box-shadow: 0 5px 12px -6px #143e76a6;
 }
 .workspace-shell .sidebar-label {
   min-width: 0;
@@ -80,8 +100,7 @@ html[data-theme='dark'] .workspace-shell {
   max-width: 220px;
 }
 .workspace-shell .brand-type { overflow: hidden; text-overflow: clip; }
-.workspace-shell .brand-name { display: flex; align-items: center; gap: 5px; font-size: 18px; }
-.workspace-shell .brand-name svg { color: var(--primary); flex-shrink: 0; }
+.workspace-shell .brand-name { font-size: 18px; }
 .workspace-shell .brand-subtitle { margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
 .workspace-shell .sidebar-close { display: none; flex-shrink: 0; }
 .workspace-shell .nav-group { margin-bottom: 18px; }
@@ -260,11 +279,6 @@ html[data-theme='dark'] .workspace-shell {
 .account-menu-logout:hover, .account-menu-logout:focus-visible { background: #fff1f1; }
 .account-menu-error { padding: 8px 11px; color: var(--red); font-size: 12px; overflow-wrap: anywhere; }
 .theme-toggle { flex-shrink: 0; }
-.assignment-switch-form { padding-top: 4px; }
-.assignment-switch-context { display: flex; gap: 12px; align-items: center; margin: 0 0 24px; color: var(--muted); font-size: 12px; }
-.assignment-switch-context strong { display: block; margin-top: 4px; color: var(--text); font-weight: 600; }
-.assignment-switch-form .field-label { display: block; margin-bottom: 8px; }
-.assignment-switch-note { margin: 14px 0 20px; color: var(--muted); font-size: 12px; line-height: 1.8; }
 .account-popover.is-open .account-menu-item { animation: account-item-enter 240ms var(--shell-ease) both; }
 .account-popover.is-open .account-menu-item:nth-child(4) { animation-delay: 30ms; }
 .account-popover.is-open .account-menu-item:nth-child(5) { animation-delay: 55ms; }

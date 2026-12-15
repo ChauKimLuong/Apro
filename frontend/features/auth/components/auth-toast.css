@@ -14,7 +14,7 @@
   background: #fff;
   color: #182235;
   box-shadow: 0 8px 32px rgb(7 27 58 / 12%);
-  font-family: var(--font-orva), 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.6;
   animation: auth-toast-enter 200ms ease-out both;

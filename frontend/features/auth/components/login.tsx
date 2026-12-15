@@ -1,7 +1,6 @@
 'use client';
 
 import { ErrorBox } from '@/components/shared';
-import { AuthVisual } from './auth-visual';
 import {
   TbArrowRight as ArrowRight,
   TbEye as Eye,
@@ -9,9 +8,10 @@ import {
 } from 'react-icons/tb';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type PointerEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { login, register as registerAccount } from '../api';
 import type { Session } from '../types';
+import { AuthSplitLayout } from './auth-layout';
 
 export function Login({ onSuccess, isQA }: { isQA?: boolean; onSuccess: (value: Session) => void }) {
   const register = usePathname() === '/register';
@@ -31,176 +31,144 @@ export function Login({ onSuccess, isQA }: { isQA?: boolean; onSuccess: (value: 
     setComplete(false);
   }, [register]);
 
-  const settleWord = (event: PointerEvent<HTMLDivElement>) => {
-    event.currentTarget.querySelectorAll<HTMLElement>('[data-wave-letter]').forEach((letter) => {
-      letter.style.setProperty('--wave-y', '0px');
-      letter.style.setProperty('--wave-scale', '1');
-      letter.style.setProperty('--wave-color', '#fff');
-    });
-  };
-
-  const animateWord = (event: PointerEvent<HTMLDivElement>) => {
-    if (
-      event.pointerType !== 'mouse' ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      settleWord(event);
-      return;
-    }
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const pointerX = event.clientX - bounds.left;
-    event.currentTarget.querySelectorAll<HTMLElement>('[data-wave-letter]').forEach((letter) => {
-      const distance = Math.abs(letter.offsetLeft + letter.offsetWidth / 2 - pointerX);
-      const lift = Math.max(0, 1 - distance / 190) * 22;
-      letter.style.setProperty('--wave-y', `${-lift}px`);
-      letter.style.setProperty('--wave-scale', `${1 + lift / 180}`);
-      letter.style.setProperty('--wave-color', distance < 100 ? '#1764d8' : '#fff');
-    });
-  };
-
   return (
-    <main className="auth-screen">
-      <AuthVisual>
-        <div
-          key={register ? 'register-title' : 'login-title'}
-          className="auth-wordmark"
-          onPointerMove={animateWord}
-          onPointerLeave={settleWord}
-          aria-label={register ? 'Đăng ký' : 'Đăng nhập'}
-        >
-          {(register ? 'ĐĂNG KÝ' : 'ĐĂNG NHẬP').split('').map((letter, index) => (
-            <span data-wave-letter aria-hidden="true" key={`${letter}-${index}`}>
-              {letter === ' ' ? '\u00a0' : letter}
-            </span>
-          ))}
+    <AuthSplitLayout
+      wordmark={register ? 'ĐĂNG KÝ' : 'ĐĂNG NHẬP'}
+      wordmarkLabel={register ? 'Đăng ký' : 'Đăng nhập'}
+      wordmarkKey={register ? 'register-title' : 'login-title'}
+      formKey={register ? 'register-form' : 'login-form'}
+    >
+      <div className="auth-heading">
+        <span className="auth-eyebrow">{isQA ? 'APRO · KIỂM THỬ QA' : 'APRO WORKSPACE'}</span>
+        <h1 id="auth-title">{register ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
+        <p>
+          {register
+            ? 'Đăng ký để bắt đầu sử dụng Apro.'
+            : isQA
+              ? 'Đây là bản kiểm thử, dùng tài khoản QA riêng.'
+              : 'Đăng nhập vào không gian làm việc của bạn.'}
+        </p>
+      </div>
+
+      {complete && (
+        <div className="info-banner" role="status">
+          Đăng ký thành công. Tài khoản sẽ được kích hoạt sau khi quản trị viên phân quyền.{' '}
+          <Link href="/login">Đăng nhập</Link>
         </div>
-      </AuthVisual>
+      )}
 
-      <section className="auth-form-panel" aria-labelledby="auth-title">
-        <div className="auth-form-wrap" key={register ? 'register-form' : 'login-form'}>
-          <div className="auth-heading">
-            <span className="auth-eyebrow">{isQA ? 'APRO · KIỂM THỬ QA' : 'Apro WORKSPACE'}</span>
-            <h1 id="auth-title">{register ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
-            <p>
-              {register
-                ? 'Đăng ký để bắt đầu sử dụng Apro.'
-                : isQA ? 'Đây là bản kiểm thử, dùng tài khoản QA riêng.'
-                : 'Đăng nhập vào không gian làm việc của bạn.'}
-            </p>
-          </div>
-
-
-          {complete && (
-            <div className="info-banner" role="status">
-              Đăng ký thành công. Tài khoản sẽ được kích hoạt sau khi quản trị viên phân quyền.{' '}
-              <Link href="/login">Đăng nhập</Link>
-            </div>
-          )}
-
-          {isQA && <p className="info-banner">Dùng tài khoản chính trên máy này?{' '}
-            <a className="text-link" href="http://127.0.0.1:3000/login">Mở Apro chính</a>
-          </p>}
-          <form
-            className="auth-form"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setBusy(true);
-              setError('');
-              try {
-                if (register) {
-                  if (password !== repeat) throw new Error('Mật khẩu xác nhận không khớp.');
-                  await registerAccount(fullName, email, password);
-                  setComplete(true);
-                } else {
-                  onSuccess(await login(email, password));
-                }
-              } catch (err: unknown) {
-                setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi. Vui lòng thử lại.');
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {register && (
-              <label className="field-label">
-                Họ và tên
-                <input
-                  required
-                  maxLength={150}
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  autoComplete="name"
-                  placeholder="Nguyễn Văn A"
-                />
-              </label>
+      {isQA && (
+        <p className="info-banner">
+          Dùng tài khoản chính trên máy này?{' '}
+          <a className="text-link" href="http://127.0.0.1:3000/login">
+            Mở Apro chính
+          </a>
+        </p>
+      )}
+      <form
+        className="auth-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setBusy(true);
+          setError('');
+          try {
+            if (register) {
+              if (password !== repeat) throw new Error('Mật khẩu xác nhận không khớp.');
+              await registerAccount(fullName, email, password);
+              setComplete(true);
+            } else {
+              onSuccess(await login(email, password));
+            }
+          } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi. Vui lòng thử lại.');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {register && (
+          <label className="field-label">
+            Họ và tên
+            <input
+              required
+              maxLength={150}
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              autoComplete="name"
+              placeholder="Nguyễn Văn A"
+            />
+          </label>
+        )}
+        <label className="field-label">
+          Email công việc
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="ban@congty.vn"
+            autoComplete="username"
+          />
+        </label>
+        <label className="field-label">
+          <span className="auth-field-header">
+            <span>Mật khẩu</span>
+            {!register && (
+              <Link className="text-link" href="/forgot-password">
+                Quên mật khẩu?
+              </Link>
             )}
-            <label className="field-label">
-              Email công việc
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="ban@congty.vn"
-                autoComplete="username"
-              />
-            </label>
-            <label className="field-label">
-              <span style={{display:'flex',justifyContent:'space-between'}}>Mật khẩu
-                {!register && <Link className="text-link" href="/forgot-password">Quên mật khẩu?</Link>}
-              </span>
-              <span className="password-field">
-                <input
-                  type={show ? 'text' : 'password'}
-                  required
-                  minLength={register ? 10 : undefined}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete={register ? 'new-password' : 'current-password'}
-                  placeholder="Nhập mật khẩu"
-                />
-                <button
-                  type="button"
-                  aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  onClick={() => setShow(!show)}
-                >
-                  {show ? <EyeSlash size={20} /> : <Eye size={20} />}
-                </button>
-              </span>
-            </label>
-            {register && (
-              <label className="field-label">
-                Xác nhận mật khẩu
-                <input
-                  type="password"
-                  required
-                  minLength={10}
-                  value={repeat}
-                  onChange={(event) => setRepeat(event.target.value)}
-                  autoComplete="new-password"
-                  placeholder="Nhập lại mật khẩu"
-                />
-              </label>
-            )}
-            <ErrorBox message={error} />
-            <button className="button primary full-button auth-submit" disabled={busy}>
-              {busy ? (
-                <>
-                  <span className="spinner" /> Đang xử lý…
-                </>
-              ) : (
-                <>
-                  {register ? 'Tạo tài khoản' : 'Đăng nhập'} <ArrowRight size={19} />
-                </>
-              )}
+          </span>
+          <span className="password-field">
+            <input
+              type={show ? 'text' : 'password'}
+              required
+              minLength={register ? 10 : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete={register ? 'new-password' : 'current-password'}
+              placeholder="Nhập mật khẩu"
+            />
+            <button
+              type="button"
+              aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              onClick={() => setShow(!show)}
+            >
+              {show ? <EyeSlash size={20} /> : <Eye size={20} />}
             </button>
-          </form>
+          </span>
+        </label>
+        {register && (
+          <label className="field-label">
+            Xác nhận mật khẩu
+            <input
+              type="password"
+              required
+              minLength={10}
+              value={repeat}
+              onChange={(event) => setRepeat(event.target.value)}
+              autoComplete="new-password"
+              placeholder="Nhập lại mật khẩu"
+            />
+          </label>
+        )}
+        <ErrorBox message={error} />
+        <button className="button primary full-button auth-submit" disabled={busy}>
+          {busy ? (
+            <>
+              <span className="spinner" /> Đang xử lý…
+            </>
+          ) : (
+            <>
+              {register ? 'Tạo tài khoản' : 'Đăng nhập'} <ArrowRight size={19} />
+            </>
+          )}
+        </button>
+      </form>
 
-          <p className="auth-switch">
-            Chưa có tài khoản? Liên hệ quản trị viên của đơn vị để được cấp tài khoản.
-          </p>
-        </div>
-      </section>
-    </main>
+      <p className="auth-switch">
+        Chưa có tài khoản? Liên hệ quản trị viên của đơn vị để được cấp tài&nbsp;khoản.
+      </p>
+    </AuthSplitLayout>
   );
 }

@@ -80,7 +80,7 @@ export function Dashboard() {
         </dl>
       </header>
 
-
+      <WorkloadChart activity={d} />
 
       <div className={styles.workarea}>
         <div className={styles.queueColumn}>
@@ -263,8 +263,6 @@ export function Dashboard() {
           </section>
         </aside>
       </div>
-
-      <WorkloadChart activity={d} />
     </div>
   );
 }

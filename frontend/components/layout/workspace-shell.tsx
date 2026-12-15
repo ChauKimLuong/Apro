@@ -4,10 +4,10 @@ import NotificationMenu from './notification-menu';
 import ThemeToggle from './theme-toggle';
 import './workspace-shell.css';
 import '../shared/workspace-list.css';
+import AproLogo from '@/components/shared/apro-logo';
 import { can } from '@/features/permissions/can';
 import {
   TbChevronRight,
-  TbCloud,
   TbMenu2,
   TbLayoutSidebarLeftCollapse,
   TbLayoutSidebarLeftExpand,
@@ -88,9 +88,9 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   }, [mobile]);
   useEffect(() => {
     try {
-      setCollapsed(path === '/workflows' || path.startsWith('/forms/') || localStorage.getItem('orva:sidebar-collapsed') === 'true');
+      setCollapsed(localStorage.getItem('orva:sidebar-collapsed') === 'true');
     } catch {}
-  }, [path]);
+  }, []);
   function toggleCollapsed() {
     const next = !collapsed;
     setCollapsed(next);
@@ -105,10 +105,13 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   if (!session) return null;
   const actor = session.actor;
   const allowed = (permission?: string) => !permission || can(actor, permission);
-  const navItems = navigation.flatMap((g) => g.items);
+  const navItems = navigation.flatMap((g) =>
+    g.items.map((item) => ({ ...item, group: g.breadcrumb })),
+  );
   const active = navItems
     .filter((n) => path === n.path || path.startsWith(n.path + '/'))
     .sort((a, b) => b.path.length - a.path.length)[0];
+  const section = active?.group || 'Không gian làm việc';
   const current =
     active?.label ||
     (path === '/notifications'
@@ -155,11 +158,9 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
         >
           <div className="sidebar-heading">
             <Link href="/dashboard" className="brand" aria-label="Apro · Tổng quan" title="Apro">
-              <span className="brand-mark">
-                O<span />
-              </span>
+              <AproLogo className="brand-mark" />
               <span className="sidebar-label brand-type">
-                <span className="brand-name">Apro <TbCloud size={16} aria-hidden="true" /></span>
+                <span className="brand-name">Apro</span>
                 <span className="brand-subtitle">Approval Workspace</span>
               </span>
             </Link>
@@ -227,7 +228,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
                 <TbMenu2 size={22} />
               </button>
               <nav className="breadcrumb" aria-label="Vị trí hiện tại">
-                <span>Không gian làm việc</span>
+                <span>{section}</span>
                 <TbChevronRight size={14} aria-hidden="true" />
                 <b aria-current="page">{current}</b>
               </nav>
@@ -250,8 +251,8 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
             {content}
           </main>
           <footer className="app-footer">
-            <span>Apro · Hệ thống phê duyệt nội bộ</span>
-            <span>Rõ ràng trong từng quyết định</span>
+            <span>Apro</span>
+            <span>HCM-UTE</span>
           </footer>
         </div>
       </div>

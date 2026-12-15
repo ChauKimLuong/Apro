@@ -1,8 +1,8 @@
 .not-found-page { min-height: 100dvh; display: flex; flex-direction: column; padding: 32px clamp(24px, 5vw, 72px); background: var(--bg); }
-.not-found-brand { color: var(--text); font-size: 27px; font-weight: 700; letter-spacing: -.9px; }
-.not-found-brand > span { color: var(--primary); }
+.not-found-brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-family: var(--font-display); font-size: 27px; font-weight: 700; letter-spacing: -.9px; }
+.not-found-brand-mark { width: 40px; height: 40px; flex: none; }
 .not-found-content { width: 100%; max-width: 550px; margin: auto; padding: 48px 0 64px; text-align: center; }
-.not-found-code { display: inline-flex; position: relative; color: var(--border-strong); font-size: clamp(100px, 18vw, 156px); font-weight: 700; line-height: 1; letter-spacing: -8px; padding-right: 8px; margin-bottom: 38px; }
+.not-found-code { display: inline-flex; position: relative; color: var(--border-strong); font-family: var(--font-display); font-size: clamp(100px, 18vw, 156px); font-weight: 700; line-height: 1; letter-spacing: -8px; padding-right: 8px; margin-bottom: 38px; }
 .not-found-code > span { position: absolute; display: grid; place-items: center; width: 52px; height: 52px; right: -10px; bottom: -8px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); color: var(--primary); font-size: 26px; }
 .not-found-eyebrow { color: var(--primary); font-size: 11px; font-weight: 600; letter-spacing: 1.6px; margin-bottom: 14px; }
 .not-found-content h1 { color: var(--text); font-size: clamp(24px, 3.3vw, 32px); font-weight: 600; line-height: 1.45; letter-spacing: -.8px; text-wrap: balance; }

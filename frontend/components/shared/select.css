@@ -1,0 +1,62 @@
+@media screen {
+  @supports (appearance: base-select) and selector(::picker(select)) {
+    select:not([multiple], [size]:not([size='1'])) {
+      appearance: base-select;
+      align-items: center;
+    }
+
+    select::picker(select) {
+      appearance: base-select;
+      max-inline-size: calc(100dvw - 16px);
+      max-block-size: min(19rem, 50dvh);
+      margin-block: 6px;
+      padding: 5px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      border: 1px solid var(--cloud-border, var(--border));
+      border-radius: var(--cloud-control-radius, 14px);
+      background: var(--cloud-panel, var(--surface));
+      color: var(--text);
+      box-shadow: var(--cloud-shadow, 0 12px 32px -18px #2b66a75c);
+      font: inherit;
+    }
+
+    select::picker-icon {
+      color: var(--muted);
+    }
+
+    select:open::picker-icon {
+      rotate: 180deg;
+    }
+
+    select:where(:not([multiple], [size]:not([size='1']))) option {
+      min-block-size: 36px;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+
+      &:checked {
+        background: var(--cloud-accent, var(--surface-hover));
+        color: var(--primary);
+        font-weight: 600;
+      }
+
+      &:not(:disabled, :checked):is(:hover, :focus-visible) {
+        background: var(--surface-hover);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+      }
+
+      &::checkmark {
+        order: 1;
+        margin-inline-start: auto;
+        color: var(--primary);
+      }
+    }
+  }
+}

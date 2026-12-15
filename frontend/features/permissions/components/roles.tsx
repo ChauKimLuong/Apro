@@ -348,7 +348,14 @@ export function Roles() {
                               <div className="person-cell">
                                 <Avatar name={row.assignment.full_name} small />
                                 <div>
-                                  <b>{row.assignment.full_name}</b> <small>{row.assignment.employeeCode}</small>
+                                  <span className="person-name-row">
+                                    <b>{row.assignment.full_name}</b>
+                                    {row.assignment.employeeCode && (
+                                      <span className="person-code">
+                                        {row.assignment.employeeCode}
+                                      </span>
+                                    )}
+                                  </span>
                                   <span className="subtext">{row.assignment.position_name}</span>
                                   <span className="subtext">{row.assignment.unit_name}</span>
                                 </div>
@@ -388,7 +395,7 @@ export function Roles() {
                               {['active', 'scheduled'].includes(rowStatus) && (
                                 <button
                                   type="button"
-                                  className="text-link danger-text roles-revoke"
+                                  className="button small-button danger-outline roles-revoke"
                                   disabled={action.busy || ownAdmin}
                                   title={
                                     ownAdmin

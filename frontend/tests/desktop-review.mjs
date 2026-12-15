@@ -27,7 +27,8 @@ try {
     try {
       await path('/forgot-password');
       await page.getByRole('heading',{name:'Đặt lại mật khẩu'}).waitFor();
-      assert.equal(await page.locator('form.auth-form').count(),0);
+      await button('Gửi mã đặt lại',page.locator('form')).waitFor();
+      assert.equal(await button('Đăng nhập',page.locator('form')).count(),0);
       await path('/login');
       await page.getByLabel('Email công việc').fill('an@example.test');
       await page.getByPlaceholder('Nhập mật khẩu').fill(process.env.SEED_PROVISIONING_PASSWORD);
@@ -36,7 +37,7 @@ try {
       await path('/people');
       const dung=page.locator('tbody tr').filter({hasText:'dung@example.test'}).first();
       await dung.waitFor();
-      const employeeCode=await dung.locator('.mono').innerText();
+      const employeeCode=await dung.locator('.person-code').innerText();
       assert.match(employeeCode,/^\d{6}D\d*$/);
       const search=page.getByPlaceholder(/Mã nhân viên/).first();
       for(const query of [employeeCode.toLowerCase(),'dung','dung@example.test']) {

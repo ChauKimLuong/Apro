@@ -1,7 +1,8 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { TbBell, TbX } from 'react-icons/tb';
+import { TbAlertTriangle, TbBell } from 'react-icons/tb';
+import { Toast } from '@/components/shared';
 import { api } from '@/lib/api/client';
 import { useSession } from '@/features/auth/hooks/use-session';
 import {requestReference} from '@/features/requests/api';
@@ -121,24 +122,37 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
     setNoticeError('');
     setQueue((previous) => previous.filter((item) => item.id !== noticeId));
   }, [noticeId]);
-  useEffect(() => {
-    if (!noticeId) return;
-    const timer = setTimeout(dismiss, 8000);
-    return () => clearTimeout(timer);
-  }, [noticeId, dismiss]);
 
   return (
     <NotificationsContext.Provider value={{ data, unread, loading, error, reload, markRead, open }}>
       {children}
       {notice && (
-        <aside className="toast no-print" aria-label="Thông báo duyệt mới" data-notification-id={notice.id}>
-          <TbBell size={21} aria-hidden="true" />
-          <span role="status">{noticeError || notice.title}</span>
-          <button type="button" onClick={() => void open(notice).then(dismiss).catch((failure: Error) => setNoticeError(failure.message))}>
-            Xem nhiệm vụ
-          </button>
-          <button type="button" aria-label="Đóng thông báo duyệt" onClick={dismiss}><TbX /></button>
-        </aside>
+        <Toast
+          key={notice.id}
+          as="aside"
+          ariaLabel="Thông báo duyệt mới"
+          dataNotificationId={notice.id}
+          tone={noticeError ? 'warning' : 'info'}
+          icon={noticeError ? <TbAlertTriangle size={22} /> : <TbBell size={22} />}
+          duration={8000}
+          closeLabel="Đóng thông báo duyệt"
+          onClose={dismiss}
+          action={
+            <button
+              type="button"
+              className="app-toast-action"
+              onClick={() =>
+                void open(notice)
+                  .then(dismiss)
+                  .catch((failure: Error) => setNoticeError(failure.message))
+              }
+            >
+              Xem nhiệm vụ
+            </button>
+          }
+        >
+          {noticeError || notice.title}
+        </Toast>
       )}
     </NotificationsContext.Provider>
   );

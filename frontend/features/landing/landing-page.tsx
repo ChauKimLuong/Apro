@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import AproLogo from '@/components/shared/apro-logo';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import ParticleHeading from './particle-heading';
 import MagneticLink from './magnetic-link';
@@ -20,11 +21,8 @@ import {
   TbHistory,
   TbListDetails,
   TbMail,
-  TbShieldCheck,
   TbX,
 } from 'react-icons/tb';
-import '@fontsource-variable/manrope';
-import '@fontsource-variable/inter';
 import './landing.css';
 import './landing-shell.css';
 
@@ -56,19 +54,16 @@ const stages = [
     title: 'Thiết kế biểu mẫu',
     text: 'Chọn trường thông tin, sắp xếp nội dung và đặt các trường bắt buộc. Mỗi nghiệp vụ có một biểu mẫu phù hợp.',
     screen: 'form-builder',
-    windowLabel: 'biểu mẫu',
   },
   {
     title: 'Thiết lập đường phê duyệt',
     text: 'Nối các bước xử lý, chỉ định người phụ trách và điều kiện chuyển bước trước khi đưa vào sử dụng.',
     screen: 'workflow',
-    windowLabel: 'quy trình',
   },
   {
     title: 'Vận hành và giám sát',
     text: 'Theo dõi trạng thái, thời hạn và lịch sử xử lý. Biết yêu cầu đang ở bước nào và ai đang phụ trách.',
     screen: 'dashboard',
-    windowLabel: 'tổng quan',
   },
 ] as const;
 
@@ -79,15 +74,7 @@ function isWorkflowPinned(panel: HTMLElement | null) {
 function Brand() {
   return (
     <span className="lp-brand">
-      <svg className="lp-orva-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <rect width="48" height="48" rx="13" fill="#173453" />
-        <path
-          d="M33 24c0 7-3.6 11-10 11s-10-4-10-11 3.6-11 10-11 10 4 10 11Z"
-          stroke="white"
-          strokeWidth="5"
-        />
-        <rect x="30" y="30" width="10" height="10" rx="3" fill="#75CCD3" />
-      </svg>
+      <AproLogo className="lp-brand-mark" />
       <span className="lp-brand-type">
         <strong>Apro</strong>
         <small>APPROVAL WORKSPACE</small>
@@ -475,22 +462,16 @@ export default function LandingPage() {
                 </span>
               </div>
               <div className="lp-stage-preview">
-                <div className="lp-window-bar">
+                <div className="lp-window-bar" aria-hidden="true">
                   <div>
                     <i />
                     <i />
                     <i />
                   </div>
-                  <span>Apro / {currentStage.windowLabel}</span>
-                  <TbShieldCheck />
                 </div>
                 <div className="lp-stage-content" key={activeStage}>
                   <SystemScreenshot screen={currentStage.screen} />
                 </div>
-                <span className="lp-preview-label">
-                  <span />
-                  Ảnh chụp từ hệ thống · {currentStage.title}
-                </span>
               </div>
             </div>
           </div>

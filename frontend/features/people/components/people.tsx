@@ -40,6 +40,28 @@ const currentRoles = (roles: any[] = []) =>
       (!role.valid_until || new Date(role.valid_until) > new Date()),
   );
 
+function AccountAccessLinks() {
+  const isLocal =
+    typeof window !== 'undefined' &&
+    ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
+
+  return (
+    <div className="directory-account-links">
+      <Link className="text-link" href="/login" target="_blank" rel="noreferrer">
+        Trang đăng nhập
+      </Link>
+      <Link className="text-link" href="/forgot-password" target="_blank" rel="noreferrer">
+        Quên mật khẩu
+      </Link>
+      {isLocal && (
+        <a className="text-link" href="http://127.0.0.1:8025" target="_blank" rel="noreferrer">
+          Mở hộp thư Mailpit
+        </a>
+      )}
+    </div>
+  );
+}
+
 export function People() {
   const { actor, confirm } = useSession();
   const people = useResource<any[]>(can(actor, 'ROLE_ASSIGN') ? 'people-with-roles' : 'people', loadPeople),
@@ -54,6 +76,10 @@ export function People() {
     [selectedId, setSelectedId] = useState<string | null>(null),
     [mode, setMode] = useState<string | null>(null),
     [form, setForm] = useState<any>({});
+  const [createdAccount, setCreatedAccount] = useState<{
+    email: string;
+    emailDelivery: 'SENT' | 'FAILED';
+  } | null>(null);
   const selected = people.data?.find((p) => p.id === selectedId),
     editable = can(actor, 'USER_UPDATE');
   const query = normalizeSearchText(search.trim());
@@ -112,7 +138,7 @@ export function People() {
           className="button primary"
           onClick={() => {
             action.setError('');
-            setForm({ fullName: '', email: '', password: '' });
+            setForm({ fullName: '', email: '' });
             setMode('new');
           }}
         >
@@ -232,7 +258,12 @@ export function People() {
                           >
                             <Avatar name={p.full_name} />
                             <div>
-                              <b>{p.full_name}</b> <small className="mono">{p.employee_code}</small>
+                              <span className="person-name-row">
+                                <b>{p.full_name}</b>
+                                {p.employee_code && (
+                                  <span className="person-code">{p.employee_code}</span>
+                                )}
+                              </span>
                               <span className="subtext">{p.email}</span>
                             </div>
                           </button>
@@ -255,13 +286,22 @@ export function People() {
                         <td>{a?.manager_name || <span className="muted">—</span>}</td>
                         <td>
                           <div className="tag-wrap">
-                            {roles.length > 2 && <small title={roles.map((r:any)=>r.name).join(", ")}>+{roles.length-2} vai trò</small>}
                             {roles.length ? (
-                              roles.slice(0, 2).map((r: any) => (
-                                <span className="tag" key={r.id}>
-                                  {r.name}
-                                </span>
-                              ))
+                              <>
+                                {roles.slice(0, 2).map((r: any) => (
+                                  <span className="tag" key={r.id}>
+                                    {r.name}
+                                  </span>
+                                ))}
+                                {roles.length > 2 && (
+                                  <span
+                                    className="tag tag-more"
+                                    title={roles.map((r: any) => r.name).join(', ')}
+                                  >
+                                    +{roles.length - 2} vai trò
+                                  </span>
+                                )}
+                              </>
                             ) : (
                               <span className="muted">Chưa có vai trò</span>
                             )}
@@ -298,11 +338,22 @@ export function People() {
             onSubmit={async (e) => {
               e.preventDefault();
               await action.run(async () => {
-                const result = await api('users', 'POST', { fullName: form.fullName, email: form.email, organizationalUnitId: form.unitId, positionId: form.positionId });
+                const result = await api<{
+                  data: { email: string };
+                  emailDelivery: 'SENT' | 'FAILED';
+                }>('users', 'POST', {
+                  fullName: form.fullName,
+                  email: form.email,
+                  organizationalUnitId: form.unitId,
+                  positionId: form.positionId,
+                });
                 people.reload();
                 setMode(null);
-                if (result.emailDelivery === 'FAILED') throw new Error('Đã tạo tài khoản, nhưng chưa gửi được email cấp mật khẩu.');
-              }, 'Đã tạo tài khoản và phân công chính.');
+                setCreatedAccount({
+                  email: result.data.email,
+                  emailDelivery: result.emailDelivery,
+                });
+              });
             }}
           >
             <label className="field-label">
@@ -346,6 +397,26 @@ export function People() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+      {createdAccount && (
+        <Modal title="Tài khoản đã được tạo" onClose={() => setCreatedAccount(null)}>
+          <div className="directory-account-access">
+            <p>
+              Email đăng nhập <strong>{createdAccount.email}</strong>
+            </p>
+            {createdAccount.emailDelivery === 'SENT' ? (
+              <p>Mật khẩu tạm đã được gửi đến email này và có hiệu lực trong 24 giờ.</p>
+            ) : (
+              <ErrorBox message="Chưa gửi được thư cấp mật khẩu. Khi dịch vụ email hoạt động lại, dùng Quên mật khẩu để đặt mật khẩu mới." />
+            )}
+            <AccountAccessLinks />
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="button" onClick={() => setCreatedAccount(null)}>
+              Xong
+            </button>
+          </div>
         </Modal>
       )}
       {(mode === 'assignment' || mode === 'transfer') && (
@@ -434,11 +505,26 @@ export function People() {
             <div className="profile-heading">
               <Avatar name={selected.full_name} />
               <div>
-                <h2>{selected.full_name}</h2>
-                <p><b>{selected.employee_code}</b> · {selected.email}</p>
+                <div className="person-name-row">
+                  <h2>{selected.full_name}</h2>
+                  {selected.employee_code && (
+                    <span className="person-code">{selected.employee_code}</span>
+                  )}
+                </div>
+                <p>{selected.email}</p>
               </div>
               <Badge status={selected.status} />
             </div>
+            {selected.status === 'ACTIVE' && (
+              <section className="directory-account-access directory-profile-access">
+                <h3>Thông tin đăng nhập</h3>
+                <p>
+                  Dùng email trong hồ sơ để đăng nhập. Mật khẩu tạm được gửi qua email khi cấp tài
+                  khoản. Dùng Quên mật khẩu nếu chưa nhận được thư hoặc mật khẩu tạm đã hết hạn.
+                </p>
+                <AccountAccessLinks />
+              </section>
+            )}
             <div className="section-heading">
               <h3>Lịch sử phân công</h3>
               {editable && (
@@ -450,59 +536,87 @@ export function People() {
             </div>
             {selected.assignments.length ? (
               <div className="directory-assignment-list employee-history">
-                {selected.assignments.map((a: any) => (
-                  <div className="assignment-card" key={a.id}>
-                    <div className="section-heading">
-                      <div>
-                        <b>{a.position_name}</b>
-                        <p>{a.unit_name}</p>
+                {selected.assignments.map((a: any) => {
+                  const assignedRoles = currentRoles(a.roles);
+                  const canEditAssignment = editable && activeAssignment(a);
+                  const canEndAssignment = canEditAssignment && !a.is_primary;
+                  return (
+                    <div className="assignment-card" key={a.id}>
+                      <div className="section-heading">
+                        <div>
+                          <b>{a.position_name}</b>
+                          <p>{a.unit_name}</p>
+                        </div>
+                        <Badge status={activeAssignment(a) ? 'ACTIVE' : 'INACTIVE'} />
                       </div>
-                      <Badge status={activeAssignment(a) ? 'ACTIVE' : 'INACTIVE'} />
+                      <div className="assignment-card-meta">
+                        <p className="muted">
+                          Quản lý: {a.manager_name || 'Không có'} ·{' '}
+                          {a.is_primary ? 'Phân công chính' : 'Kiêm nhiệm'}
+                        </p>
+                        <p className="subtext">
+                          {fmtDate(a.started_at)} → {a.ended_at ? fmtDate(a.ended_at) : 'Hiện tại'}
+                        </p>
+                      </div>
+                      {assignedRoles.length > 0 ? (
+                        <div className="tag-wrap">
+                          {assignedRoles.map((r: any) => (
+                            <span className="tag" key={r.id}>
+                              {r.name}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="assignment-card-empty muted">Chưa có vai trò</p>
+                      )}
+                      {canEditAssignment && (
+                        <div className="assignment-card-actions">
+                          <button
+                            type="button"
+                            className="button small-button"
+                            onClick={() => {
+                              action.setError('');
+                              setForm({
+                                assignmentId: a.id,
+                                userId: selected.user_id,
+                                unitId: a.unit_id,
+                                positionId: a.position_id,
+                                previousUnitId: a.unit_id,
+                                previousPositionId: a.position_id,
+                                managerAssignmentId: a.manager_assignment_id ?? '',
+                                isPrimary: a.is_primary,
+                              });
+                              setMode('transfer');
+                            }}
+                          >
+                            Sửa phân công
+                          </button>
+                          {canEndAssignment && (
+                            <button
+                              type="button"
+                              className="button small-button danger-outline"
+                              disabled={action.busy}
+                              onClick={async () => {
+                                if (
+                                  await confirm(
+                                    'Kết thúc phân công?',
+                                    'Quyền gắn với phân công này sẽ được thu hồi. Lịch sử hồ sơ được giữ nguyên.',
+                                  )
+                                )
+                                  action.run(async () => {
+                                    await api('employee-assignments/' + a.id + '/end', 'PATCH');
+                                    people.reload();
+                                  }, 'Đã kết thúc phân công.');
+                              }}
+                            >
+                              Kết thúc phân công
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <p className="muted">
-                      Quản lý: {a.manager_name || 'Không có'} ·{' '}
-                      {a.is_primary ? 'Phân công chính' : 'Kiêm nhiệm'}
-                    </p>
-                    <p className="subtext">
-                      {fmtDate(a.started_at)} → {a.ended_at ? fmtDate(a.ended_at) : 'Hiện tại'}
-                    </p>
-                    <div className="tag-wrap">
-                      {currentRoles(a.roles).map((r: any) => (
-                        <span className="tag" key={r.id}>
-                          {r.name}
-                        </span>
-                      ))}
-                    </div>
-                    {editable && activeAssignment(a) && (
-                      <button type="button" className="button small-button" onClick={() => {
-                        action.setError('');
-                        setForm({ assignmentId: a.id, userId: selected.user_id, unitId: a.unit_id, positionId: a.position_id,
-                          previousUnitId: a.unit_id, previousPositionId: a.position_id, managerAssignmentId: a.manager_assignment_id ?? '', isPrimary: a.is_primary });
-                        setMode('transfer');
-                      }}>Sửa phân công</button>
-                    )}
-                    {editable && !a.is_primary && activeAssignment(a) && (
-                      <button
-                        className="text-link danger-text"
-                        disabled={action.busy}
-                        onClick={async () => {
-                          if (
-                            await confirm(
-                              'Kết thúc phân công?',
-                              'Quyền gắn với phân công này sẽ được thu hồi. Lịch sử hồ sơ được giữ nguyên.',
-                            )
-                          )
-                            action.run(async () => {
-                              await api('employee-assignments/' + a.id + '/end', 'PATCH');
-                              people.reload();
-                            }, 'Đã kết thúc phân công.');
-                        }}
-                      >
-                        Kết thúc phân công
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <Empty
@@ -514,7 +628,8 @@ export function People() {
             <div className="modal-actions employee-actions">
               {editable && (
                 <button
-                  className="button danger-outline"
+                  type="button"
+                  className="button danger-outline profile-status-action"
                   disabled={action.busy || selected.id === actor.userId}
                   onClick={async () => {
                     const status = selected.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
@@ -536,14 +651,14 @@ export function People() {
                   {selected.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở tài khoản'}
                 </button>
               )}
+              <button type="button" className="button" onClick={() => setMode(null)}>
+                Đóng hồ sơ
+              </button>
               {can(actor, 'ROLE_ASSIGN') && (
                 <Link className="button primary" href={'/roles?employee=' + encodeURIComponent(selected.employee_code)}>
                   Quản lý vai trò <ArrowRight size={17} />
                 </Link>
               )}
-              <button type="button" className="button" onClick={() => setMode(null)}>
-                Đóng hồ sơ
-              </button>
             </div>
           </div>
         </Modal>

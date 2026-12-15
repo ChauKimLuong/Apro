@@ -81,8 +81,6 @@
   background: #edf4ff;
 }
 .roles-page .roles-revoke {
-  min-height: 40px;
-  padding: 8px 4px;
   white-space: nowrap;
 }
 .roles-catalog {
@@ -173,7 +171,7 @@
 }
 .roles-code {
   display: block;
-  font-family: Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--muted);
   overflow-wrap: anywhere;

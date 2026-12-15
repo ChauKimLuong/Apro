@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AproLogo from '@/components/shared/apro-logo';
 import { TbArrowUpRight, TbMail, TbMapPin } from 'react-icons/tb';
 import { developers, school } from './team';
 
@@ -10,11 +11,7 @@ export default function ContactFooter() {
           <div className="lp-footer-main">
             <div className="lp-footer-about">
               <Link href="/" className="lp-footer-wordmark" aria-label="Apro — Trang chủ">
-                <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-                  <rect width="48" height="48" rx="13" fill="#234b71" />
-                  <path d="M33 24c0 7-3.6 11-10 11s-10-4-10-11 3.6-11 10-11 10 4 10 11Z" stroke="#fff" strokeWidth="5" />
-                  <rect x="30" y="30" width="10" height="10" rx="3" fill="#75CCD3" />
-                </svg>
+                <AproLogo className="lp-footer-brand-mark" />
                 Apro
               </Link>
               <p>Biểu mẫu, phê duyệt và theo dõi yêu cầu nội bộ trong một không gian làm việc.</p>

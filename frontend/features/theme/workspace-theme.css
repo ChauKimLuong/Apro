@@ -9,16 +9,35 @@
 @media screen {
   html[data-theme='dark'] {
     color-scheme: dark;
-    --bg: #0d1522;
-    --surface: #151f2e;
-    --surface-subtle: #1b283b;
-    --surface-hover: #24344b;
-    --text: #e6edf7;
-    --muted: #a2b1c6;
-    --primary: #8bb5ff;
-    --border: #2d3c52;
-    --border-strong: #425570;
-    --chart-grid: #2b3c55;
+    --bg-canvas: #191d24;
+    --bg-sidebar: #1f242d;
+    --bg-card: #242a35;
+    --bg-card-inner: #2c3340;
+    --bg-hover: #353e4e;
+    --bg-active-nav: rgb(136 192 208 / 16%);
+    --border-subtle: rgb(236 239 244 / 7%);
+    --border-card: rgb(236 239 244 / 10%);
+    --border-active: rgb(136 192 208 / 40%);
+    --text-primary: #eceff4;
+    --text-secondary: #a7b1c2;
+    --text-muted: #7b869b;
+    --accent: #5e81ac;
+    --accent-hover: #4c6b91;
+    --accent-soft: rgb(136 192 208 / 15%);
+    --accent-text: #88c0d0;
+    --cloud-wave: rgb(136 192 208 / 10%);
+    --card-shadow: 0 8px 22px -6px rgb(10 14 20 / 45%);
+    --chart-grid: rgb(236 239 244 / 8%);
+
+    --bg: var(--bg-canvas);
+    --surface: var(--bg-card);
+    --surface-subtle: var(--bg-card-inner);
+    --surface-hover: var(--bg-hover);
+    --text: var(--text-primary);
+    --muted: var(--text-secondary);
+    --primary: var(--accent-text);
+    --border: var(--border-card);
+    --border-strong: var(--border-active);
     --green: #77d6aa;
     --red: #ffa4a4;
     --warning-bg: #382b18;
@@ -63,30 +82,37 @@
     color: var(--text);
   }
   html[data-theme='dark']
-    :is(input, textarea, select):not(.paper *, .builder-sheet *, .studio-preview-form *) {
+    :is(input, textarea, select):not(.paper *, .builder-sheet *, .studio-preview-form *, .auth-screen *) {
     background: var(--surface);
     color: var(--text);
-    border-color: var(--border-strong);
+    border-color: var(--border);
   }
-  html[data-theme='dark'] :is(input, textarea, select):disabled {
+  html[data-theme='dark'] :is(
+    :is(input, textarea, select):not(.paper *, .builder-sheet *, .studio-preview-form *, .auth-screen *):is(:focus, :open),
+    .search.filter-search:focus-within
+  ) {
+    border-color: var(--border-active);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  html[data-theme='dark'] .search.filter-search input:focus {
+    box-shadow: none;
+  }
+  html[data-theme='dark'] :is(input, textarea, select):not(.auth-screen *):disabled {
     background: var(--surface-subtle);
     color: var(--muted);
   }
-  html[data-theme='dark'] :is(input, textarea)::placeholder {
-    color: #91a2ba;
+  html[data-theme='dark'] :is(input, textarea):not(.auth-screen *)::placeholder {
+    color: var(--muted);
   }
-  html[data-theme='dark'] :is(.button, .icon-button, .pg-n, .pg-ar) {
+  html[data-theme='dark'] :is(.button, .icon-button, .pg-n, .pg-ar):not(.auth-screen *) {
     color: var(--text);
     background-color: var(--surface);
     border-color: var(--border);
   }
-  html[data-theme='dark'] :is(.button.primary, .directory-tabs button[aria-pressed='true']) {
-    background: #2563eb;
-    border-color: #2563eb;
+  html[data-theme='dark'] .button.primary:not(.auth-screen *) {
+    background: var(--accent);
+    border-color: var(--accent);
     color: white;
-  }
-  html[data-theme='dark'] .button.primary:hover:not(:disabled) {
-    background: #1d4ed8;
   }
   html[data-theme='dark'] :is(.button.danger, .danger-outline, .account-menu-logout) {
     color: var(--red);
@@ -97,14 +123,15 @@
     ) {
     background-color: var(--surface-hover);
   }
-  html[data-theme='dark'] .button.primary:hover:not(:disabled) {
-    background-color: #1d4ed8;
+  html[data-theme='dark'] .button.primary:hover:not(:disabled, .auth-screen *) {
+    background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
   }
   html[data-theme='dark']
     :is(
       .directory-tabs,
       .wf-inspector-tabs,
-      .info-banner,
+      .info-banner:not(.auth-screen *),
       .document-preview-modes,
       .request-compose-bar,
       .workflow-step-item,
@@ -118,7 +145,7 @@
   }
   html[data-theme='dark'] .wf-step-navigation button.is-active {
     color: var(--primary);
-    background: #20385c;
+    background: var(--accent-soft);
   }
   html[data-theme='dark']
     :is(
@@ -153,6 +180,11 @@
     background: var(--surface-hover);
     color: var(--primary);
   }
+  html[data-theme='dark'] .directory-tabs button[aria-pressed='true'] {
+    background: var(--accent-soft);
+    border-color: var(--border-active);
+    color: var(--accent-text);
+  }
   html[data-theme='dark'] .account-menu-logout:hover {
     background: #3e252c;
     color: var(--red);
@@ -185,7 +217,7 @@
     background-color: var(--bg);
   }
   html[data-theme='dark'] :is(.account-popover, .notification-menu-panel, .modal, .form-card-menu) {
-    box-shadow: 0 16px 44px #0005;
+    box-shadow: var(--card-shadow);
   }
   html[data-theme='dark'] .account-trigger[aria-expanded='true'] .avatar {
     box-shadow:
@@ -193,17 +225,17 @@
       0 0 0 4px var(--primary);
   }
   html[data-theme='dark'] :is(.table-icon, .empty-icon) {
-    background: #243a58;
-    color: #bdd5fc;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   html[data-theme='dark'] .avatar {
-    background: #e8effa;
-    color: #335886;
+    background: var(--surface-subtle);
+    color: var(--text);
     border-color: var(--surface);
     box-shadow: 0 0 0 1px var(--border-strong);
   }
   html[data-theme='dark'] .notification-menu-count {
-    background: #2563eb;
+    background: var(--accent);
     color: white;
     border-color: var(--surface);
   }
@@ -213,8 +245,7 @@
     color: var(--primary);
   }
   html[data-theme='dark'] .directory-tabs button[aria-pressed='true']:hover {
-    background: #1d4ed8;
-    color: white;
+    background: var(--surface-hover);
   }
   html[data-theme='dark'] .timeline blockquote {
     background: var(--surface-subtle);
@@ -250,13 +281,13 @@
       .notice-icon,
       .notification-menu-icon
     ) {
-    background: #203657;
-    color: #b1ceff;
+    background: var(--accent-soft);
+    color: var(--accent-text);
     border-color: var(--border);
   }
   html[data-theme='dark'] .directory-tabs button[aria-pressed='true'] .directory-tab-count {
-    background: #173f9b;
-    color: white;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   html[data-theme='dark'] .directory-tabs button:not([aria-pressed='true']) .directory-tab-count {
     background: var(--surface-hover);
@@ -266,7 +297,7 @@
     scrollbar-color: var(--border-strong) transparent;
   }
   html[data-theme='dark'] .notification-menu-item.is-unread {
-    background: #203657;
+    background: var(--accent-soft);
   }
   html[data-theme='dark'] .profile-heading {
     background: var(--surface-subtle);
@@ -280,7 +311,6 @@
   }
   html[data-theme='dark']
     :is(
-      .form-card-identifiers span,
       .metrics-kpi strong,
       .metrics-date-field > label,
       .metrics-range-caption b,
@@ -302,7 +332,7 @@
       .roles-list > button[aria-pressed='true'],
       .roles-list > button[aria-pressed='true'] .roles-symbol
     ) {
-    background: #203657;
+    background: var(--accent-soft);
     color: var(--primary);
     border-color: var(--border-strong);
   }
@@ -315,10 +345,11 @@
     color: var(--primary);
     border-color: var(--border);
   }
-  html[data-theme='dark'] .date-picker-days > button[aria-pressed='true'] {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: white;
+  html[data-theme='dark']
+    :is(.date-picker-days > button[aria-pressed='true'], .time-picker-options > button[aria-selected='true']) {
+    background: var(--accent-soft);
+    border-color: var(--border-active);
+    color: var(--accent-text);
   }
   html[data-theme='dark'] .document-canvas {
     background: var(--bg);
@@ -346,8 +377,7 @@
       .roles-duplicate,
       .form-card-feedback,
       .request-compose-returned,
-      .metrics-draft-range,
-      .workflow-catalog-note.has-draft
+      .metrics-draft-range
     ) {
     color: #f5ca7d;
   }
@@ -356,8 +386,8 @@
   }
   html[data-theme='dark']
     :is(.roles-status.scheduled, .operation-status.scheduled, .operation-status.waiting) {
-    background: #203657;
-    color: #b1ceff;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   html[data-theme='dark']
     :is(
@@ -436,8 +466,8 @@
     background: var(--surface-hover);
   }
   html[data-theme='dark'] .wf-node-icon {
-    background: #203657;
-    color: #b1ceff;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   html[data-theme='dark'] :is(.wf-node-start, .wf-node-end) .wf-node-icon {
     background: #193b30;
@@ -492,14 +522,14 @@
     background: #3d301d;
     color: #f5ca7d;
   }
-  html[data-theme='dark'] :is(.badge.rejected, .badge.locked, .error-box) {
+  html[data-theme='dark'] :is(.badge.rejected, .badge.locked, .error-box:not(.auth-screen *)) {
     background: #3e252c;
     color: #ffb1b1;
     border-color: #78414d;
   }
   html[data-theme='dark'] :is(.badge.draft, .badge.running) {
-    background: #203657;
-    color: #b1ceff;
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   html[data-theme='dark'] .success-box {
     background: #193b30;
@@ -520,14 +550,14 @@
     border-color: var(--border);
   }
   html[data-theme='dark'] .react-flow {
-    --xy-background-color: #111c2b;
-    --xy-node-background-color: #1b283b;
-    --xy-node-color: #e6edf7;
-    --xy-controls-button-background-color: #1b283b;
-    --xy-controls-button-background-color-hover: #24344b;
-    --xy-controls-button-color: #e6edf7;
-    --xy-controls-button-border-color: #2d3c52;
-    --xy-minimap-background-color: #151f2e;
+    --xy-background-color: var(--bg);
+    --xy-node-background-color: var(--surface-subtle);
+    --xy-node-color: var(--text);
+    --xy-controls-button-background-color: var(--surface-subtle);
+    --xy-controls-button-background-color-hover: var(--surface-hover);
+    --xy-controls-button-color: var(--text);
+    --xy-controls-button-border-color: var(--border);
+    --xy-minimap-background-color: var(--surface);
   }
   html[data-theme='dark'] :is(.paper, .builder-sheet, .studio-preview-form) {
     color-scheme: light;

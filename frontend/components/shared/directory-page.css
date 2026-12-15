@@ -121,6 +121,28 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.person-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  line-height: 1.35;
+}
+.person-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--cloud-tint, #f3f6fb);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
 .directory-results :is(.avatar, .table-icon) {
   flex-shrink: 0;
 }
@@ -161,7 +183,20 @@
   font-size: 12px;
 }
 .directory-results .tag-wrap {
-  max-width: 250px;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+}
+.directory-results .tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tag.tag-more {
+  border-color: color-mix(in srgb, var(--primary) 24%, var(--border));
+  background: var(--cloud-tint, #edf4ff);
+  color: var(--primary);
+  font-weight: 600;
 }
 .directory-results .empty {
   padding: 56px 24px;
@@ -192,15 +227,47 @@
   gap: 10px;
 }
 .directory-person-profile .profile-heading {
-  padding: 18px;
+  padding: 16px 18px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: #f7faff;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 .directory-person-profile .profile-heading > div {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.directory-person-profile .profile-heading .person-name-row {
+  gap: 6px 10px;
+}
+.directory-account-access {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.directory-account-access :is(h3, p) {
+  margin: 0;
+}
+.directory-account-access :is(h3, strong) {
+  color: var(--text);
+}
+.directory-account-access h3 {
+  font-size: 15px;
+}
+.directory-account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.directory-profile-access {
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border: 1px solid var(--cloud-border, var(--border));
+  border-radius: var(--cloud-control-radius, 10px);
+  background: var(--cloud-panel, var(--surface));
 }
 .directory-person-profile .section-heading {
   gap: 12px;
@@ -210,15 +277,16 @@
 }
 .directory-assignment-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 14px;
   margin-top: 14px;
 }
 .directory-assignment-list .assignment-card {
   display: flex;
   flex-direction: column;
+  gap: 12px;
   margin: 0;
-  padding: 18px;
+  padding: 16px 18px;
   min-width: 0;
 }
 .directory-assignment-list .assignment-card .section-heading {
@@ -235,18 +303,45 @@
   color: var(--muted);
   margin-top: 4px;
 }
-.directory-assignment-list .assignment-card > .muted {
-  margin-block: 8px;
-  line-height: 1.7;
+.assignment-card-meta {
+  display: grid;
+  gap: 4px;
+}
+.assignment-card-meta p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.directory-assignment-list .assignment-card > .tag-wrap {
+  margin: 0;
+  align-items: center;
+  gap: 6px;
+}
+.assignment-card-empty {
+  margin: 0;
   font-size: 12px;
 }
-.directory-assignment-list .assignment-card .text-link {
-  align-self: start;
+.assignment-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-top: auto;
-  padding-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.assignment-card-actions .text-link {
+  padding: 4px 0;
 }
 .directory-person-profile .modal-actions {
   justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.directory-person-profile .profile-status-action {
+  margin-inline-end: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .directory-tabs button {

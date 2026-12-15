@@ -1,160 +1,212 @@
-.workflow-catalog-grid {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(100%, max(300px, calc((100% - 2 * var(--shell-gutter, 12px)) / 3))), 1fr)
-  );
-  gap: var(--shell-gutter, 12px);
-}
 .workflow-catalog-card {
-  display: flex;
-  flex-direction: column;
-  padding: clamp(14px, 1.6vw, 20px);
-  min-width: 0;
+  --catalog-canopy-height: 82px;
 }
-.workflow-catalog-top {
+.workflow-catalog-flow {
+  position: absolute;
+  inset: auto 16px 17px auto;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--cloud-border);
+  border-radius: var(--cloud-control-radius);
+  background: var(--cloud-panel);
+  box-shadow: var(--cloud-shadow);
+  transform: translateY(3px);
+  pointer-events: none;
 }
-.workflow-catalog-icon {
+.workflow-catalog-flow span {
   display: grid;
+  width: 25px;
+  height: 25px;
   place-items: center;
-  flex: 0 0 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: var(--cloud-accent);
+  border-radius: 8px;
+  background: var(--cloud-tint);
   color: var(--primary);
 }
-.workflow-catalog-top > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.workflow-catalog-flow i {
+  width: 10px;
+  border-top: 1px dashed var(--primary);
 }
-.workflow-catalog-top .mono {
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-}
-.workflow-catalog-top small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.workflow-catalog-top .badge {
-  margin-inline-start: auto;
-  flex-shrink: 0;
-  border-radius: 999px;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .workflow-catalog-flow { transition: transform 420ms var(--shell-ease); }
+  .workflow-catalog-card:hover .workflow-catalog-flow { transform: translateY(-5px); }
 }
 .workflow-catalog-card h2 {
-  margin: 0 0 10px;
+  margin-block: 0;
+  overflow: hidden;
+  color: var(--text);
   font-size: 16px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.workflow-catalog-card:is(:hover, :focus-within) h2 { color: var(--primary); }
 .workflow-catalog-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
+  margin-block: 0;
   color: var(--muted);
   font-size: 12px;
-  margin-bottom: 12px;
 }
-.workflow-catalog-facts > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.workflow-catalog-steps {
-  display: grid;
-  align-content: start;
-  gap: 9px;
-  margin: 0 0 12px;
-  padding: 10px;
-  border-radius: var(--cloud-control-radius);
-  background: var(--cloud-tint);
-  list-style: none;
-}
-.workflow-catalog-steps li {
+.workflow-catalog-route {
   position: relative;
   display: flex;
-  align-items: start;
-  gap: 10px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-}
-.workflow-catalog-steps li:has(+ li:not(.workflow-catalog-more))::before {
-  position: absolute;
-  inset: 23px auto -10px 11px;
-  width: 1px;
-  background: var(--border-strong);
-  pointer-events: none;
-  content: '';
-}
-.workflow-catalog-steps li > span {
-  display: grid;
-  place-items: center;
-  flex: 0 0 24px;
-  height: 24px;
+  overflow: clip;
+  padding: 3px 8px;
   border: 1px solid var(--cloud-border);
+  border-radius: var(--cloud-control-radius);
+  background: var(--cloud-tint);
+}
+.workflow-catalog-steps {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 0;
+  list-style: none;
+}
+.workflow-step-summary {
+  flex: 1;
+  overflow: clip;
+}
+.workflow-catalog-route:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.workflow-catalog-steps li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  font-size: 12px;
+}
+.workflow-step-summary li { max-width: calc((100% - 7px) / 2); }
+.workflow-step-summary li:only-child { max-width: 100%; }
+.workflow-catalog-steps li > svg { color: var(--primary); }
+.workflow-catalog-step-number {
+  display: grid;
+  flex: 0 0 19px;
+  height: 19px;
+  place-items: center;
   border-radius: 50%;
   background: var(--cloud-panel);
   color: var(--primary);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
 }
-.workflow-catalog-steps li > div {
-  min-width: 0;
-}
-.workflow-catalog-steps b {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.workflow-catalog-step-name {
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.workflow-catalog-steps small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
+.workflow-catalog-more {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: var(--cloud-accent);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
 }
-.workflow-catalog-steps .workflow-catalog-more {
-  padding-left: 34px;
-  color: var(--muted);
-  font-size: 12px;
+.workflow-step-marquee {
+  position: absolute;
+  inset: 0 8px;
+  display: flex;
+  align-items: center;
+  overflow: clip;
+  opacity: 0;
+  pointer-events: none;
+}
+.workflow-step-track {
+  display: flex;
+  flex: none;
+  width: max-content;
+}
+.workflow-step-track .workflow-catalog-steps {
+  flex: none;
+  padding-inline-end: 36px;
+}
+@keyframes workflow-step-marquee {
+  to { transform: translateX(-50%); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .workflow-catalog-route :is(.workflow-step-marquee, .workflow-step-summary, .workflow-catalog-more) {
+    transition: opacity 160ms ease;
+  }
+  .workflow-catalog-route:is(:hover, :focus-visible) :is(.workflow-step-summary, .workflow-catalog-more) {
+    opacity: 0;
+  }
+  .workflow-catalog-route:is(:hover, :focus-visible) .workflow-step-marquee {
+    opacity: 1;
+  }
+  .workflow-catalog-route:is(:hover, :focus-visible) .workflow-step-track {
+    animation-name: workflow-step-marquee;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+}
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .workflow-catalog-route:is(:hover, :focus) > :is(.workflow-step-summary, .workflow-catalog-more),
+  .workflow-step-track > .workflow-catalog-steps[aria-hidden='true'] {
+    display: none;
+  }
+  .workflow-catalog-route:is(:hover, :focus) .workflow-step-marquee {
+    position: static;
+    flex: 1;
+    min-width: 0;
+    opacity: 1;
+  }
+  .workflow-step-track {
+    width: 100%;
+  }
+  .workflow-step-track .workflow-catalog-steps {
+    flex-wrap: wrap;
+    width: 100%;
+    padding-inline-end: 0;
+  }
+  .workflow-step-track .workflow-catalog-steps li {
+    max-width: 100%;
+  }
+  .workflow-step-track .workflow-catalog-step-name {
+    white-space: normal;
+  }
 }
 .workflow-catalog-no-steps {
-  margin-bottom: 12px;
-  padding: 10px;
+  margin-block: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--cloud-border);
   border-radius: var(--cloud-control-radius);
   background: var(--cloud-tint);
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.7;
 }
-.workflow-catalog-note {
+.workflow-catalog-footer {
+  display: flex;
   margin-top: auto;
-  padding-top: 9px;
-  border-top: 1px solid var(--cloud-border);
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
+  padding-top: 4px;
 }
-.workflow-catalog-note.has-draft {
-  color: #9b6b19;
+.workspace-shell .workflow-library-page :is(.workflow-catalog-open, .workflow-catalog-draft) {
+  max-width: 100%;
+  padding-inline: 12px;
+  white-space: normal;
 }
 .workspace-shell .workflow-library-page .workflow-catalog-open {
-  align-self: flex-end;
-  max-width: 100%;
-  margin-top: 9px;
-  min-height: 44px;
+  margin-inline-start: auto;
+}
+.workspace-shell .workflow-library-page .workflow-catalog-open:not(.primary) {
+  background: var(--cloud-tint);
   color: var(--primary);
 }
+.workspace-shell .workflow-library-page .workflow-catalog-open:not(.primary):hover:not(:disabled) {
+  background: var(--cloud-accent);
+}
+.workflow-catalog-draft { align-self: flex-start; }
+
 .workflow-catalog-pagination {
   margin-top: var(--shell-gutter, 12px);
 }

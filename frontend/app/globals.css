@@ -1,4 +1,7 @@
 :root {
+  --font-display: var(--font-orva), 'Segoe UI', Arial, sans-serif;
+  --font-sans: 'Inter Variable', var(--font-orva), 'Segoe UI', Arial, sans-serif;
+  --font-mono: 'Cascadia Code', Consolas, monospace;
   --warning-bg: #fff7e6;
   --navy: #173453;
   --primary: #2563eb;
@@ -249,12 +252,12 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font:
-    14px/1.55 var(--font-orva),
-    'Segoe UI',
-    Arial,
-    sans-serif;
+  font: 14px/1.55 var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+h1,
+h2 {
+  font-family: var(--font-display);
 }
 button,
 input,
@@ -366,10 +369,7 @@ fieldset {
 }
 code,
 .mono {
-  font:
-    12px 'Cascadia Code',
-    Consolas,
-    monospace;
+  font: 12px var(--font-mono);
 }
 strong,
 b {
@@ -586,34 +586,11 @@ b {
   align-items: center;
   gap: 11px;
   padding: 0 11px;
-  font-weight: 750;
+  font-family: var(--font-display);
+  font-weight: 700;
   letter-spacing: -0.8px;
   font-size: 25px;
   line-height: 1.15;
-}
-.brand-mark {
-  width: 37px;
-  height: 39px;
-  border-radius: 9px;
-  background: var(--navy);
-  color: white;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  font-weight: 750;
-  position: relative;
-  letter-spacing: -3px;
-  padding-right: 4px;
-}
-.brand-mark span {
-  position: absolute;
-  background: #7bd5d4;
-  width: 7px;
-  height: 7px;
-  right: 5px;
-  bottom: 8px;
-  border-radius: 2px;
 }
 .brand-subtitle {
   font-size: 8px;
@@ -1726,10 +1703,7 @@ tbody tr:hover {
   gap: 20px;
   border-bottom: 1px solid #384b62;
   padding-bottom: 15px;
-  font:
-    10px 'Segoe UI',
-    Arial,
-    sans-serif;
+  font: 10px var(--font-sans);
 }
 .paper-letterhead > div:last-child {
   text-align: right;
@@ -1836,10 +1810,7 @@ tbody tr:hover {
   margin-top: 45px;
   padding-top: 12px;
   border-top: 1px solid #dde4ec;
-  font:
-    9px 'Segoe UI',
-    Arial,
-    sans-serif;
+  font: 9px var(--font-sans);
   color: #71839a;
 }
 .paper-decision {
@@ -2604,10 +2575,6 @@ tbody tr:hover {
 .brand.inverse .brand-subtitle {
   color: #8fa9c4;
 }
-.brand.inverse .brand-mark {
-  background: #fff;
-  color: var(--navy);
-}
 .login-message {
   max-width: 470px;
   margin: auto 0;
@@ -3052,11 +3019,6 @@ tbody tr:hover {
   .brand {
     font-size: 23px;
     padding: 0 5px;
-  }
-  .brand-mark {
-    width: 32px;
-    height: 34px;
-    font-size: 25px;
   }
   .workspace-switch {
     padding: 9px 7px;
@@ -4097,4 +4059,4 @@ tbody tr:hover {
 .workflow-studio .workflow-condition-row .button { margin: 0; }
 .workflow-studio .simulation-results { border: 1px solid #d8e5fa; background: #f7faff; border-radius: 10px; padding: 16px; margin-top: 18px; font-size: 13px; }
 .workflow-studio .simulation-results small { font-size: 12px; line-height: 1.7; }
-.wf-node { font-family: var(--font-orva), 'Segoe UI', sans-serif; }
+.wf-node { font-family: var(--font-sans); }
