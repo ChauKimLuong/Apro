@@ -1,7 +1,7 @@
 .avatar-edit{position:relative;border:0;background:transparent;padding:0;cursor:pointer;display:grid}
 .avatar-edit svg{position:absolute;bottom:-3px;right:-3px;background:var(--primary);color:white;padding:4px;border-radius:50%}
-.avatar img{width:100%;height:100%;border-radius:inherit;object-fit:cover}
-.avatar:has(img){padding:0;overflow:hidden}
+
+
 .photo-editor{display:grid;justify-items:center;gap:14px;padding:20px}
 .photo-editor .avatar,.photo-editor canvas{width:180px;height:180px;border-radius:50%;font-size:48px}
 .photo-editor .button:focus-within{outline:2px solid var(--primary)}
