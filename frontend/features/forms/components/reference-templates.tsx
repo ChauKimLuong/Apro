@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeSearchText } from '@/lib/format/search-text';
 import { useState } from 'react';
 import { Empty, ErrorBox, Loading } from '@/components/shared';
 import { loadActiveTemplate, loadActiveTemplates } from '../catalog';
@@ -28,7 +29,7 @@ export function ReferenceTemplates({
       </>
     );
   const templates = (data ?? []).filter((template) => template.id !== excludeId &&
-    (template.name+' '+template.code).toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')));
+    normalizeSearchText(template.name+' '+template.code).includes(normalizeSearchText(query)));
   return (
     <div className="studio-reference-templates">
       <ErrorBox message={action.error} />
@@ -36,7 +37,7 @@ export function ReferenceTemplates({
         Dùng một mẫu từ Thư viện biểu mẫu để sao chép trường và thiết lập bản in vào bản đang soạn.
       </p>
       <label className="field-label">Tìm mẫu tham khảo
-        <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tên hoặc mã biểu mẫu" />
+        <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tìm theo tên đơn…" />
       </label>
       {templates.length ? (
         <div className="studio-reference-grid">

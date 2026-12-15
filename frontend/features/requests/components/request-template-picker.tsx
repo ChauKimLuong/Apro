@@ -79,7 +79,7 @@ export function RequestTemplatePicker({
           value={search}
           onChange={setSearch}
           size="large"
-          placeholder="Tìm theo tên hoặc mã biểu mẫu…"
+          placeholder="Tìm theo tên đơn…"
         />
       </div>
       <ErrorBox message={error} />

@@ -112,7 +112,7 @@ export function WorkflowLibrary({
           onChange={(value) => {
             onFiltersChange({ ...filters, search: value, page: 1 });
           }}
-          placeholder="Tìm theo tên hoặc mã biểu mẫu…"
+          placeholder="Tìm theo tên đơn…"
         />
         <FilterSelect
           size="large"

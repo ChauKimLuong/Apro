@@ -29,7 +29,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
     router = useRouter(),
     pathname = usePathname(),
     searchParams = useSearchParams();
-  const query = (searchParams.get('search') || '').trim().slice(0, 100);
+  const query = (searchParams.get('search') || '').trim().slice(0, 120);
   const selectedStatus = searchParams.get('status') || '';
   const status = inbox
     ? 'PENDING'
@@ -51,7 +51,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
     clearTimeout(searchTimer.current);
     const next = new URLSearchParams(window.location.search);
     for (const [key, value] of Object.entries({
-      search: search.trim().slice(0, 100),
+      search: search.trim().slice(0, 120),
       ...updates,
     })) {
       if (!value || (key === 'page' && value === '1') || (key === 'view' && value === 'mine'))
@@ -63,11 +63,11 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
     else router.push(href, { scroll: false });
   }
   function changeSearch(value: string) {
-    value = value.slice(0, 100);
+    value = value.slice(0, 120);
     setSearch(value);
     clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(
-      () => updateFilters({ search: value.trim().slice(0, 100), page: '1' }, true),
+      () => updateFilters({ search: value.trim().slice(0, 120), page: '1' }, true),
       250,
     );
   }
@@ -101,7 +101,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
         if (rows.length >= x.total || !x.items.length) break;
       }
       downloadCsv(
-        'orva-yeu-cau.csv',
+        inbox ? 'apro-hop-phe-duyet.csv' : 'apro-yeu-cau-cua-toi.csv',
         ['Mã yêu cầu', 'Biểu mẫu', 'Người gửi', 'Trạng thái', 'Ngày gửi', 'Người duyệt'],
         rows.map((r) => [
           r.request_code,
@@ -176,7 +176,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           value={search}
           onChange={changeSearch}
           size="large"
-          placeholder="Tìm theo mã, biểu mẫu, người gửi…"
+          placeholder={inbox ? "Tìm theo tên đơn, người gửi, đơn vị…" : "Tìm theo tên đơn hoặc bước xử lý…"}
         />
         {!inbox && (
           <FilterSelect

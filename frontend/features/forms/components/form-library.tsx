@@ -200,7 +200,7 @@ export function FormLibrary() {
             value={search}
             onChange={changeSearch}
             size="large"
-            placeholder="Tìm theo tên hoặc mã biểu mẫu…"
+            placeholder="Tìm theo tên đơn…"
           />
           {(creator || reviewer) && (
             <FilterSelect
