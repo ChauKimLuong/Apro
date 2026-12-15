@@ -280,7 +280,7 @@ export default function AI() {
           </section>
           <div className="ins-grid">
             <section className="panel">
-              <h2>Người dùng nhiều token nhất</h2>
+              <h2>Phản hồi trong kỳ</h2>{['form','fill'].map(k=>{const count=(a:string)=>data.feedback?.find(f=>f.feature===k&&f.action===a)?._count??0;return <p key={k}>{k==='form'?'Tạo mẫu':'Điền đơn'} · {count('positive')} hữu ích · {count('negative')} chưa hữu ích · {count('apply')} lượt áp dụng</p>})}<h2>Người dùng nhiều token nhất</h2>
               {bars([...counts].sort((a, b) => b[1] - a[1]).slice(0, 10))}
             </section>
             <section className="panel">

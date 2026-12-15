@@ -42,6 +42,13 @@ export class ProfileController{
  if(!await this.auth.hasGlobalPermission(r.authUser.id,id,'ORGANIZATION_MANAGE'))throw new ForbiddenException();
  return id;
  }
+ @Post('feedback')
+ async feedback(@Req() r:R,@Body('feature') feature:string,@Body('action') action:string){
+ const assignmentId=await this.actor(r);
+ if(!['form','fill'].includes(feature)||!['positive','negative','apply'].includes(action))throw new BadRequestException();
+ if(!await this.db.aiUsage.findFirst({where:{assignmentId,feature,status:'OK'},select:{id:true}}))throw new ForbiddenException();
+ return this.db.aiFeedback.create({data:{userId:r.authUser.id,feature,action},select:{id:true}});
+ }
  @Get('leaders')
  async leaders(@Req() r:R){
  const actor=await this.actor(r);

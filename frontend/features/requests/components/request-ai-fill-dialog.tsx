@@ -2,6 +2,7 @@
 
 import { ErrorBox, Modal } from '@/components/shared';
 import type { Field } from '@/features/forms/types';
+import {Feedback,recordFeedback} from '@/components/shared/ai-feedback';
 import { useAiLimit } from '@/lib/api/use-ai-limit';
 import { ApiError } from '@/lib/api/errors';
 import { money } from '@/lib/format';
@@ -93,7 +94,7 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
         <ErrorBox message={seconds ? "Tạm giới hạn AI. Thử lại sau " + seconds + " giây." : error} />
         {result?.message && <p className="request-ai-message" role="status">{result.message}</p>}
         {suggestions.length > 0 && (
-          <section aria-label="Giá trị AI đề xuất" className="request-ai-result">
+          <section aria-label="Giá trị AI đề xuất" className="request-ai-result"><Feedback feature="fill"/>
             <h3>Giá trị đề xuất</h3>
             <dl>
               {suggestions.map(([key, value]) => (
@@ -113,7 +114,7 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>Đóng</button>
           {result && suggestions.length > 0 && (
-            <button type="button" className="button primary" onClick={() => onApply(result.suggestions)}>
+            <button type="button" className="button primary" onClick={() => {void recordFeedback('fill','apply').catch(()=>{});onApply(result.suggestions)}}>
               Áp dụng đề xuất
             </button>
           )}

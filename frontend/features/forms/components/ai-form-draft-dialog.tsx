@@ -1,6 +1,7 @@
 'use client';
 
 import { ErrorBox, Modal } from '@/components/shared';
+import {Feedback,recordFeedback} from '@/components/shared/ai-feedback';
 import { useAiLimit } from '@/lib/api/use-ai-limit';
 import { ApiError } from '@/lib/api/errors';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -148,7 +149,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
         </form>
         <ErrorBox message={seconds ? "Tạm giới hạn AI. Thử lại sau " + seconds + " giây." : feedback} />
         {proposal && (
-          <section className="studio-ai-result" aria-label="Bản nháp đề xuất">
+          <section className="studio-ai-result" aria-label="Bản nháp đề xuất"><Feedback feature="form"/>
             <header>
               <span role="status">Bản nháp đề xuất · {proposal.draft.fields.length} trường</span>
               <h3>{proposal.draft.name}</h3>
@@ -180,7 +181,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>Đóng</button>
           {proposal && (
-            <button type="button" className="button primary" disabled={pending} onClick={() => onApply(proposal.draft)}>
+            <button type="button" className="button primary" disabled={pending} onClick={() => {void recordFeedback('form','apply').catch(()=>{});onApply(proposal.draft)}}>
               Áp dụng bản nháp
             </button>
           )}
