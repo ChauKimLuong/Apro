@@ -31,7 +31,7 @@ type AuditPage = { items: AuditLog[]; total: number; page: number; pageSize: num
 
 async function loadAudit(path: string, signal?: AbortSignal): Promise<AuditPage> {
   const params = new URLSearchParams(path);
-  for (const key of ['event', 'requestId', 'actor', 'day']) if (!params.get(key)) params.delete(key);
+  for (const key of ['event', 'requestId', 'search', 'actor', 'day']) if (!params.get(key)) params.delete(key);
   type Row = {
     id: string; actorName: string; eventType: string; occurredAt: string;
     canOpenRequest: boolean; requestId: string | null; templateName: string | null; details: AuditLog['details'];
@@ -42,7 +42,7 @@ async function loadAudit(path: string, signal?: AbortSignal): Promise<AuditPage>
   return { ...response, items: response.items.map((item) => ({
     id: item.id, event_type: item.eventType, occurred_at: item.occurredAt, actor_name: item.actorName,
     canOpenRequest: item.canOpenRequest, request_id: item.requestId, request_code: item.requestId ? requestReference(item.requestId) : null,
-    form_name: item.templateName, details: item.details,
+    form_name: item.templateName?.toLocaleUpperCase('vi') ?? null, details: item.details,
   })) };
 }
 const detailLabels: Record<string, string> = {
@@ -90,9 +90,7 @@ export function Audit() {
     return () => clearTimeout(timer);
   }, [search]);
   const validRequest = /^YC-[0-9a-f]{8}$/i.test(query) || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query);
-  const resource = useResource<AuditPage>(!query || validRequest
-    ? new URLSearchParams({ page: String(page), event, actor, day, requestId: query }).toString()
-    : null, loadAudit);
+  const resource = useResource<AuditPage>(new URLSearchParams({ page: String(page), event, actor, day, [validRequest ? "requestId" : "search"]: query }).toString(), loadAudit);
   const loading = resource.loading || search.trim() !== query;
   const hasFilters = Boolean(actor || day || query || search.trim() || event);
   useEffect(() => {
@@ -112,7 +110,7 @@ export function Audit() {
       const rows: AuditLog[] = [];
       let next = 1;
       while (true) {
-        const result = await loadAudit(new URLSearchParams({ page: String(next++), event, actor, day, requestId: query }).toString());
+        const result = await loadAudit(new URLSearchParams({ page: String(next++), event, actor, day, [validRequest ? "requestId" : "search"]: query }).toString());
         rows.push(...result.items);
         if (rows.length >= result.total || !result.items.length) break;
       }
@@ -149,7 +147,7 @@ export function Audit() {
   return (
     <section className="directory-page workspace-list activity-audit" aria-label="Nhật ký hoạt động">
       <h1 className="sr-only">Nhật ký hoạt động</h1>
-      <ErrorBox message={resource.error || action.error || (query && !validRequest ? 'Nhập mã dạng YC-1234ABCD hoặc ID đầy đủ của đơn.' : '')} />
+      <ErrorBox message={resource.error || action.error} />
       <details className="audit-more">
         <summary>Lọc theo người thao tác và ngày {actor || day ? '· Đang áp dụng' : ''}</summary>
         <div className="actions">
@@ -164,7 +162,7 @@ export function Audit() {
           size="large"
           value={search}
           onChange={setSearch}
-          placeholder="Mã YC-… hoặc ID đầy đủ của đơn"
+          placeholder="Tìm theo tên đơn hoặc biểu mẫu…"
         />
         <FilterSelect
           size="large"
@@ -232,12 +230,12 @@ export function Audit() {
                       {log.form_name && <span>{log.form_name}</span>}
                       {log.request_code && log.request_id && (log.canOpenRequest ? (
                         <Link href={'/requests/' + log.request_id} className="audit-request-link">
-                          {log.request_code}
+                          Mở đơn
                         </Link>
                       ) : (
                         <button type="button" className="text-link" title="Lọc nhật ký theo đơn này"
                           onClick={() => { setSearch(log.request_id!); setEvent(''); setPage(1); }}>
-                          {log.request_code}
+                          Lọc theo đơn
                         </button>
                       ))}
                     </div>
