@@ -177,7 +177,7 @@ export function Audit() {
           }}
         >
           <option value="">Tất cả sự kiện</option>
-          {Object.entries(eventLabels).filter(([key])=>key==='AI_SETTINGS_CHANGED'||key==='TASK_TRANSFERRED' || key.startsWith('APPROVAL_TASK_') || key.startsWith('FORM_TEMPLATE_') || key==='WORKFLOW_STATUS_CHANGED' || key==='REQUEST_RESUBMITTED').map(([value, label]) => (
+          {Object.entries(eventLabels).filter(([key])=>['REQUEST_SUBMITTED','REQUEST_CANCELLED','TASK_RECALLED','ACCOUNT_CHANGED','SESSION_EVENT','ADMIN_CHANGE','AI_SETTINGS_CHANGED'].includes(key)||key==='TASK_TRANSFERRED' || key.startsWith('APPROVAL_TASK_') || key.startsWith('FORM_TEMPLATE_') || key==='WORKFLOW_STATUS_CHANGED' || key==='REQUEST_RESUBMITTED').map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
@@ -228,6 +228,7 @@ export function Audit() {
                     </div>
                     <div className="audit-event-meta">
                       <strong>{String(log.details?.actingName ?? log.actor_name ?? 'Hệ thống')}</strong>
+                      {typeof log.details?.action==='string'&&<span>{log.details.action}</span>}
                       {log.event_type==='TASK_TRANSFERRED' && typeof log.details?.delegatedTo==='string' && <span>Chuyển cho {log.details.delegatedTo}</span>}
                       {log.event_type.startsWith('APPROVAL_TASK_') && typeof log.details?.delegatedBy==='string' && <span>Theo ủy quyền của {log.details.delegatedBy}</span>}
                       {log.form_name && <span>{log.form_name}</span>}
