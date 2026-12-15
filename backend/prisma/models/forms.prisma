@@ -20,6 +20,7 @@ enum FieldType {
 }
 
 model FormTemplate {
+  favorites FormFavorite[]
   id                         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code                       String             @unique
   status                     FormTemplateStatus @default(DRAFT)

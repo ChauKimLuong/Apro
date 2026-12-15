@@ -22,6 +22,8 @@ const permissionNames = {
   TASK_RECEIVE: 'Nhận ủy quyền xử lý nhiệm vụ',
   TASK_DELEGATE: 'Ủy quyền phê duyệt',
   METRICS_VIEW: 'Xem báo cáo thời hạn',
+  AI_MANAGE: 'Quản lý AI và hạn mức',
+  FORM_STATS_VIEW: 'Xem thống kê biểu mẫu',
   SLA_OPERATE: 'Chạy kiểm tra thời hạn toàn tổ chức',
   AUDIT_LOG_VIEW: 'Xem nhật ký hoạt động',
 };

@@ -23,6 +23,8 @@ enum PermissionCode {
   TASK_DELEGATE
   TASK_RECEIVE
   METRICS_VIEW
+  AI_MANAGE
+  FORM_STATS_VIEW
   SLA_OPERATE
 
   @@map("permission_code")

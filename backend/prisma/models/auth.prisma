@@ -7,6 +7,7 @@ enum UserStatus {
 }
 
 model User {
+  favorites FormFavorite[]
   id                         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   employeeCode               String     @unique(map: "ux_users_employee_code") @default(dbgenerated()) @map("employee_code")
   fullName                   String     @map("full_name")
