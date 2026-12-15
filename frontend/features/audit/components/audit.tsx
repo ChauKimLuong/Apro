@@ -90,7 +90,10 @@ export function Audit() {
     return () => clearTimeout(timer);
   }, [search]);
   const validRequest = /^YC-[0-9a-f]{8}$/i.test(query) || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query);
-  const resource = useResource<AuditPage>(new URLSearchParams({ page: String(page), event, actor, day, [validRequest ? "requestId" : "search"]: query }).toString(), loadAudit);
+  const paramsFor = (index: number) => new URLSearchParams({
+    page: String(index), event, actor, day, [validRequest ? 'requestId' : 'search']: query,
+  }).toString();
+  const resource = useResource<AuditPage>(paramsFor(page), loadAudit);
   const loading = resource.loading || search.trim() !== query;
   const hasFilters = Boolean(actor || day || query || search.trim() || event);
   useEffect(() => {
@@ -110,7 +113,7 @@ export function Audit() {
       const rows: AuditLog[] = [];
       let next = 1;
       while (true) {
-        const result = await loadAudit(new URLSearchParams({ page: String(next++), event, actor, day, [validRequest ? "requestId" : "search"]: query }).toString());
+        const result = await loadAudit(paramsFor(next++));
         rows.push(...result.items);
         if (rows.length >= result.total || !result.items.length) break;
       }
@@ -131,7 +134,7 @@ export function Audit() {
   const pageActions = (
     <>
       <HelpPopover label="Cách tra cứu nhật ký hoạt động">
-        Nhật ký hiển thị các sự kiện trong phạm vi được cấp quyền. Nhập mã YC hoặc ID để lọc theo đơn. Xuất CSV áp dụng cho toàn bộ kết quả đang lọc.
+        Nhật ký hiển thị các sự kiện trong phạm vi được cấp quyền. Tìm theo tên đơn có dấu hoặc không dấu. Xuất CSV áp dụng cho toàn bộ kết quả đang lọc.
       </HelpPopover>
       <button
         type="button"
@@ -161,7 +164,7 @@ export function Audit() {
         <Search
           size="large"
           value={search}
-          onChange={setSearch}
+          onChange={value => setSearch(value.slice(0, 120))}
           placeholder="Tìm theo tên đơn hoặc biểu mẫu…"
         />
         <FilterSelect
@@ -234,7 +237,7 @@ export function Audit() {
                         </Link>
                       ) : (
                         <button type="button" className="text-link" title="Lọc nhật ký theo đơn này"
-                          onClick={() => { setSearch(log.request_id!); setEvent(''); setPage(1); }}>
+                          onClick={() => { setSearch(log.request_code!); setEvent(''); setPage(1); }}>
                           Lọc theo đơn
                         </button>
                       ))}
