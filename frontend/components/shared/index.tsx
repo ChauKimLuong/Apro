@@ -1,4 +1,6 @@
 'use client';
+import {useState} from 'react';
+import {api} from '@/lib/api/client';
 import { initials } from '@/lib/format';
 import { statusLabels } from '@/lib/format/labels';
 import {
@@ -24,8 +26,10 @@ export function Badge({ status, label }: { status: string; label?: string }) {
     </span>
   );
 }
-export function Avatar({ name, small = false }: { name: string; small?: boolean }) {
-  return <span className={'avatar ' + (small ? 'small' : '')}>{initials(name)}</span>;
+export function Avatar({ name, id, small=false }: { name:string;id?:string; small?:boolean }){
+ const [photo,set]=useState<{id:string;url:string}|null>(null);
+ useEffect(()=>{if(!id)return;let live=true;const load=()=>api<{url:string}>('profile/photo/'+id).then(r=>{if(live)set({id,url:r.url})}).catch(()=>{if(live)set(null)});void load();window.addEventListener('apro-photo',load);return()=>{live=false;window.removeEventListener('apro-photo',load)}},[id]);
+ return <span className={'avatar '+(small?'small':'')}>{photo&&photo.id===id&&photo.url?<img alt="" src={photo.url} onError={()=>set(null)}/>:initials(name)}</span>
 }
 export function Empty({
   title = 'Chưa có dữ liệu',

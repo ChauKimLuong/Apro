@@ -1,3 +1,4 @@
+import {ProfileController} from './users/profile.controller';
 import { UsageController } from './usage/usage.controller';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { GeminiAiModule } from './common/ai/gemini-ai.module';
@@ -31,7 +32,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     RequestsModule,
     NotificationsModule,
   ],
-  controllers: [AppController, UsageController],
+  controllers: [AppController,ProfileController, UsageController],
   providers: [AppService],
 })
 export class AppModule {}

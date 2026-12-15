@@ -1,4 +1,5 @@
 'use client';
+import {Avatar} from '@/components/shared';
 import { useState } from 'react';
 import {
   Background,
@@ -250,7 +251,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
             <h4>Nhân sự trực thuộc ({current.members.length})</h4>
             {current.members.map((m) => (
               <p key={m.employeeId}>
-                <strong>{m.fullName}</strong> · {m.employeeCode}
+                <Avatar small name={m.fullName} id={m.employeeId}/> <strong>{m.fullName}</strong> · {m.employeeCode}
                 <br />
                 {m.assignments.map((a) => a.position.name).join(', ')}
               </p>

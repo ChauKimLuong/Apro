@@ -170,7 +170,7 @@ export class DelegationsService {
       });
       return rows.map((d) => ({
         id: d.id,
-        delegate_name: d.delegate.user.fullName,
+        delegate_name: d.delegate.user.fullName, delegate_id:d.delegateId,
         starts_at: d.startsAt,
         ends_at: d.endsAt,
         reason: d.reason,

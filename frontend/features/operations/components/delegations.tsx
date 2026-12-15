@@ -27,7 +27,7 @@ import './operations-pages.css';
 
 type Delegation = {
   id: string;
-  delegate_name: string;
+  delegate_name: string; delegate_id?:string;
   transferred:number;
   starts_at: string;
   ends_at: string;
@@ -178,7 +178,7 @@ export function Delegations() {
                       <tr key={item.id}>
                         <td>
                           <div className="person-cell">
-                            <Avatar name={item.delegate_name} small />
+                            <Avatar id={item.delegate_id} name={item.delegate_name} small />
                             <div><b>{item.delegate_name}</b><small className="subtext">{item.transferred} nhiệm vụ đã chuyển</small></div>
                           </div>
                         </td>

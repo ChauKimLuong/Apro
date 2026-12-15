@@ -346,7 +346,7 @@ export function Roles() {
                           <tr key={row.id}>
                             <td>
                               <div className="person-cell">
-                                <Avatar name={row.assignment.full_name} small />
+                                <Avatar id={row.assignment.id} name={row.assignment.full_name} small />
                                 <div>
                                   <span className="person-name-row">
                                     <b>{row.assignment.full_name}</b>

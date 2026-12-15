@@ -59,7 +59,7 @@ export function RequestTable({
                 {!compact && (showApprover ? <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : '—')}</td> : (
                   <td>
                     <div className="person-cell">
-                      <Avatar name={r.requester_name} small />
+                      <Avatar id={r.requester_assignment_id} name={r.requester_name} small />
                       <div>
                         {r.requester_name}
                         <span className="subtext">{r.unit_name}</span>
