@@ -9,6 +9,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
+import { fmtDate } from '@/lib/format';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
   TbAlertTriangle,
@@ -42,6 +43,7 @@ type PendingStep = {
   id: string;
   canOpen:boolean; blocked:boolean; dueAt?:string|null;
   request_id: string;
+  enteredAt?: string;
   request_code: string;
   form_name: string;
   templateVersion?: number;
@@ -395,9 +397,7 @@ export function WorkflowMetrics() {
                             <th scope="col">Vi phạm hạn</th>
                             <th scope="col">TB hoàn tất</th>
                             <th scope="col">
-                              <abbr title="Thời gian mà 95% lượt hoàn tất không vượt quá">
-                                <abbr title="95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.">P95 hoàn tất</abbr>
-                              </abbr>
+                              <abbr title="95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.">P95 hoàn tất</abbr>
                             </th>
                             <th scope="col">Chờ lâu nhất</th>
                           </tr>
@@ -408,7 +408,7 @@ export function WorkflowMetrics() {
                             .map((item, index) => (
                               <tr key={item.step_id + ':' + index}>
                                 <td>
-                                  <b>{item.form_name.toLocaleUpperCase('vi')}</b> <small>v{item.templateVersion}</small>
+                                  <b>{item.form_name.toLocaleUpperCase('vi')}</b> {item.templateVersion && <small>v{item.templateVersion}</small>}
                                   <span className="subtext">{item.name}</span>
                                 </td>
                                 <td>{item.samples}</td>
@@ -444,7 +444,7 @@ export function WorkflowMetrics() {
                                 {item.canOpen ? <Link className="table-title" href={'/requests/' + item.request_id}>
                                   {item.form_name.toLocaleUpperCase('vi')}
                                 </Link> : <strong>{item.form_name.toLocaleUpperCase('vi')}</strong>}
-                                <span className="subtext">Mẫu v{item.templateVersion} · {item.request_code}</span>
+                                <span className="subtext">{item.templateVersion && 'Mẫu v' + item.templateVersion}{item.enteredAt && ' · ' + fmtDate(item.enteredAt, true)}</span>
                               </td>
                               <td>{item.name}{item.blocked && <strong className="subtext">Tạm dừng xử lý</strong>}</td>
                               <td className={item.breached ? 'metrics-breached' : ''}>

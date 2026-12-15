@@ -76,6 +76,7 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
       );
       pending.push({
         id: row.id,
+        enteredAt: row.enteredAt.toISOString(),
         templateVersion: request.templateRevision.version,
         request_id: row.requestId,
         request_code: 'YC-' + row.requestId.slice(0, 8).toUpperCase(),
