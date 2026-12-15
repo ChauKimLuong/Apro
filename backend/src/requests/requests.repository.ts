@@ -619,6 +619,24 @@ export class RequestsRepository {
             { requestId: null, workflow: { templateRevision: { template } } },
           ];
         }
+        if (query.search?.trim()) {
+          const term = query.search.normalize('NFD').replace(/\p{M}/gu, '')
+            .toLowerCase().replaceAll('đ', 'd').replace(/\s+/g, ' ').trim();
+          // Fold Vietnamese accents without requiring a PostgreSQL extension.
+          const names = await tx.$queryRaw<{ name: string }[]>`
+            SELECT DISTINCT name FROM form_template_revisions
+            WHERE strpos(regexp_replace(translate(regexp_replace(normalize(name, NFD),
+              '[\u0300-\u036f]', '', 'g'), 'ĐđABCDEFGHIJKLMNOPQRSTUVWXYZ',
+              'ddabcdefghijklmnopqrstuvwxyz'), '\\s+', ' ', 'g'), ${term}) > 0
+          `;
+          const revision = { name: { in: names.map(row => row.name) } };
+          // AND keeps the existing scope OR intact, including on CSV exports.
+          where.AND = { OR: [
+            { request: { templateRevision: revision } },
+            { workflow: { templateRevision: revision } },
+            { formTemplate: { currentRevision: revision } },
+          ] };
+        }
         const total = await tx.auditLog.count({ where });
         const logs = await tx.auditLog.findMany({
           where,
