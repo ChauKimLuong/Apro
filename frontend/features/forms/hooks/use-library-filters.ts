@@ -8,7 +8,7 @@ export function useLibraryFilters() {
     params = useSearchParams();
   const query = (params.get('search') ?? '').slice(0, 120);
   const status = params.get('status') ?? 'all';
-  const filter = ['ACTIVE', 'DRAFT', 'PENDING_REVIEW', 'RETURNED', 'INACTIVE'].includes(status)
+  const filter = ['MISSING','ACTIVE', 'DRAFT', 'PENDING_REVIEW', 'RETURNED', 'INACTIVE'].includes(status)
     ? status
     : 'all';
   const rawPage = params.get('page') ?? '1';
