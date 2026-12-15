@@ -435,6 +435,9 @@
 .studio-form-info {
   padding: 20px 24px;
 }
+.studio-form-info > details { margin-block: 14px; }
+.studio-form-info > details > summary { cursor: pointer; font-size: 14px; color: var(--muted); }
+.studio-form-info > details[open] > summary { margin-bottom: 12px; }
 .studio-form-info textarea {
   min-height: 96px;
 }
