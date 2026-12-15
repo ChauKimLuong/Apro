@@ -104,3 +104,14 @@
   }
 }
 .notice-row.is-unread{box-shadow:inset 4px 0 0 var(--primary)}
+
+@media (min-width: 1100px) {
+  .notifications-page .directory-toolbar {
+    display: grid;
+    grid-template-columns: minmax(220px,1fr) minmax(150px,220px) auto auto;
+    align-items: center;
+    gap: 12px;
+  }
+  .notifications-page .directory-toolbar > * { min-width: 0; grid-column: auto; }
+}
+.notice-heading strong { overflow-wrap: anywhere; }
