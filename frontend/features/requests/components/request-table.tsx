@@ -55,7 +55,6 @@ export function RequestTable({
                   <Link className="table-title" href={detailHref(r.id)}>
                     {r.form_name}
                   </Link>
-                  <span className="subtext mono">{r.request_code || 'Chưa cấp mã · Bản nháp'}</span>
                 </td>
                 {!compact && (showApprover ? <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : '—')}</td> : (
                   <td>
@@ -84,7 +83,7 @@ export function RequestTable({
                   <Link
                     className="icon-button"
                     href={detailHref(r.id)}
-                    aria-label={'Xem ' + (r.request_code || r.form_name)}
+                    aria-label={'Xem ' + r.form_name}
                   >
                     <ArrowRight size={18} />
                   </Link>
@@ -100,7 +99,6 @@ export function RequestTable({
             <Link href={detailHref(request.id)} className="request-card-link">
               <span>
                 <strong>{request.form_name}</strong>
-                <span className="subtext mono">{request.request_code || 'Chưa cấp mã · Bản nháp'}</span>
               </span>
               <ArrowRight size={18} aria-hidden="true" />
             </Link>

@@ -123,8 +123,9 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <ArrowLeft size={18} aria-hidden="true" />
           {source === 'inbox' ? 'Về hộp phê duyệt' : 'Về yêu cầu của tôi'}
         </Link>
+        {r.request_code && <details className="subtext"><summary>Thông tin tra cứu</summary>Mã yêu cầu · {r.request_code}</details>}
         <PageHeader
-          eyebrow={r.request_code || 'BẢN NHÁP · CHƯA CẤP MÃ'}
+          eyebrow={r.request_code ? undefined : 'BẢN NHÁP'}
           title={r.form_name}
           description={
             'Tạo bởi ' +
