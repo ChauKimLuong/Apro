@@ -184,7 +184,7 @@ export function WorkflowLibrary({
                       <span><TbCircleCheck size={15} /></span>
                     </div>
                   </CatalogCardCanopy>
-                  <h2>{item.name}</h2>
+                  <h2 tabIndex={0} title={item.name}>{item.name}</h2>
                   <p className="workflow-catalog-facts">
                     <span>{item.status === 'ACTIVE' ? 'Đang dùng' : item.status === 'DRAFT' ? 'Bản nháp' : 'Đã ngừng'} · {steps.length} bước</span> <span aria-hidden="true">·</span> Mẫu v{item.template_version}
                   </p>

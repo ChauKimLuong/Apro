@@ -1150,3 +1150,9 @@
 .wf-issues button:hover {border-color:var(--primary,#2563eb)}
 .workflow-editor-page .wf-inspector-step {padding:12px;gap:10px}
 .workflow-editor-page .wf-inspector-step .wf-step-picker {margin-bottom:10px}
+
+.workflow-editor-page .wf-flow { padding-bottom: 60px; }
+.workflow-editor-page .wf-flow > .react-flow { overflow: visible !important; }
+.workflow-editor-page .wf-flow .react-flow__controls { bottom: -50px; margin-block: 0; }
+.workflow-editor-page .wf-flow .react-flow__renderer { overflow: hidden; }
+.catalog-card h2:focus-visible { display: block; white-space: normal; overflow-wrap: anywhere; }

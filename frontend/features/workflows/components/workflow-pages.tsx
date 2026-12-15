@@ -500,7 +500,6 @@ export function Workflows() {
             <div className="wf-document-info">
               <h1 title={selected.name}>{selected.name}</h1>
               <p className="wf-document-facts">
-                <span className="mono">{selected.code}</span>
                 <span>Mẫu v{selected.template_version}</span>
                 <span>{published ? `Đang dùng v${published.version}` : 'Chưa ban hành'}</span>
                 <span>{definition.steps.length} bước</span>
@@ -509,7 +508,7 @@ export function Workflows() {
           </div>
           <div className="actions wf-document-actions">
             <div className="wf-document-status" role="group" aria-label="Trạng thái nhận đơn">
-              <Badge status={selected.status} />
+              {selected.status !== 'DRAFT' && <Badge status={selected.status} />}
               {selected.status === 'ACTIVE' && existingDraft && <button className="button" onClick={()=>open(existingDraft.id)}>Mở bản nháp</button>}
               {selected.status === 'ACTIVE' && !existingDraft && can(actor, 'WORKFLOW_UPDATE') && (
                 <button

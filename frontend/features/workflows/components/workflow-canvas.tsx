@@ -209,7 +209,7 @@ export function WorkflowCanvas({
         void flow.fitView({
           nodes: focusNodeIds.split('|').map((id) => ({ id })),
           padding: 0.12,
-          minZoom: 0.55,
+          minZoom: 0.4,
           maxZoom: 1,
           duration: 0,
         });
@@ -290,12 +290,11 @@ export function WorkflowCanvas({
           fitViewOptions={simulation
             ? { padding: 0.15, maxZoom: 0.85 }
             : {
-                nodes: graph.nodes.filter((n) => n.id === 'start' || n.id === 'step:' + selectedStepId),
                 padding: 0.2,
-                minZoom: 0.55,
+                minZoom: 0.4,
                 maxZoom: 0.85,
               }}
-          minZoom={0.6}
+          minZoom={0.4}
           maxZoom={1.6}
           snapToGrid
           snapGrid={[16, 16]}
