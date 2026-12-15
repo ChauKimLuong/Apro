@@ -27,7 +27,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         title: 'Tạo và gửi yêu cầu', icon: TbFilePlus,
         description: 'Tìm biểu mẫu, điền hồ sơ và gửi phê duyệt.',
         steps: [
-          'Mở Tạo yêu cầu. Tìm theo tên hoặc mã rồi chọn mẫu phù hợp trong Biểu mẫu sẵn dùng.',
+          'Mở Tạo yêu cầu. Tìm theo tên đơn rồi chọn mẫu phù hợp trong Biểu mẫu sẵn dùng.',
           'Điền các trường có dấu *. Nếu mẫu yêu cầu minh chứng, đính kèm tài liệu ở trường tương ứng.',
           'Chọn Xem trước A4 để kiểm tra nội dung trên bản in trước khi gửi.',
           'Lưu bản nháp nếu cần làm tiếp. Khi hồ sơ đã đủ, chọn gửi phê duyệt và xác nhận.',
@@ -40,7 +40,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         title: 'Theo dõi và bổ sung yêu cầu', icon: TbFiles,
         description: 'Xem hồ sơ đang ở bước nào và xử lý khi được yêu cầu bổ sung.',
         steps: [
-          'Vào Yêu cầu của tôi. Dùng tên hoặc mã hồ sơ để tìm yêu cầu cần xem.',
+          'Vào Yêu cầu của tôi. Dùng tên đơn để tìm yêu cầu cần xem.',
           'Mở hồ sơ và chọn tab Tiến trình duyệt. Kiểm tra bước đang chờ, người xử lý và mục Vòng gửi để xem lại các vòng trước.',
           'Khi hồ sơ bị trả lại, đọc góp ý rồi chọn Bổ sung và gửi lại.',
           'Sửa các mục được góp ý, kiểm tra tài liệu đính kèm rồi gửi lại để tiếp tục phê duyệt.',
@@ -108,7 +108,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         title: 'Tìm và thẩm định biểu mẫu', icon: TbStack,
         description: 'Kiểm tra bản in, lịch sử và xử lý mẫu được giao thẩm định.',
         steps: [
-          'Trong Thư viện biểu mẫu, tìm theo tên hoặc mã và lọc theo trạng thái.',
+          'Trong Thư viện biểu mẫu, tìm theo tên đơn và lọc theo trạng thái.',
           'Chọn Xem mẫu để kiểm tra Bản in A4. Mở Lịch sử khi cần đối chiếu các lần thay đổi.',
           'Nếu được giao thẩm định, chọn Thẩm định mẫu. Kiểm tra Người duyệt yêu cầu và nhập nhận xét ở bảng bên.',
           'Chọn Duyệt và lưu mẫu hoặc Trả để bổ sung. Khi trả mẫu, ghi rõ phần cần chỉnh sửa.',
@@ -120,7 +120,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         title: 'Thiết kế biểu mẫu và bản in A4', icon: TbFilePlus,
         description: 'Tạo trường nhập, kiểm tra bản in và chuẩn bị gửi thẩm định.',
         steps: [
-          'Mở Tạo mẫu đơn mới. Đặt tên, mã và mô tả để người dùng dễ tìm đúng mẫu.',
+          'Mở Tạo mẫu đơn mới. Nhập tên và mô tả. Tên đơn tự chuyển sang chữ hoa, mã mẫu được tạo tự động.',
           'Trong Thiết kế biểu mẫu, thêm các trường cần thu thập. Đặt trường bắt buộc và kiểm tra thứ tự hiển thị.',
           'Mở tab Thiết lập A4 để chọn bố cục và kiểm tra nội dung trên giấy.',
           'Chọn Xem trước để điền thử và kiểm tra bản in. Chọn Lưu nháp, sau đó mở thư viện để gửi thẩm định hoặc ban hành. Thiết lập quy trình để nhận đơn.',
@@ -189,7 +189,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         title: 'Tra cứu nhật ký hoạt động', icon: TbHistory,
         description: 'Đối chiếu ai đã thay đổi hồ sơ hoặc quy trình và vào lúc nào.',
         steps: [
-          'Mở Nhật ký hoạt động. Xem tất cả sự kiện được phép hoặc tìm theo mã YC và ID đơn.',
+          'Mở Nhật ký hoạt động. Xem tất cả sự kiện được phép hoặc tìm theo tên đơn, người thao tác và ngày.',
           'Thu hẹp kết quả bằng bộ lọc rồi kiểm tra thời điểm, thao tác và đối tượng liên quan.',
           'Đối chiếu với lịch sử trong hồ sơ khi cần làm rõ diễn biến xử lý.',
         ],
