@@ -42,6 +42,12 @@ export class ProfileController{
  if(!await this.auth.hasGlobalPermission(r.authUser.id,id,'ORGANIZATION_MANAGE'))throw new ForbiddenException();
  return id;
  }
+ @Get('storage')
+ async storage(@Req() r:R){
+ await this.manager(r);
+ const {retention}=await policy(this.db);
+ return this.db.$queryRaw`SELECT u.name, count(a.id)::int AS files,coalesce(sum(a.size_bytes),0)::float8 AS bytes,count(a.id) FILTER (WHERE ${retention}::int>0 AND a.created_at<now()-make_interval(days=>${retention}::int))::int AS review FROM organizational_units u LEFT JOIN employee_assignments e ON e.organizational_unit_id=u.id LEFT JOIN request_attachments a ON a.uploaded_by_assignment_id=e.id GROUP BY u.id,u.name ORDER BY bytes DESC,u.name`;
+ }
  @Get('calendar')
  async calendar(@Req() r:R){await this.actor(r);return policy(this.db)}
  @Patch('calendar')
