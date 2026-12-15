@@ -1,11 +1,7 @@
 'use client';
 
 import { ErrorBox } from '@/components/shared';
-import {
-  TbArrowRight as ArrowRight,
-  TbEye as Eye,
-  TbEyeOff as EyeSlash,
-} from 'react-icons/tb';
+import { TbArrowRight as ArrowRight, TbEye as Eye, TbEyeOff as EyeSlash } from 'react-icons/tb';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -13,7 +9,13 @@ import { login, register as registerAccount } from '../api';
 import type { Session } from '../types';
 import { AuthSplitLayout } from './auth-layout';
 
-export function Login({ onSuccess, isQA }: { isQA?: boolean; onSuccess: (value: Session) => void }) {
+export function Login({
+  onSuccess,
+  isQA,
+}: {
+  isQA?: boolean;
+  onSuccess: (value: Session) => void;
+}) {
   const register = usePathname() === '/register';
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
@@ -33,21 +35,30 @@ export function Login({ onSuccess, isQA }: { isQA?: boolean; onSuccess: (value: 
 
   return (
     <AuthSplitLayout
-      wordmark={register ? 'ĐĂNG KÝ' : 'ĐĂNG NHẬP'}
-      wordmarkLabel={register ? 'Đăng ký' : 'Đăng nhập'}
-      wordmarkKey={register ? 'register-title' : 'login-title'}
+      backHref={register ? '/login' : ''}
+      introduction={
+        !register && (
+          <div className="auth-intro">
+            <h2>
+              Gửi và duyệt đơn
+              <br />ở cùng một nơi
+            </h2>
+            <p>
+              Chọn mẫu, gửi yêu cầu và theo dõi từng bước phê duyệt. Khi cần bổ sung, bạn có thể sửa
+              và gửi lại ngay trên Apro.
+            </p>
+            <a href="#quy-trinh">
+              Khám phá quy trình <span aria-hidden="true">↓</span>
+            </a>
+          </div>
+        )
+      }
       formKey={register ? 'register-form' : 'login-form'}
     >
       <div className="auth-heading">
-        <span className="auth-eyebrow">{isQA ? 'APRO · KIỂM THỬ QA' : 'APRO WORKSPACE'}</span>
-        <h1 id="auth-title">{register ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
-        <p>
-          {register
-            ? 'Đăng ký để bắt đầu sử dụng Apro.'
-            : isQA
-              ? 'Đây là bản kiểm thử, dùng tài khoản QA riêng.'
-              : 'Đăng nhập vào không gian làm việc của bạn.'}
-        </p>
+        {isQA && <span className="auth-eyebrow">APRO · KIỂM THỬ QA</span>}
+        <h1 id="auth-title">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
+        {isQA && <p>Đây là bản kiểm thử, dùng tài khoản QA riêng.</p>}
       </div>
 
       {complete && (
@@ -166,9 +177,7 @@ export function Login({ onSuccess, isQA }: { isQA?: boolean; onSuccess: (value: 
         </button>
       </form>
 
-      <p className="auth-switch">
-        Chưa có tài khoản? Liên hệ quản trị viên của đơn vị để được cấp tài&nbsp;khoản.
-      </p>
+      <p className="auth-switch">Để được cấp tài khoản, hãy liên hệ quản trị viên của đơn vị.</p>
     </AuthSplitLayout>
   );
 }

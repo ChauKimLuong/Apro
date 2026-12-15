@@ -41,15 +41,11 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
 
   return (
     <AuthSplitLayout
-      wordmark={temporary ? 'MẬT KHẨU' : 'KHÔI PHỤC'}
-      wordmarkLabel={temporary ? 'Đổi mật khẩu' : 'Khôi phục mật khẩu'}
-      wordmarkKey={temporary ? 'temporary-password' : 'reset-password'}
       formKey={temporary ? 'temporary-form' : sent ? 'reset-confirm' : 'reset-request'}
       backHref={temporary ? '' : '/login'}
       backLabel="Đăng nhập"
     >
       <div className="auth-heading">
-        <span className="auth-eyebrow">APRO WORKSPACE</span>
         <h1 id="auth-title">{heading}</h1>
         <p>{subtitle}</p>
       </div>
