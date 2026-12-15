@@ -151,7 +151,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                   <ArrowRight size={18} />
                 </button>
               )}
-              {own && r.status === 'REJECTED' && (
+              {own && can(actor,'REQUEST_CREATE') && ['APPROVED','REJECTED','CANCELLED','PENDING'].includes(r.status) && (
                 <button className="button primary" disabled={action.busy} onClick={copy}>
                   <Copy size={18} />
                   Tạo đơn mới từ đơn này

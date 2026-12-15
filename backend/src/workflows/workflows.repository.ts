@@ -1,3 +1,4 @@
+import {readLeaveDaysConfig,countLeaveDays} from '../common/forms/leave-days';
 import type { SimulateWorkflowDto } from './dto/simulate-workflow.dto';
 import { WorkflowApproverResolver } from '../workflow-execution/workflow-approver-resolver';
 import { evaluateWorkflowConditions } from './workflow-conditions';
@@ -235,7 +236,7 @@ export class WorkflowsRepository {
           const scope={formTemplateId:id,templateVersion:form.version};
           const flow=await tx.workflow.findFirst({where:{...scope,status:'ACTIVE'},select:{id:true}});
           if(!flow)return {kind:'not-found'} as const;
-          duplicate=!!await tx.request.findFirst({where:{...scope,requesterAssignmentId:actor,status:'PENDING',formData:{equals:JSON.parse(JSON.stringify(input.values))}},select:{id:true}});
+          duplicate=!!await tx.request.findFirst({where:{...scope,requesterAssignmentId:actor,status:'PENDING',formData:{path:['values'],equals:JSON.parse(JSON.stringify(input.values))}},select:{id:true}});
           id=flow.id;
         }
         const workflow = await tx.workflow.findUnique({
@@ -275,6 +276,8 @@ export class WorkflowsRepository {
           select: { id: true },
         });
         if (!requester) return { kind: 'not-found' } as const;
+        const config=readLeaveDaysConfig(workflow.templateRevision.leaveDaysConfig);
+        if(preview&&config)input.values['@leaveDays']=countLeaveDays(input.values[config.startFieldKey],input.values[config.endFieldKey]);
         const fields = workflowConditionFields(workflow.templateRevision);
         const steps = [];
         for (const step of workflow.steps) {
