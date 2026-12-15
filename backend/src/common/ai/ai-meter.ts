@@ -26,7 +26,8 @@ const defaults = {
   warning: 80,
   inputPrice: 0,
   outputPrice: 0,
-  budget: 0,strict:false,
+  budget: 0,
+  strict: false,
 };
 type Override = {
   id: string;
@@ -58,8 +59,12 @@ function validate(value: unknown): Policy {
     );
   };
   if (!value || typeof value !== 'object') return fail();
-  const s = {strict:false,...value} as Policy;
- if(typeof s.strict!=='boolean'||(s.strict&&(!s.budget||!s.inputPrice||!s.outputPrice)))return fail();
+  const s = { strict: false, ...value } as Policy;
+  if (
+    typeof s.strict !== 'boolean' ||
+    (s.strict && (!s.budget || !s.inputPrice || !s.outputPrice))
+  )
+    return fail();
   const limits = (v: Override | Policy) =>
     typeof v.enabled === 'boolean' &&
     [v.limit, v.minutes, v.daily, v.tokens].every(
@@ -172,7 +177,7 @@ export class AiMeter {
       return { revision };
     });
   }
-  async reserve(c: Caller, model: string,estimate=0) {
+  async reserve(c: Caller, model: string, estimate = 0) {
     const result = await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${c.user}, 123))`;
       const now = new Date();
@@ -252,19 +257,26 @@ export class AiMeter {
         )
       )
         delay = Math.max(delay, 3000);
-      const cap=Math.min(c.feature==='form'?s.formOutput:s.fillOutput,...rules.map(o=>o.tokens-used-(s.strict?estimate:0)));
-      let reserved:number|null=null;
-      if(s.strict&&!disabled&&!delay){
+      const cap = Math.min(
+        c.feature === 'form' ? s.formOutput : s.fillOutput,
+        ...rules.map((o) => o.tokens - used - (s.strict ? estimate : 0)),
+      );
+      let reserved: number | null = null;
+      if (s.strict && !disabled && !delay) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(8837741)`;
-        const month=new Date(today+7*3600000);
+        const month = new Date(today + 7 * 3600000);
         month.setUTCDate(1);
-        const start=new Date(+month-7*3600000);
-        month.setUTCMonth(month.getUTCMonth()+1);
-        const sum=await tx.aiUsage.aggregate({where:{started:{gte:start}},_sum:{cost:true}});
-        const cost=(estimate*s.inputPrice+cap*s.outputPrice)/1e6;
-        if(cap<1)delay=today+86400000-Date.now();
-        else if((sum._sum.cost??0)+cost>s.budget)delay=+month-7*3600000-Date.now();
-        else reserved=cost;
+        const start = new Date(+month - 7 * 3600000);
+        month.setUTCMonth(month.getUTCMonth() + 1);
+        const sum = await tx.aiUsage.aggregate({
+          where: { started: { gte: start } },
+          _sum: { cost: true },
+        });
+        const cost = (estimate * s.inputPrice + cap * s.outputPrice) / 1e6;
+        if (cap < 1) delay = today + 86400000 - Date.now();
+        else if ((sum._sum.cost ?? 0) + cost > s.budget)
+          delay = +month - 7 * 3600000 - Date.now();
+        else reserved = cost;
       }
       const status = disabled ? 'DISABLED' : delay > 0 ? 'LIMIT' : 'PENDING';
       const row = await tx.aiUsage.create({
@@ -272,7 +284,8 @@ export class AiMeter {
           assignmentId: c.assignment,
           model,
           feature: c.feature,
-          status, cost:reserved,
+          status,
+          cost: reserved,
           started: now,
         },
       });
@@ -281,7 +294,8 @@ export class AiMeter {
         disabled,
         seconds: Math.ceil(delay / 1000),
         timeout: s.timeout,
-        cap,reserved,
+        cap,
+        reserved,
         input: s.inputPrice,
         output: s.outputPrice,
       };
@@ -327,7 +341,7 @@ export class AiMeter {
         input,
         output,
         total: usage?.totalTokenCount,
-        cost:cost??ticket.reserved,
+        cost: cost ?? ticket.reserved,
       },
     });
   }
@@ -367,7 +381,11 @@ export class AiMeter {
       _sum: { cost: true },
     });
     return {
-      feedback:await this.db.aiFeedback.groupBy({by:['feature','action'],where:{createdAt:{gte:since}},_count:true}),
+      feedback: await this.db.aiFeedback.groupBy({
+        by: ['feature', 'action'],
+        where: { createdAt: { gte: since } },
+        _count: true,
+      }),
       ...policy,
       groups,
       logs,

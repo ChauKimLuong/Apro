@@ -1,61 +1,286 @@
 'use client';
-import {useRef,useState,useEffect} from 'react';
-import {Avatar,Modal,ErrorBox} from '@/components/shared';
-import {api} from '@/lib/api/client';
-import {useResource} from '@/lib/api/use-resource';
-import {useSession} from '@/features/auth/hooks/use-session';
-import {TbCamera} from 'react-icons/tb';
+import { useRef, useState, useEffect } from 'react';
+import { Avatar, Modal, ErrorBox } from '@/components/shared';
+import { api } from '@/lib/api/client';
+import { useResource } from '@/lib/api/use-resource';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { TbCamera } from 'react-icons/tb';
 import './account-tools.css';
 
-export function Photo(){
- const {actor,notify,confirm}=useSession();
- const [open,set]=useState(false),[src,image]=useState<HTMLImageElement|null>(null),[error,fail]=useState(''),[busy,wait]=useState(false);
- const [crop,move]=useState([1,0,0]);
- const canvas=useRef<HTMLCanvasElement>(null);
- const info=useResource<{avatarKey:string|null,phone:string|null}>('profile');
- useEffect(()=>{
- const ctx=canvas.current?.getContext('2d');if(!src||!ctx)return;
- const [zoom,x,y]=crop;
- const size=Math.min(src.width,src.height)/zoom;
- ctx.drawImage(src,(src.width-size)*(x+100)/200,(src.height-size)*(y+100)/200,size,size,0,0,320,320)
- },[src,crop]);
- function close(){set(false);image(null);fail('')}
- async function save(remove=false){
- if(remove&&!await confirm('Gỡ ảnh đại diện?','Apro sẽ hiển thị lại chữ cái đầu tên của bạn.'))return;
- wait(true);
- try{
- const data=remove?null:canvas.current?.toDataURL('image/webp',.86);
- await api('profile/photo','POST',{image:data});
- window.dispatchEvent(new Event('apro-photo'));info.reload();close();notify('Đã cập nhật ảnh đại diện.');
- }catch(e){fail((e as Error).message)}finally{wait(false)}
- }
- return <><button type="button" className="avatar-edit" aria-label="Đổi ảnh đại diện" onClick={()=>set(true)}><Avatar name={actor.fullName} id={actor.userId}/><TbCamera size={24}/></button>
- {open&&<Modal title="Ảnh đại diện" onClose={close}><div className="photo-editor">
- {src?<canvas width="320" height="320" ref={canvas}/>:<Avatar name={actor.fullName} id={actor.userId}/>}
- <label className="button">Chọn ảnh<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
- const file=e.target.files?.[0];e.target.value='';if(!file)return;
- image(null);fail('');
- if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){fail('Chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB.');return}
- const img=new Image();const url=URL.createObjectURL(file);img.src=url;
- try{await img.decode();move([1,0,0]);image(img)}catch{fail('Không đọc được ảnh.')}finally{URL.revokeObjectURL(url)}
- }}/></label><small>JPG, PNG hoặc WebP · Tối đa 5 MB</small>
- {src&&['Phóng to','Dịch ngang','Dịch dọc'].map((label,i)=><label className="crop-row" key={label}>{label}<input type="range" min={i?-100:1} max={i?100:4} step={i?1:.05} value={crop[i]} onChange={e=>move(crop.map((n,j)=>i===j?Number(e.target.value):n))}/></label>)}
- <ErrorBox message={error}/></div><div className="modal-actions">{info.data?.avatarKey&&<button className="button" disabled={busy} onClick={()=>save(true)}>Gỡ ảnh</button>}<button className="button" onClick={close}>Hủy</button><button className="button primary" disabled={!src||busy} onClick={()=>save()}>Lưu ảnh</button></div></Modal>}</>
+export function Photo() {
+  const { actor, notify, confirm } = useSession();
+  const [open, set] = useState(false),
+    [src, image] = useState<HTMLImageElement | null>(null),
+    [error, fail] = useState(''),
+    [busy, wait] = useState(false);
+  const [crop, move] = useState([1, 0, 0]);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const info = useResource<{ avatarKey: string | null; phone: string | null }>('profile');
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d');
+    if (!src || !ctx) return;
+    const [zoom, x, y] = crop;
+    const size = Math.min(src.width, src.height) / zoom;
+    ctx.drawImage(
+      src,
+      ((src.width - size) * (x + 100)) / 200,
+      ((src.height - size) * (y + 100)) / 200,
+      size,
+      size,
+      0,
+      0,
+      320,
+      320,
+    );
+  }, [src, crop]);
+  function close() {
+    set(false);
+    image(null);
+    fail('');
+  }
+  async function save(remove = false) {
+    if (
+      remove &&
+      !(await confirm('Gỡ ảnh đại diện?', 'Apro sẽ hiển thị lại chữ cái đầu tên của bạn.'))
+    )
+      return;
+    wait(true);
+    try {
+      const data = remove ? null : canvas.current?.toDataURL('image/webp', 0.86);
+      await api('profile/photo', 'POST', { image: data });
+      window.dispatchEvent(new Event('apro-photo'));
+      info.reload();
+      close();
+      notify('Đã cập nhật ảnh đại diện.');
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="avatar-edit"
+        aria-label="Đổi ảnh đại diện"
+        onClick={() => set(true)}
+      >
+        <Avatar name={actor.fullName} id={actor.userId} />
+        <TbCamera size={24} />
+      </button>
+      {open && (
+        <Modal title="Ảnh đại diện" onClose={close}>
+          <div className="photo-editor">
+            {src ? (
+              <canvas width="320" height="320" ref={canvas} />
+            ) : (
+              <Avatar name={actor.fullName} id={actor.userId} />
+            )}
+            <label className="button">
+              Chọn ảnh
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  image(null);
+                  fail('');
+                  if (
+                    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+                    file.size > 5 * 1024 * 1024
+                  ) {
+                    fail('Chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB.');
+                    return;
+                  }
+                  const img = new Image();
+                  const url = URL.createObjectURL(file);
+                  img.src = url;
+                  try {
+                    await img.decode();
+                    move([1, 0, 0]);
+                    image(img);
+                  } catch {
+                    fail('Không đọc được ảnh.');
+                  } finally {
+                    URL.revokeObjectURL(url);
+                  }
+                }}
+              />
+            </label>
+            <small>JPG, PNG hoặc WebP · Tối đa 5 MB</small>
+            {src &&
+              ['Phóng to', 'Dịch ngang', 'Dịch dọc'].map((label, i) => (
+                <label className="crop-row" key={label}>
+                  {label}
+                  <input
+                    type="range"
+                    min={i ? -100 : 1}
+                    max={i ? 100 : 4}
+                    step={i ? 1 : 0.05}
+                    value={crop[i]}
+                    onChange={(e) =>
+                      move(crop.map((n, j) => (i === j ? Number(e.target.value) : n)))
+                    }
+                  />
+                </label>
+              ))}
+            <ErrorBox message={error} />
+          </div>
+          <div className="modal-actions">
+            {info.data?.avatarKey && (
+              <button className="button" disabled={busy} onClick={() => save(true)}>
+                Gỡ ảnh
+              </button>
+            )}
+            <button className="button" onClick={close}>
+              Hủy
+            </button>
+            <button className="button primary" disabled={!src || busy} onClick={() => save()}>
+              Lưu ảnh
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
 }
-export function Phone(){
- const {notify}=useSession();const info=useResource<{phone:string|null}>('profile');
- const [error,fail]=useState('');
- return <form className="phone-edit" onSubmit={async e=>{e.preventDefault();fail('');const phone=String(new FormData(e.currentTarget).get('phone')).replace(/[\s.-]/g,'');try{await api('profile/phone','PATCH',{phone});info.reload();notify('Đã cập nhật số điện thoại.')}catch(e){fail((e as Error).message)}}}><label>Số điện thoại<input key={info.data?.phone??String(info.loading)} name="phone" type="tel" placeholder="Chưa cập nhật" defaultValue={info.data?.phone??''}/></label><button disabled={!info.data} className="button">Lưu</button><ErrorBox message={error||info.error}/></form>
+export function Phone() {
+  const { notify } = useSession();
+  const info = useResource<{ phone: string | null }>('profile');
+  const [error, fail] = useState('');
+  return (
+    <form
+      className="phone-edit"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        fail('');
+        const phone = String(new FormData(e.currentTarget).get('phone')).replace(/[\s.-]/g, '');
+        try {
+          await api('profile/phone', 'PATCH', { phone });
+          info.reload();
+          notify('Đã cập nhật số điện thoại.');
+        } catch (e) {
+          fail((e as Error).message);
+        }
+      }}
+    >
+      <label>
+        Số điện thoại
+        <input
+          key={info.data?.phone ?? String(info.loading)}
+          name="phone"
+          type="tel"
+          placeholder="Chưa cập nhật"
+          defaultValue={info.data?.phone ?? ''}
+        />
+      </label>
+      <button disabled={!info.data} className="button">
+        Lưu
+      </button>
+      <ErrorBox message={error || info.error} />
+    </form>
+  );
 }
-export function Sessions(){
- const rows=useResource<{id:string;device:string;current:boolean;signedInAt:string;expiresAt:string}[]>('profile/sessions');
- const {confirm,notify}=useSession();
- async function revoke(id:string){if(!await confirm('Đăng xuất thiết bị khác?','Các phiên đã chọn sẽ cần đăng nhập lại.'))return;try{await api('profile/revoke','POST',{id});rows.reload()}catch(e){notify((e as Error).message)}}
- return <section className="panel session-list"><h2>Phiên đăng nhập</h2><ErrorBox message={rows.error}/>{rows.data?.map(s=><div key={s.id}><span>{s.device||'Trình duyệt'} · {new Date(s.signedInAt).toLocaleString('vi-VN')}</span>{s.current?<b>Đang dùng</b>:<button className="button" onClick={()=>revoke(s.id)}>Đăng xuất</button>}</div>)}{(rows.data?.length??0)>1&&<button className="button" onClick={()=>revoke('others')}>Đăng xuất tất cả phiên khác</button>}</section>
+export function Sessions() {
+  const rows =
+    useResource<
+      { id: string; device: string; current: boolean; signedInAt: string; expiresAt: string }[]
+    >('profile/sessions');
+  const { confirm, notify } = useSession();
+  async function revoke(id: string) {
+    if (!(await confirm('Đăng xuất thiết bị khác?', 'Các phiên đã chọn sẽ cần đăng nhập lại.')))
+      return;
+    try {
+      await api('profile/revoke', 'POST', { id });
+      rows.reload();
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }
+  return (
+    <section className="panel session-list">
+      <h2>Phiên đăng nhập</h2>
+      <ErrorBox message={rows.error} />
+      {rows.data?.map((s) => (
+        <div key={s.id}>
+          <span>
+            {s.device || 'Trình duyệt'} · {new Date(s.signedInAt).toLocaleString('vi-VN')}
+          </span>
+          {s.current ? (
+            <b>Đang dùng</b>
+          ) : (
+            <button className="button" onClick={() => revoke(s.id)}>
+              Đăng xuất
+            </button>
+          )}
+        </div>
+      ))}
+      {(rows.data?.length ?? 0) > 1 && (
+        <button className="button" onClick={() => revoke('others')}>
+          Đăng xuất tất cả phiên khác
+        </button>
+      )}
+    </section>
+  );
 }
-export function EditPerson({person,reload}:{person:{user_id:string;full_name:string;email:string};reload:()=>void}){
- const [edit,set]=useState(false),[error,fail]=useState('');
- const {notify,confirm,actor,refresh}=useSession();
- if(!edit)return <button className="button" onClick={()=>set(true)}>Sửa họ tên và email</button>;
- return <form className="phone-edit" onSubmit={async e=>{e.preventDefault();const body=Object.fromEntries(new FormData(e.currentTarget));if(body.email!==person.email&&!await confirm('Đổi email đăng nhập?','Các phiên của tài khoản và mã đặt lại mật khẩu cũ sẽ hết hiệu lực.'))return;try{await api('profile/employee/'+person.user_id,'PATCH',body);set(false);reload();if(person.user_id===actor.userId)await refresh();notify('Đã lưu hồ sơ.')}catch(e){fail((e as Error).message)}}}><label>Họ tên<input name="fullName" maxLength={100} required defaultValue={person.full_name}/></label><label>Email công việc<input name="email" type="email" required defaultValue={person.email}/></label><button type="button" className="button" onClick={()=>set(false)}>Hủy</button><button className="button primary">Lưu</button><ErrorBox message={error}/></form>
+export function EditPerson({
+  person,
+  reload,
+}: {
+  person: { user_id: string; full_name: string; email: string };
+  reload: () => void;
+}) {
+  const [edit, set] = useState(false),
+    [error, fail] = useState('');
+  const { notify, confirm, actor, refresh } = useSession();
+  if (!edit)
+    return (
+      <button className="button" onClick={() => set(true)}>
+        Sửa họ tên và email
+      </button>
+    );
+  return (
+    <form
+      className="phone-edit"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(e.currentTarget));
+        if (
+          body.email !== person.email &&
+          !(await confirm(
+            'Đổi email đăng nhập?',
+            'Các phiên của tài khoản và mã đặt lại mật khẩu cũ sẽ hết hiệu lực.',
+          ))
+        )
+          return;
+        try {
+          await api('profile/employee/' + person.user_id, 'PATCH', body);
+          set(false);
+          reload();
+          if (person.user_id === actor.userId) await refresh();
+          notify('Đã lưu hồ sơ.');
+        } catch (e) {
+          fail((e as Error).message);
+        }
+      }}
+    >
+      <label>
+        Họ tên
+        <input name="fullName" maxLength={100} required defaultValue={person.full_name} />
+      </label>
+      <label>
+        Email công việc
+        <input name="email" type="email" required defaultValue={person.email} />
+      </label>
+      <button type="button" className="button" onClick={() => set(false)}>
+        Hủy
+      </button>
+      <button className="button primary">Lưu</button>
+      <ErrorBox message={error} />
+    </form>
+  );
 }
