@@ -40,18 +40,6 @@ export function Profile() {
                 <dt>Chức danh</dt>
                 <dd>{actor.positionName}</dd>
               </div>
-              <div>
-                <dt>Vai trò hiện tại</dt>
-                <dd className="tag-wrap">
-                  {actor.roles.length
-                    ? actor.roles.map((role) => (
-                        <span className="tag" key={role}>
-                          {role}
-                        </span>
-                      ))
-                    : 'Chưa được cấp vai trò'}
-                </dd>
-              </div>
             </dl>
           </section>
         </div>
@@ -86,6 +74,11 @@ export function Profile() {
                     <strong>{assignment.positionName}</strong>
                     <span>{assignment.unitName}</span>
                     {assignment.isPrimary && <small>Phân công chính</small>}
+                    {assignment.id === actor.assignmentId && (
+                      <div className="tag-wrap" aria-label="Vai trò hiện tại">
+                        {actor.roles.length ? actor.roles.map(role => <span key={role} className="tag">{role}</span>) : 'Chưa được cấp vai trò'}
+                      </div>
+                    )}
                   </div>
                   {assignment.id === actor.assignmentId && (
                     <span className="profile-current">
