@@ -404,11 +404,15 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           }}
         >
           <p className="modal-description">
-            {r.request_code || r.form_name} · {r.requester_name}
+            <strong style={{overflowWrap:'anywhere'}}>{r.form_name}</strong>
+            <br />
+            {r.requester_name} · {fmtDate(r.created_at, true)}
+            <br />
+            {task?.step_name} <small> · {r.request_code}</small>
             <br />
             {decision === 'RETURNED'
               ? 'Người gửi sẽ bổ sung rồi gửi lại từ bước đầu. Lịch sử và phiên bản quy trình được giữ.'
-              : `Bước xử lý: ${task?.step_name || ''}. Quyết định và nhận xét của bạn sẽ được lưu vào lịch sử yêu cầu.`}
+              : 'Quyết định và nhận xét của bạn sẽ được lưu vào lịch sử yêu cầu.'}
           </p>
           <form
             onSubmit={async (e) => {
@@ -448,6 +452,8 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 autoFocus
                 disabled={busy}
                 required={decision !== 'APPROVED'}
+                onInvalid={e => e.currentTarget.setCustomValidity('Vui lòng nhập lý do.')}
+                onInput={e => e.currentTarget.setCustomValidity('')}
                 maxLength={1000}
                 rows={4}
                 value={comment}
