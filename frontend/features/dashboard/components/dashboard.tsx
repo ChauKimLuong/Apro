@@ -119,6 +119,7 @@ export function Dashboard() {
                         <span aria-hidden="true"> · </span>
                         {request.submitted_at ? 'Gửi ' : 'Tạo '}
                         {fmtDate(request.submitted_at || request.created_at)}
+                        {request.dueAt && <> · Hạn {fmtDate(request.dueAt, true)}</>}
                       </p>
                     </div>
                     <span className={styles.openRequest}>
