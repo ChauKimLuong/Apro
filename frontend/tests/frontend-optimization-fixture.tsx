@@ -24,22 +24,17 @@ const actor: Actor = {
   permissions: {
     FORM_VIEW: ['ORGANIZATION'],
     FORM_CREATE: ['ORGANIZATION'],
+    REQUEST_SUBMIT: ['ORGANIZATION'],
+    FORM_MANAGE: ['ORGANIZATION'],
     REQUEST_CREATE: ['ORGANIZATION'],
   },
 };
 const recoveryKey = 'flowpilot:draft:a:recovery-form:v1';
-const createPayload = { workflowId: 'recovery-workflow', formData: { reason: 'Nội dung đã gửi' } };
 const copiedValues = { reason: 'Nội dung mới từ yêu cầu khác' };
-let recoveredPayload: unknown;
+const submissions: string[] = [];
 if (scenario === 'request-recovery') {
-  sessionStorage.setItem(recoveryKey + ':operation', JSON.stringify({
-    id: null, revision: null, createUnknown: true, createKey: 'create-original',
-    createPayload, submit: null, update: null,
-  }));
-  sessionStorage.setItem('flowpilot:copy:a', JSON.stringify({
-    workflowId: createPayload.workflowId, formData: copiedValues,
-  }));
-  localStorage.setItem(recoveryKey, JSON.stringify(createPayload.formData));
+  sessionStorage.setItem('flowpilot:copy:a', JSON.stringify({templateId:'recovery-form',formData:copiedValues}));
+  localStorage.setItem(recoveryKey, JSON.stringify({reason:'Nội dung cũ'}));
 }
 const assignments = [
   { id: 'a', unitId: 'unit', unitName: 'Unit', positionName: 'Member', isPrimary: true },
@@ -55,15 +50,15 @@ export async function optimizationFetch(
   url: string,
   options?: RequestInit,
 ): Promise<Response | undefined> {
-  if (scenario === 'request-recovery' && url === '/api/forms')
-    return json([{
-      id: 'recovery-form', name: 'Công tác', code: 'CT', version: 1,
-      status: 'ACTIVE', workflow_status: 'ACTIVE', workflow_id: createPayload.workflowId,
-      fields: [{ key: 'reason', label: 'Lý do', type: 'TEXT', options: [], is_required: true }],
-    }]);
-  if (scenario === 'request-recovery' && url === '/api/requests' && options?.method === 'POST') {
-    recoveredPayload = JSON.parse(String(options.body));
-    return json({ id: 'recovered-request', revision: 1, status: 'DRAFT', form_data: createPayload.formData });
+  if (scenario === 'request-recovery') {
+    const form={id:'recovery-form',name:'Công tác',version:1,code:'CT',fields:[{key:'reason',label:'Lý do',type:'TEXT',isRequired:true}]};
+    if(url==='/api/form-templates/active')return json({data:[form]});
+    if(url==='/api/form-templates/active/recovery-form')return json({data:form});
+    if(url==='/api/requests/submit' && options?.method==='POST'){
+      submissions.push(String(options.body));
+      if(submissions.length===1)throw new TypeError('Response lost');
+      return json({request:{id:'recovered-request'}});
+    }
   }
   if (scenario === 'resources' && url === '/api/probe/A') {
     options?.signal?.addEventListener('abort', () => {
@@ -90,8 +85,9 @@ export async function optimizationFetch(
     })) });
   }
   if (scenario === 'guard' && url === '/api/employee-assignments/me/access') return json({ data: [] });
-  if (scenario === 'filters' && url === '/api/forms')
-    return json(
+  if (scenario === 'filters' && ['/api/form-templates/active','/api/form-templates/drafts'].includes(url)) return json({data:[]});
+  if (scenario === 'filters' && url === '/api/form-templates/manage')
+    return json({data:
       Array.from({ length: 9 }, (_, i) => ({
         id: 'form-' + i,
         code: 'INVOICE-' + i,
@@ -106,7 +102,7 @@ export async function optimizationFetch(
         request_count: 0,
         approver_type: 'DIRECT_MANAGER',
       })),
-    );
+    });
   if (scenario === 'filters' && url === '/api/forms/reviewers') return json([]);
   if (scenario === 'decision' && url.endsWith('/decision')) {
     decisions++;
@@ -220,21 +216,23 @@ function select(element: HTMLSelectElement, value: string) {
 }
 export async function exerciseOptimization() {
   if (scenario === 'request-recovery') {
-    const retry = () => [...document.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent?.trim() === 'Thử lại lưu bản nháp');
-    await until(() => !!retry());
-    retry()!.click();
-    await until(() => !!document.querySelector('a[href="/requests/recovered-request"]'));
+    const button = (title:string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.trim()===title);
+    await until(()=>!!button('Gửi phê duyệt'));
     const field = document.querySelector<HTMLInputElement>('#field-reason')!;
-    return {
-      scenario,
-      reusedPayload: JSON.stringify(recoveredPayload) === JSON.stringify({
-        ...createPayload, idempotencyKey: 'create-original',
-      }),
-      retainedEditor: field.value === copiedValues.reason && !field.disabled,
-      retainedStorage: localStorage.getItem(recoveryKey) === JSON.stringify(copiedValues),
-      clearedOperation: sessionStorage.getItem(recoveryKey + ':operation') === null,
-    };
+    if(field.value!==copiedValues.reason)throw Error('Copy must override the old local draft');
+    const reason = copiedValues.reason+' (đã sửa)';
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,reason);
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait();
+    button('Gửi phê duyệt')!.click();
+    await until(()=>!!button('Kiểm tra kết quả gửi'));
+    const retainedEditor=field.value===reason && field.matches(':disabled');
+    const retainedStorage=JSON.parse(localStorage.getItem(recoveryKey) ?? '{}').reason===reason;
+    button('Kiểm tra kết quả gửi')!.click();
+    await until(()=>location.pathname==='/requests/recovered-request');
+    return {scenario,retainedEditor,retainedStorage,
+      reusedPayload:submissions.length===2 && submissions[0]===submissions[1] && !!JSON.parse(submissions[0]).requestId,
+      clearedOperation:!localStorage.getItem(recoveryKey)};
   }
   if (scenario === 'resources') {
     await until(() => !!resolveA);
