@@ -324,6 +324,7 @@ export function Delegations() {
             <fieldset disabled={action.busy}>
               <label className="field-label">
                 Người nhận ủy quyền *
+                <small>Chọn quản lý cùng đơn vị hoặc người có quyền duyệt hay nhận ủy quyền.</small>
                 <select
                   required
                   disabled={people.loading || Boolean(people.error)}
@@ -335,7 +336,7 @@ export function Delegations() {
                   </option>
                   {people.data?.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.code} · {item.name} · {item.position} · {item.unit}
+                      {item.name} · {item.position} · {item.unit} ({item.code})
                     </option>
                   ))}
                 </select>
@@ -380,7 +381,7 @@ export function Delegations() {
               </label>
               <p className="delegation-form-hint">
                 <TbCalendarTime size={16} aria-hidden="true" />
-                Quản lý cùng đơn vị có thể nhận việc dù chưa có quyền duyệt thường trực. Mỗi lịch tối đa 90 ngày. Hệ thống kiểm tra việc đang chờ mỗi phút và bỏ qua đơn do người nhận tự lập.
+                Hệ thống kiểm tra việc đang chờ mỗi phút và bỏ qua đơn do người nhận tự lập.
               </p>
               <ErrorBox message={action.error} />
               <div className="modal-actions">
