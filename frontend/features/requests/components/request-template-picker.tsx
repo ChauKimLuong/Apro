@@ -4,6 +4,9 @@ import { Empty, ErrorBox, Loading, PageHeader, Search } from '@/components/share
 import { HelpPopover } from '@/components/shared/help-popover';
 import type { Template } from '@/features/forms/types';
 import { normalizeSearchText } from '@/lib/format/search-text';
+import { api } from '@/lib/api/client';
+import { useResource } from '@/lib/api/use-resource';
+import { TbPin, TbPinnedFilled } from 'react-icons/tb';
 import Link from 'next/link';
 import { useState } from 'react';
 import {
@@ -49,12 +52,37 @@ export function RequestTemplatePicker({
   onChoose: (template: Template) => void;
 }) {
   const [search, setSearch] = useState('');
+  const order = useResource<{ id: string; pinned: boolean }[]>('usage/order');
+  const [sort, setSort] = useState('popular');
+  const [pinning, setPinning] = useState('');
+  const [pinError, setPinError] = useState('');
+  const rank = new Map(order.data?.map((r, i) => [r.id, i]));
+  const pinned = new Set(order.data?.filter((r) => r.pinned).map((r) => r.id));
+  async function pin(id: string) {
+    setPinning(id);
+    setPinError('');
+    try {
+      const next = !pinned.has(id);
+      await api('usage/favorites/' + id, 'POST', { pinned: next });
+      order.setData((rows) => rows?.map((r) => (r.id === id ? { ...r, pinned: next } : r)) ?? null);
+    } catch (e) {
+      setPinError((e as Error).message);
+    } finally {
+      setPinning('');
+    }
+  }
   const query = normalizeSearchText(search.trim());
   const matches = templates.filter((template) =>
     normalizeSearchText(`${template.name} ${template.code} ${template.description ?? ''}`).includes(
       query,
     ),
   );
+  if (sort !== 'updated')
+    matches.sort((a, b) =>
+      sort === 'popular'
+        ? (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity)
+        : a.name.localeCompare(b.name, 'vi') * (sort === 'asc' ? 1 : -1),
+    );
   const recent = recentIds
     .flatMap((id) => templates.find((template) => template.id === id) ?? [])
     .slice(0, 3);
@@ -75,18 +103,46 @@ export function RequestTemplatePicker({
         }
       />
       <div className="request-picker-controls cloud-surface">
-        <Search
-          value={search}
-          onChange={setSearch}
-          size="large"
-          placeholder="Tìm theo tên đơn…"
-        />
+        <Search value={search} onChange={setSearch} size="large" placeholder="Tìm theo tên đơn…" />
+        <select
+          className="button"
+          aria-label="Sắp xếp biểu mẫu"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+        >
+          <option value="popular">Sử dụng nhiều nhất</option>
+          <option value="updated">Mới cập nhật</option>
+          <option value="asc">Tên A → Z</option>
+          <option value="desc">Tên Z → A</option>
+        </select>
       </div>
-      <ErrorBox message={error} />
+      <ErrorBox message={error || order.error || pinError} />
       {loading ? (
         <Loading />
       ) : (
         <>
+          {!hasFilters && pinned.size > 0 && (
+            <section className="request-recent">
+              <h2>
+                <TbPinnedFilled /> Đã ghim
+              </h2>
+              <div className="request-recent-list">
+                {matches
+                  .filter((t) => pinned.has(t.id))
+                  .map((t) => (
+                    <button
+                      className="button request-recent-item"
+                      key={t.id}
+                      onClick={() => onChoose(t)}
+                    >
+                      <TbFileDescription />
+                      <span>{t.name}</span>
+                      <TbArrowRight />
+                    </button>
+                  ))}
+              </div>
+            </section>
+          )}
           {!hasFilters && recent.length > 0 && (
             <section className="request-recent" aria-labelledby="request-recent-title">
               <h2 id="request-recent-title">
@@ -103,7 +159,7 @@ export function RequestTemplatePicker({
                     <TbFileDescription size={19} aria-hidden="true" />
                     <span>
                       {template.name}
-                      {template.workflow_status==='MISSING' && <small>Chỉ lưu nháp</small>}
+                      {template.workflow_status === 'MISSING' && <small>Chỉ lưu nháp</small>}
                     </span>
                     <TbArrowRight size={17} aria-hidden="true" />
                   </button>
@@ -124,34 +180,53 @@ export function RequestTemplatePicker({
                   {matches.map((template) => {
                     const { label, icon: Icon } = categoryFor(template);
                     return (
-                      <button
-                        className="request-template-card cloud-card"
-                        type="button"
-                        key={template.id}
-                        onClick={() => onChoose(template)}
-                      >
-                        <span className="request-template-card-meta">
-                          <span className="request-template-icon">
-                            <Icon size={23} aria-hidden="true" />
+                      <div key={template.id} className="pin-wrap">
+                        <button
+                          className="request-template-card cloud-card"
+                          type="button"
+                          onClick={() => onChoose(template)}
+                        >
+                          <span className="request-template-card-meta">
+                            <span className="request-template-icon">
+                              <Icon size={23} aria-hidden="true" />
+                            </span>
+                            <span>{label}</span>
                           </span>
-                          <span>{label}</span>
-                        </span>
-                        <strong>{template.name}</strong>
-                        {template.description && (
-                          <span className="request-template-description">
-                            {template.description}
+                          <strong>{template.name}</strong>
+                          {template.description && (
+                            <span className="request-template-description">
+                              {template.description}
+                            </span>
+                          )}
+                          <span className="request-template-card-footer">
+                            <span>
+                              {template.fieldCount ?? template.fields.length} trường thông tin
+                            </span>
+                            <span>
+                              {template.workflow_status === 'MISSING'
+                                ? 'Chỉ lưu nháp · Chưa có quy trình'
+                                : 'Chọn mẫu'}{' '}
+                              <TbArrowRight size={17} aria-hidden="true" />
+                            </span>
                           </span>
-                        )}
-                        <span className="request-template-card-footer">
-                          <span>
-                            {template.fieldCount ?? template.fields.length}{' '}
-                            trường thông tin
-                          </span>
-                          <span>
-                            {template.workflow_status==='MISSING' ? 'Chỉ lưu nháp · Chưa có quy trình' : 'Chọn mẫu'} <TbArrowRight size={17} aria-hidden="true" />
-                          </span>
-                        </span>
-                      </button>
+                        </button>
+                        <button
+                          className="pin-action"
+                          type="button"
+                          aria-label={
+                            (pinned.has(template.id) ? 'Bỏ ghim ' : 'Ghim ') + template.name
+                          }
+                          aria-pressed={pinned.has(template.id)}
+                          disabled={!!pinning || !rank.has(template.id)}
+                          onClick={() => pin(template.id)}
+                        >
+                          {pinned.has(template.id) ? (
+                            <TbPinnedFilled size={20} />
+                          ) : (
+                            <TbPin size={20} />
+                          )}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
