@@ -72,6 +72,11 @@ export function RequestTemplatePicker({
     }
   }
   const query = normalizeSearchText(search.trim());
+  const nameCounts = new Map<string, number>();
+  for(const t of templates) {
+    const key=normalizeSearchText(t.name);
+    nameCounts.set(key,(nameCounts.get(key)??0)+1);
+  }
   const matches = templates.filter((template) =>
     normalizeSearchText(`${template.name} ${template.code} ${template.description ?? ''}`).includes(
       query,
@@ -193,6 +198,9 @@ export function RequestTemplatePicker({
                             <span>{label}</span>
                           </span>
                           <strong>{template.name}</strong>
+                          {(nameCounts.get(normalizeSearchText(template.name))??0)>1 && (
+                            <small>{template.targetUnitName ? template.targetUnitName + ' · ' : ''}Phiên bản {template.version}</small>
+                          )}
                           {template.description && (
                             <span className="request-template-description">
                               {template.description}
