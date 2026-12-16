@@ -112,10 +112,6 @@
   width: 20px;
   min-height: 20px;
 }
-.insights .ins-line .button[aria-pressed='true'] {
-  background: var(--primary);
-  color: var(--bg);
-}
 
 .insights .ins-line > select.button {
   width: auto;
@@ -123,21 +119,77 @@
   min-width: 165px;
 }
 
-.insights .panel { border-radius: 22px; }
-.insights .button, .insights label select, .insights label input:not([type=checkbox]), .org-find input {
+.insights .panel {
+  border-radius: 22px;
+}
+.insights .button,
+.insights label select,
+.insights label input:not([type='checkbox']),
+.org-find input {
   border-radius: 999px;
   min-height: 44px;
 }
-.insights .ins-line > button[aria-pressed] { font-weight: 600; }
+.insights .ins-line > button[aria-pressed] {
+  font-weight: 600;
+}
 .insights .ins-line .button[aria-pressed='true'] {
   color: var(--primary);
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 9%, var(--panel, var(--bg)));
 }
-.insights .ins-line { gap: 10px; }
-.insights .ins-line > label { flex: 1 1 160px; }
-.insights .ins-line > label:has(input[type=checkbox]) { flex: none; }
-.insights :is(h2,h3) { margin-block: 10px; }
-.insights .ins-line + .button, .insights .ins-line + div { margin-top: 8px; }
-.insights .ins-fields input { padding-inline: 14px; }
-.insights .ins-toggle input { accent-color: var(--primary); }
+.insights .ins-line {
+  gap: 10px;
+}
+.insights .ins-line > label {
+  flex: 1 1 160px;
+}
+.insights .ins-line > label:has(input[type='checkbox']) {
+  flex: none;
+}
+.insights :is(h2, h3) {
+  margin-block: 10px;
+}
+.insights .ins-line + .button,
+.insights .ins-line + div {
+  margin-top: 8px;
+}
+.insights .ins-fields input {
+  padding-inline: 14px;
+}
+.insights .ins-toggle input {
+  accent-color: var(--primary);
+}
+
+.quota-picker {
+  position: relative;
+  flex: 2 1 280px;
+  min-width: 0;
+}
+.quota-picker input {
+  width: 100%;
+  margin-top: 6px;
+  border-radius: 999px;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+#quota-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--cloud-shadow);
+  max-height: 240px;
+  overflow: auto;
+}
+#quota-options [role='option'] {
+  padding: 12px 16px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#quota-options [role='option']:is(:hover, [aria-selected='true']) {
+  background: var(--cloud-tint);
+  color: var(--primary);
+}

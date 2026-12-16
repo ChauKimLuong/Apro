@@ -27,7 +27,8 @@ const more = {
 };
 type Base = Record<keyof typeof basic, number> & { enabled: boolean };
 type Rule = Base & { kind: 'role' | 'user'; id: string; until: string };
-type Policy = {strict?:boolean} & Base & Record<keyof typeof more, number> & { overrides: Rule[] };
+type Policy = { strict?: boolean } & Base &
+  Record<keyof typeof more, number> & { overrides: Rule[] };
 type Group = {
   userId: string;
   feature: string;
@@ -51,7 +52,8 @@ type Log = {
   duration: number | null;
   assignment: { userId: string; organizationalUnit: { name: string } };
 };
-type Report = {feedback?:{feature:string,action:string,_count:number}[];
+type Report = {
+  feedback?: { feature: string; action: string; _count: number }[];
   settings: Policy;
   revision: number;
   model: string;
@@ -79,6 +81,93 @@ const limits: Record<string, number> = {
   timeout: 120,
   warning: 100,
 };
+function QuotaPicker({
+  options,
+  term,
+  setTerm,
+  label,
+  add,
+}: {
+  options: [string, string][];
+  term: string;
+  setTerm: (value: string) => void;
+  label: string;
+  add: (id: string) => void;
+}) {
+  const [open, show] = useState(false);
+  const [index, highlight] = useState(-1);
+  const close = () => {
+    show(false);
+    highlight(-1);
+  };
+  const choose = (id: string) => {
+    close();
+    add(id);
+  };
+  return (
+    <div className="quota-picker">
+      <label htmlFor="quota-term">{label}</label>
+      <input
+        id="quota-term"
+        type="search"
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={open}
+        placeholder="Tìm và chọn để thêm hạn mức"
+        aria-controls="quota-options"
+        aria-autocomplete="list"
+        aria-activedescendant={open && options[index] ? 'quota-' + index : undefined}
+        value={term}
+        onFocus={() => show(true)}
+        onClick={() => show(true)}
+        onBlur={close}
+        onChange={(e) => {
+          highlight(-1);
+          setTerm(e.target.value);
+          show(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (open && options[index]) choose(options[index][0]);
+          }
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
+            e.preventDefault();
+            show(true);
+            const next =
+              index < 0
+                ? e.key === 'ArrowDown'
+                  ? 0
+                  : options.length - 1
+                : (index + options.length + (e.key === 'ArrowDown' ? 1 : -1)) % options.length;
+            highlight(next);
+            requestAnimationFrame(() =>
+              document.getElementById('quota-' + next)?.scrollIntoView({ block: 'nearest' }),
+            );
+          }
+        }}
+      />
+      <div role="listbox" aria-label={label} id="quota-options" hidden={!open || !options.length}>
+        {options.map(([id, name], i) => (
+          <div
+            key={id}
+            role="option"
+            aria-selected={index === i}
+            id={'quota-' + i}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => choose(id)}
+          >
+            {name}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 const tabs = ['Tổng quan', 'Cấu hình', 'Hạn mức riêng', 'Nhật ký'];
 function fields<T extends Base>(
   obj: T,
@@ -281,7 +370,18 @@ export default function AI() {
           </section>
           <div className="ins-grid">
             <section className="panel">
-              <h2>Phản hồi trong kỳ</h2>{['form','fill'].map(k=>{const count=(a:string)=>data.feedback?.find(f=>f.feature===k&&f.action===a)?._count??0;return <p key={k}>{k==='form'?'Tạo mẫu':'Điền đơn'} · {count('positive')} hữu ích · {count('negative')} chưa hữu ích · {count('apply')} lượt áp dụng</p>})}<h2>Người dùng nhiều token nhất</h2>
+              <h2>Phản hồi trong kỳ</h2>
+              {['form', 'fill'].map((k) => {
+                const count = (a: string) =>
+                  data.feedback?.find((f) => f.feature === k && f.action === a)?._count ?? 0;
+                return (
+                  <p key={k}>
+                    {k === 'form' ? 'Tạo mẫu' : 'Điền đơn'} · {count('positive')} hữu ích ·{' '}
+                    {count('negative')} chưa hữu ích · {count('apply')} lượt áp dụng
+                  </p>
+                );
+              })}
+              <h2>Người dùng nhiều token nhất</h2>
               {bars([...counts].sort((a, b) => b[1] - a[1]).slice(0, 10))}
             </section>
             <section className="panel">
@@ -371,17 +471,47 @@ export default function AI() {
                 <h2>Giới hạn theo chức năng và chi phí</h2>
                 <p>
                   Mỗi kỳ dùng số phút ở trên. Giới hạn đầu ra tối đa 8.192 token cho tạo mẫu và
-                  2.048 cho điền đơn. Giá 0 cho cả hai chiều nghĩa là chưa tính phí. Chế độ khóa cần ngân sách và cả hai đơn giá dương. Hệ thống ước tính đầu vào theo số byte, giữ trước chi phí đầu ra tối đa và đối soát khi có số liệu thực.
+                  2.048 cho điền đơn. Giá 0 cho cả hai chiều nghĩa là chưa tính phí. Chế độ khóa cần
+                  ngân sách và cả hai đơn giá dương. Hệ thống ước tính đầu vào theo số byte, giữ
+                  trước chi phí đầu ra tối đa và đối soát khi có số liệu thực.
                 </p>
-                {toggle(!!config.strict,v=>change({...config,strict:v}),'Chặn yêu cầu dự kiến vượt ngân sách tháng hoặc hạn mức token ngày')}
+                {toggle(
+                  !!config.strict,
+                  (v) => change({ ...config, strict: v }),
+                  'Chặn yêu cầu dự kiến vượt ngân sách tháng hoặc hạn mức token ngày',
+                )}
                 <h3>Tạo mẫu đơn</h3>
-                {fields(config, {formLimit: 'Lượt / kỳ', formDaily: 'Lượt / ngày', formOutput: 'Token đầu ra / lượt'}, change)}
+                {fields(
+                  config,
+                  {
+                    formLimit: 'Lượt / kỳ',
+                    formDaily: 'Lượt / ngày',
+                    formOutput: 'Token đầu ra / lượt',
+                  },
+                  change,
+                )}
                 <h3>Điền đơn</h3>
-                {fields(config, {fillLimit: 'Lượt / kỳ', fillDaily: 'Lượt / ngày', fillOutput: 'Token đầu ra / lượt'}, change)}
+                {fields(
+                  config,
+                  {
+                    fillLimit: 'Lượt / kỳ',
+                    fillDaily: 'Lượt / ngày',
+                    fillOutput: 'Token đầu ra / lượt',
+                  },
+                  change,
+                )}
                 <h3>Chi phí và ngân sách</h3>
-                {fields(config, {inputPrice: more.inputPrice, outputPrice: more.outputPrice, budget: more.budget}, change)}
+                {fields(
+                  config,
+                  {
+                    inputPrice: more.inputPrice,
+                    outputPrice: more.outputPrice,
+                    budget: more.budget,
+                  },
+                  change,
+                )}
                 <h3>Thời gian chờ và cảnh báo</h3>
-                {fields(config, {timeout: more.timeout, warning: more.warning}, change)}
+                {fields(config, { timeout: more.timeout, warning: more.warning }, change)}
               </>
             ) : (
               <>
@@ -404,48 +534,32 @@ export default function AI() {
                       <option value="role">Vai trò</option>
                     </select>
                   </label>
-                  <label>
-                    {kind === 'user' ? 'Tìm theo tên hoặc mã' : 'Tìm theo tên vai trò'}
-                    <input value={term} onChange={(e) => setTerm(e.target.value)} />
-                  </label>
-                  <label>
-                    Thêm hạn mức
-                    <select
-                      value=""
-                      disabled={!options.length}
-                      onChange={(e) => {
-                        setTerm('');
-                        const { limit, minutes, daily, tokens } = config;
-                        change({
-                          ...config,
-                          overrides: [
-                            {
-                              kind,
-                              id: e.target.value,
-                              limit,
-                              minutes,
-                              daily,
-                              tokens,
-                              enabled: true,
-                              until: '',
-                            },
-                            ...config.overrides,
-                          ],
-                        });
-                      }}
-                    >
-                      <option disabled value="">
-                        {options.length ? 'Chọn đối tượng' : 'Không có kết quả'}
-                      </option>
-                      {options.map(([id, name]) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <QuotaPicker
+                    key={kind}
+                    label={kind === 'user' ? 'Tìm theo tên hoặc mã' : 'Tìm theo tên vai trò'}
+                    options={options}
+                    term={term}
+                    setTerm={setTerm}
+                    add={(id) => {
+                      setTerm('');
+                      const { limit, minutes, daily, tokens } = config;
+                      change({
+                        ...config,
+                        overrides: [
+                          { kind, id, limit, minutes, daily, tokens, enabled: true, until: '' },
+                          ...config.overrides,
+                        ],
+                      });
+                    }}
+                  />
                 </div>
-                {!options.length && <p role="status">{term.trim() ? 'Không tìm thấy đối tượng phù hợp chưa có hạn mức riêng. Hãy thử từ khóa khác.' : 'Tất cả đối tượng đã có hạn mức riêng.'}</p>}
+                {!options.length && (
+                  <p role="status">
+                    {term.trim()
+                      ? 'Không tìm thấy đối tượng phù hợp chưa có hạn mức riêng. Hãy thử từ khóa khác.'
+                      : 'Tất cả đối tượng đã có hạn mức riêng.'}
+                  </p>
+                )}
                 {config.overrides.map((o, i) => {
                   const update = (v: Rule) =>
                     change({
