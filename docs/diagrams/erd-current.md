@@ -1,6 +1,6 @@
 # Apro · ERD PostgreSQL
 
-Phiên bản `20261216090100_usage_permissions` gồm 31 bảng nghiệp vụ và 54 khóa ngoại. Bổ sung cột feedback trên approval_tasks, hai quyền quản trị toàn hệ thống và sự kiện AI_SETTINGS_CHANGED.
+Phiên bản `20261216121000_attachment_blobs` gồm 35 bảng nghiệp vụ và 57 khóa ngoại. Nội dung tệp đính kèm và ảnh đại diện nằm trong PostgreSQL.
 
 [Sơ đồ nền trước khi thêm thống kê và AI](erd-current.svg). Mỗi mã F biểu thị một khóa ngoại, kể cả khi khóa gồm nhiều cột. Số lượng liên kết dựa trên NULL và khóa duy nhất của PostgreSQL. Các điều kiện nghiệp vụ có thể giới hạn thêm.
 
@@ -8,6 +8,7 @@ Phiên bản `20261216090100_usage_permissions` gồm 31 bảng nghiệp vụ v�
 
 ```mermaid
 erDiagram
+    users ||--o| user_avatars : "F56 user_id"
     users ||..o{ auth_sessions : "F01 user_id"
     users ||--o| password_reset_codes : "F02 user_id"
     organizational_units |o..o{ organizational_units : "F03 parent_id"
@@ -48,6 +49,7 @@ erDiagram
     employee_assignments ||..o{ requests : "F26 requester_assignment_id"
     workflows |o..o{ requests : "F27 workflow_id, form_template_id, template_version"
     requests ||--o{ request_submissions : "F28 request_id"
+    attachment_blobs ||..o{ request_attachments : "F57 checksum, size_bytes"
     requests ||..o{ request_attachments : "F29 request_id"
     employee_assignments ||..o{ request_attachments : "F30 uploaded_by_assignment_id"
     request_attachments ||--o{ submission_attachments : "F31 request_id, attachment_id"
@@ -137,6 +139,15 @@ erDiagram
 | F52 | form_favorites | user_id → users(id) | 1 → 0..* |
 | F53 | form_favorites | template_id → form_templates(id) | 1 → 0..* |
 | F54 | ai_usage_logs | assignment_id → employee_assignments(id) | 1 → 0..* |
+| F55 | ai_feedback | user_id → users(id) | 1 → 0..* |
+| F56 | user_avatars | user_id → users(id) | 1 → 0..1 |
+| F57 | request_attachments | (checksum, size_bytes) → attachment_blobs(checksum, size_bytes) | 1 → 0..* |
+
+## Lưu trữ tệp trong PostgreSQL
+
+Mỗi tài khoản có tối đa một ảnh WebP 320 × 320 trong `user_avatars`. Bảng `workplace_settings` lưu cấu hình hạn mức chung và thời gian rà soát, không có khóa ngoại.
+
+Mỗi lần đính kèm tạo một bản ghi `request_attachments` riêng, giữ tên gốc, loại tệp, người tải lên và đơn sở hữu. Tệp trùng nội dung dùng chung một hàng trong `attachment_blobs`. PostgreSQL kiểm tra SHA-256 và kích thước của dữ liệu nhị phân. Các lần nộp đơn vẫn liên kết qua `submission_attachments`. Quyền tải dựa trên đơn, lần nộp và nhiệm vụ được phép xem.
 
 ## Thống kê và AI
 
@@ -144,6 +155,7 @@ erDiagram
 erDiagram
  users ||--o{ form_favorites : "F52"
  form_templates ||--o{ form_favorites : "F53"
+ users ||..o{ ai_feedback : "F55"
  employee_assignments ||..o{ ai_usage_logs : "F54"
  form_favorites {
    uuid user_id PK,FK

@@ -1,3 +1,13 @@
+## Ảnh đại diện và tệp đính kèm
+
+Ảnh đại diện mới được nén thành WebP 320 × 320 và lưu trong `user_avatars`. Ảnh cũ có khóa đường dẫn vẫn đọc từ thư mục cũ hoặc Cloudinary cho đến khi chủ tài khoản đổi ảnh. Giữ lại nguồn ảnh cũ nếu còn tài khoản tham chiếu. Ảnh giao diện công khai dùng cấu hình riêng của frontend.
+
+Khi nâng cấp, sao lưu PostgreSQL và dừng bản backend cũ trước khi chạy `npx prisma migrate deploy`. Migration khóa bảng `request_attachments`, sao chép nội dung vào `attachment_blobs` và so sánh từng tệp trong cùng giao dịch trước khi bỏ cột cũ. Cần đủ dung lượng trống cho bản sao và nhật ký giao dịch. Chạy `npx prisma generate`, `npm run build` rồi khởi động backend mới. Bản backend cũ cần schema cũ để tải tệp.
+
+Giới hạn hiện tại là 5 tệp đang dùng trên mỗi đơn, tối đa 2 MiB mỗi tệp PDF, PNG hoặc JPEG. Hạn mức đơn vị tính theo tổng dung lượng tệp kể cả lịch sử. Cột Tiết kiệm chỉ tính dữ liệu trùng trong cùng đơn vị, không bao gồm ảnh đại diện hoặc chi phí chỉ mục PostgreSQL.
+
+Để chạy bộ kiểm thử `request-drafts.local-spec.ts`, dùng database kiểm thử riêng, trống, đã chạy migration và `node --env-file=.env prisma/seed-provisioning.cjs` sau khi build. Bộ kiểm thử dùng các tài khoản với quyền khác nhau và tự tạo lịch ủy quyền. Không chạy trên dữ liệu đang sử dụng hoặc sau khi cấp REQUESTER hàng loạt.
+
 ## Ủy quyền, thời hạn và trao đổi
 
 Chạy Prisma migrate deploy, generate, npm run build và npm run seed:catalog trước khi khởi động bản cập nhật. Phân công REQUEST_APPROVER có thêm TASK_DELEGATE. SYSTEM_ADMIN có METRICS_VIEW và SLA_OPERATE. SLA_VIEWER chỉ dùng để xem báo cáo theo phạm vi được cấp.
