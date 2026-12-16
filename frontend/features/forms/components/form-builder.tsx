@@ -409,13 +409,11 @@ export function FormBuilder({ id }: { id?: string }) {
                   <button
                     type="button"
                     className="studio-title-button"
-                    title={name || "Chỉnh sửa thông tin biểu mẫu"}
+                    title="Chỉnh sửa thông tin biểu mẫu"
                     aria-haspopup="dialog"
                     onClick={(e) => openFormInfo(e.currentTarget)}
                   >
-                    <span>{name || 'Biểu mẫu chưa đặt tên'}</span>
-                    <TbPencil size={14} aria-hidden="true" />
-                    <small>Chỉnh sửa</small>
+                    <TbPencil size={16} aria-hidden="true" />Thông tin mẫu
                   </button>
                 </h1>
                 {template && template.request_count > 0 && (
@@ -471,7 +469,7 @@ export function FormBuilder({ id }: { id?: string }) {
               tabIndex={studioView === 'print' ? 0 : -1}
               onClick={() => setStudioView('print')}
             >
-              Thiết lập A4
+              Thiết lập bản in
             </button>
           </div>
           <div className="actions studio-header-actions">
@@ -634,16 +632,7 @@ export function FormBuilder({ id }: { id?: string }) {
                   <div className="builder-sheet-heading">
                     {printConfig.organization && <span>{printConfig.organization}</span>}
                     <h2>
-                      <button
-                        type="button"
-                        className="studio-sheet-name"
-                        title="Sửa thông tin biểu mẫu"
-                        aria-haspopup="dialog"
-                        onClick={(e) => openFormInfo(e.currentTarget)}
-                      >
-                        {name || 'Biểu mẫu chưa đặt tên'}
-                        <TbPencil size={15} aria-hidden="true" />
-                      </button>
+                      {name || 'Biểu mẫu chưa đặt tên'}
                     </h2>
                     {description && <p>{description}</p>}
                   </div>

@@ -1156,3 +1156,6 @@
 }
 .form-studio .studio-document-title h1{flex:1 1 0}
 .form-studio .studio-title-button{margin-left:0;padding-inline:0}
+
+.form-studio .studio-title-button {white-space:nowrap;font-size:15px}
+.form-studio .builder-sheet-heading h2 {overflow-wrap:anywhere;text-align:center}
