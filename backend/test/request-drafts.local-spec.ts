@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -487,8 +487,18 @@ describe('Request drafts (local e2e)', () => {
         await tx.submissionAttachment.deleteMany({
           where: { submission: { request: { formTemplateId: ids } } },
         });
+        const attachments = await tx.requestAttachment.findMany({
+          where: { request: { formTemplateId: ids } },
+          select: { checksum: true },
+        });
         await tx.requestAttachment.deleteMany({
           where: { request: { formTemplateId: ids } },
+        });
+        await tx.attachmentBlob.deleteMany({
+          where: {
+            checksum: { in: attachments.map((a) => a.checksum) },
+            attachments: { none: {} },
+          },
         });
         await tx.request.deleteMany({ where: { formTemplateId: ids } });
         await tx.workflowStep.deleteMany({
@@ -3341,6 +3351,73 @@ describe('Request drafts (local e2e)', () => {
         })
       ).status,
     ).toBe(outcome);
+  });
+
+  it('shares attachment bytes across drafts but never shares download authority', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const bytes = Buffer.from('%PDF-1.4\n' + randomUUID() + '\n%%EOF');
+    const checksum = createHash('sha256').update(bytes).digest('hex');
+    const ids: string[] = [];
+    for (const name of ['a.pdf', 'b.pdf']) {
+      const response = await agent('ha')
+        .post('/requests/drafts-with-attachments')
+        .set(assignmentHeader, accounts.ha)
+        .field(
+          'payload',
+          JSON.stringify({
+            formTemplateId,
+            templateVersion: 1,
+            values: readyValues,
+          }),
+        )
+        .attach('files', bytes, name)
+        .expect(201);
+      expect(response.text).not.toMatch(/"checksum"|"content"|"blob"/);
+      ids.push((response.body as DraftResponse).request.id);
+    }
+    const files = await database.requestAttachment.findMany({
+      where: { checksum },
+    });
+    expect(files).toHaveLength(2);
+    expect(await database.attachmentBlob.count({ where: { checksum } })).toBe(
+      1,
+    );
+    const file = files.find((f) => f.requestId === ids[0])!;
+    const path = (id: string) => '/requests/' + id + '/attachments/' + file.id;
+    await agent('ha')
+      .get(path(ids[1]))
+      .set(assignmentHeader, accounts.ha)
+      .expect(404);
+    await agent('dung')
+      .get(path(ids[0]))
+      .set(assignmentHeader, accounts.dung)
+      .expect(404);
+    const data = await agent('ha')
+      .get(path(ids[0]))
+      .set(assignmentHeader, accounts.ha)
+      .buffer(true)
+      .parse(readBinary)
+      .expect(200);
+    expect(data.body).toEqual(bytes);
+    await agent('ha')
+      .get('/profile/storage')
+      .set(assignmentHeader, accounts.ha)
+      .expect(403);
+    const usage = await agent('an')
+      .get('/profile/storage')
+      .set(assignmentHeader, accounts.an)
+      .expect(200);
+    expect(usage.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ savedBytes: expect.any(Number) }),
+      ]),
+    );
+    expect(
+      (usage.body as { savedBytes: number }[]).some(
+        (u) => u.savedBytes >= bytes.length,
+      ),
+    ).toBe(true);
   });
 
   it('pins attachments to each submission round and checks owner and task access', async () => {
