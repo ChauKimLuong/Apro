@@ -43,7 +43,7 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
   const query=normalizeSearchText(search.trim());
   const availableGroups = guideGroups.map(({ title, guides }) => ({
     title,
-    guides: guides.filter((guide) => (!guide.permission || can(actor, guide.permission)) &&
+    guides: guides.filter((guide) => (!guide.permission || (guide.organizationOnly ? actor.permissions[guide.permission]?.includes('ORGANIZATION') : can(actor, guide.permission))) &&
       normalizeSearchText([guide.title,guide.description,...guide.steps].join(' ')).includes(query)),
   })).filter(({ guides }) => guides.length > 0);
   const useProjectEmail = (!itEmail || !operationsEmail) && projectContacts.length > 0;

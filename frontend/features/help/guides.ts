@@ -16,6 +16,7 @@ type Guide = {
   href: string;
   action: string;
   permission?: string;
+  organizationOnly?: boolean;
   illustration?: GuideIllustration;
 };
 
@@ -136,6 +137,24 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
   {
     title: 'Quản trị và vận hành',
     guides: [
+      {
+        title: 'Token và hạn mức AI', icon: TbSettings,
+        description: 'Theo dõi lượt gọi AI và lượng token theo thời gian.',
+        steps: ['Chọn khoảng thời gian để xem token đầu vào và đầu ra.', 'Kiểm tra hạn mức chung và hạn mức riêng của nhân viên trước khi thay đổi số lượt gọi cho phép.'],
+        href: '/ai-admin', action: 'Mở quản lý AI', permission: 'AI_MANAGE',
+      },
+      {
+        title: 'Thống kê sử dụng biểu mẫu', icon: TbLayoutDashboard,
+        description: 'So sánh số lượt gửi và số người sử dụng từng biểu mẫu.',
+        steps: ['Chọn khoảng thời gian và đơn vị.', 'Lọc theo tên biểu mẫu rồi xuất kết quả cần xem.'],
+        href: '/form-stats', action: 'Mở thống kê biểu mẫu', permission: 'FORM_STATS_VIEW',
+      },
+      {
+        title: 'Lịch làm việc và lưu trữ', icon: TbSettings,
+        description: 'Cấu hình lịch làm việc và rà soát dung lượng tệp.',
+        steps: ['Trong Cài đặt, chọn Lịch và lưu trữ tổ chức.', 'Kiểm tra ngày làm việc và thời gian rà soát tệp trước khi lưu.'],
+        href: '/settings', action: 'Mở cài đặt', permission: 'ORGANIZATION_MANAGE', organizationOnly: true,
+      },
       {
         title: 'Thiết lập quy trình phê duyệt', icon: TbSitemap,
         description: 'Kiểm tra các bước, mô phỏng và ban hành phiên bản quy trình.',
