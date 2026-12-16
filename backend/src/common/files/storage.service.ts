@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import type { PreparedAttachment } from './request-attachment';
 import sharp from 'sharp';
 import type { Prisma } from '../../generated/prisma/client';
 
@@ -8,6 +9,38 @@ export function checksum(bytes: Uint8Array) {
 }
 
 export class StorageService {
+  // Called only after access, file limits and the unit's logical quota have been checked.
+  static async storeAttachments(
+    tx: Prisma.TransactionClient,
+    files: PreparedAttachment[],
+  ) {
+    const unique = new Map(files.map((f) => [f.checksum, f]));
+    if (unique.size) {
+      const existing = await tx.attachmentBlob.findMany({
+        where: { checksum: { in: [...unique.keys()] } },
+        select: { checksum: true },
+      });
+      for (const row of existing) unique.delete(row.checksum);
+      if (unique.size)
+        await tx.attachmentBlob.createMany({
+          data: [...unique.values()]
+            .sort((a, b) => a.checksum.localeCompare(b.checksum))
+            .map(({ checksum, sizeBytes, content }) => ({
+              checksum,
+              sizeBytes,
+              content,
+            })),
+          skipDuplicates: true,
+        });
+    }
+    return files.map(({ fileName, mimeType, sizeBytes, checksum }) => ({
+      fileName,
+      mimeType,
+      sizeBytes,
+      checksum,
+    }));
+  }
+
   static async encodeAvatar(image: unknown) {
     if (
       typeof image !== 'string' ||
