@@ -29,6 +29,7 @@ type Delegation = {
   id: string;
   delegate_name: string; delegate_id?:string;
   transferred:number;
+  handled?:number;
   starts_at: string;
   ends_at: string;
   revoked_at: string | null;
@@ -180,7 +181,7 @@ export function Delegations() {
                         <td>
                           <div className="person-cell">
                             <Avatar id={item.delegate_id} name={item.delegate_name} small />
-                            <div><b>{item.delegate_name}</b><small className="subtext">{item.transferred} nhiệm vụ đã chuyển</small></div>
+                            <div><b>{item.delegate_name}</b><small className="subtext">{item.handled==null ? item.transferred+' nhiệm vụ đã chuyển' : 'Đã xử lý '+item.handled+'/'+item.transferred+' nhiệm vụ'}</small></div>
                           </div>
                         </td>
                         <td>
