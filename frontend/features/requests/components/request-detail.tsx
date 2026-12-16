@@ -287,7 +287,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">
               <h2>Thông tin yêu cầu</h2>
-              <Badge status={r.blocked ? 'BLOCKED' : r.status} />
+              {!r.blocked && <Badge status={r.status} />}
             </div>
             {reviewer && r.status === 'PENDING' && (
               <div className="request-detail-decisions">
@@ -333,10 +333,10 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 <span>Đơn vị</span>
                 <b>{r.unit_name}</b>
               </div>
-              <div>
-                <span>{r.blocked ? 'Người duyệt' : r.status === 'PENDING' ? 'Đang chờ duyệt' : 'Người duyệt'}</span>
+              {!r.blocked && <div>
+                <span>{r.status === 'PENDING' ? 'Đang chờ duyệt' : 'Người duyệt'}</span>
                 <b>{r.approver_name || (r.status === 'DRAFT' ? 'Phân công khi gửi' : '—')}</b>
-              </div>
+              </div>}
               <div>
                 <span>Ngày gửi</span>
                 <b>{fmtDate(r.submitted_at, true)}</b>
