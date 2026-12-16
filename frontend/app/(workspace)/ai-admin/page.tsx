@@ -296,7 +296,14 @@ export default function AI() {
             ))}
           </select>
         )}
-        <button disabled={!!draft || busy} className="button" style={{marginInlineStart:tab===1||tab===2?'auto':undefined}} onClick={res.reload}>Làm mới</button>
+        <button
+          disabled={!!draft || busy}
+          className="button"
+          style={{ marginInlineStart: tab === 1 || tab === 2 ? 'auto' : undefined }}
+          onClick={res.reload}
+        >
+          Làm mới
+        </button>
       </div>
       <ErrorBox message={error || res.error} />
       {msg && (
@@ -340,12 +347,17 @@ export default function AI() {
                 actual.filter((g) => g.feature === 'fill'),
                 'calls',
               )}{' '}
-              lượt · Bị giới hạn{' '}
+              lượt ·{' '}
               {sum(
                 groups.filter((g) => g.status === 'LIMIT'),
                 'calls',
               )}{' '}
-              lượt
+              vượt hạn mức ·{' '}
+              {sum(
+                groups.filter((g) => g.status === 'DISABLED'),
+                'calls',
+              )}{' '}
+              khi AI tắt
             </p>
             {data.settings.budget > 0 && data.spent !== null ? (
               <>
@@ -381,7 +393,12 @@ export default function AI() {
             </section>
             <section className="panel">
               <h2>Token theo ngày</h2>
-              {bars([...daily].sort().reverse())}
+              {bars(
+                [...daily]
+                  .sort()
+                  .reverse()
+                  .map(([day, count]) => [day.split('-').reverse().join('/'), count]),
+              )}
             </section>
           </div>
 
@@ -466,10 +483,16 @@ export default function AI() {
                 <h2>Giới hạn theo chức năng và chi phí</h2>
                 <p>
                   Mỗi kỳ dùng số phút ở trên. Giới hạn đầu ra tối đa 8.192 token cho tạo mẫu và
-                  2.048 cho điền đơn. Giá 0 cho cả hai chiều nghĩa là chưa tính phí. Chế độ khóa cần
-                  ngân sách và cả hai đơn giá dương. Hệ thống ước tính đầu vào theo số byte, giữ
-                  trước chi phí đầu ra tối đa và đối soát khi có số liệu thực.
+                  2.048 cho điền đơn.
                 </p>
+                <details>
+                  <summary>Cách tính chi phí</summary>
+                  <p>
+                    Giá 0 cho cả hai chiều nghĩa là chưa tính phí. Chế độ khóa cần ngân sách và cả
+                    hai đơn giá dương. Hệ thống ước tính đầu vào theo số byte, giữ trước chi phí đầu
+                    ra tối đa và đối soát khi có số liệu thực.
+                  </p>
+                </details>
                 {toggle(
                   !!config.strict,
                   (v) => change({ ...config, strict: v }),
@@ -551,7 +574,9 @@ export default function AI() {
                 {!options.length && (
                   <p role="status">
                     {term.trim()
-                      ? 'Không tìm thấy đối tượng phù hợp chưa có hạn mức riêng. Hãy thử từ khóa khác.'
+                      ? kind === 'user'
+                        ? 'Không tìm thấy nhân viên có thể thêm.'
+                        : 'Không tìm thấy vai trò có thể thêm.'
                       : 'Tất cả đối tượng đã có hạn mức riêng.'}
                   </p>
                 )}
@@ -578,8 +603,11 @@ export default function AI() {
                         {toggle(o.enabled, (v) => update({ ...o, enabled: v }), 'Cho phép AI')}
                         <div className="report-date">
                           <label htmlFor={'quota-until-' + i}>Áp dụng đến hết ngày</label>
-                          <DatePicker id={'quota-until-' + i} value={o.until}
-                            onChange={(until) => update({ ...o, until })} />
+                          <DatePicker
+                            id={'quota-until-' + i}
+                            value={o.until}
+                            onChange={(until) => update({ ...o, until })}
+                          />
                         </div>
                         <button
                           type="button"
