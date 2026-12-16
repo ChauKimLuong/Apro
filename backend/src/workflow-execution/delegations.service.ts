@@ -179,8 +179,18 @@ export class DelegationsService {
         },
         orderBy: { startsAt: 'desc' },
       });
+      const decisions = await tx.approvalTask.groupBy({
+        by: ['delegationId'],
+        where: {
+          delegationId: { in: rows.map(row => row.id) },
+          status: { in: ['APPROVED', 'REJECTED', 'REVISION_REQUESTED'] },
+        },
+        _count: { _all: true },
+      });
+      const totals = new Map(decisions.map(row => [row.delegationId, row._count._all]));
       return rows.map((d) => ({
         id: d.id,
+        handled: totals.get(d.id) ?? 0,
         delegate_name: d.delegate.user.fullName, delegate_id:d.delegateId,
         starts_at: d.startsAt,
         ends_at: d.endsAt,
