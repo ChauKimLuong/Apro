@@ -194,7 +194,7 @@
 .workflow-catalog-footer {
   display: grid;
   gap: 8px;
-  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: auto;
   padding-top: 4px;
 }
