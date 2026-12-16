@@ -162,3 +162,13 @@
   }
 }
 .request-table tbody tr{cursor:pointer}
+
+.batch-actions {display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}
+.batch-actions .primary {margin-left:auto}
+.batch-check {display:flex;gap:8px;align-items:center;color:var(--primary);font-size:14px;cursor:pointer;padding:6px 0}
+.batch-check input {width:18px;height:18px;accent-color:var(--primary)}
+.request-table tr:has(.batch-check input:checked){background:var(--cloud-tint)}
+.request-table .batch-check ~ .subtext {white-space:normal;overflow-wrap:anywhere;display:block}
+.batch-review {max-height:53vh;overflow:auto;padding:0 22px;overflow-wrap:anywhere}
+.batch-review section {padding:16px 0;border-bottom:1px solid var(--border)}
+.batch-review p {margin:8px 0}

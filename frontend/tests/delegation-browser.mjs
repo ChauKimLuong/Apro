@@ -142,12 +142,12 @@ try {
   const targets=await db.approvalTask.findMany({where:{requestId:{in:[another,second]},assigneeAssignmentId:ids.dung,status:'PENDING'}});
   assert.equal(targets.length,2);
   await dung.goto(base+'/inbox?search=Minh',{waitUntil:'networkidle'});
-  await dung.getByText('Duyệt nhiều đơn trên trang này',{exact:true}).click();
+  await dung.getByText('Duyệt nhiều đơn',{exact:true}).click();
   const links=await dung.locator('table a.table-title').evaluateAll(nodes=>nodes.map(n=>n.href));
   for(const t of targets){
     const index=links.findIndex(href=>href.includes(t.id));
     assert(index>=0,'Missing QA task in filtered inbox of '+links.length+' entries');
-    await dung.locator('details input[type=checkbox]').nth(index).check();
+    await dung.locator('table .batch-check input[type=checkbox]').nth(index).check();
   }
   await button(dung,'Duyệt 2 đơn').click();
   await button(dung,'Xác nhận').click();

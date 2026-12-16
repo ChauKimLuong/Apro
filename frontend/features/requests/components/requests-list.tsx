@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { Empty, ErrorBox, Loading, Pagination, Search } from '@/components/shared';
+import { Modal, Empty, ErrorBox, Loading, Pagination, Search } from '@/components/shared';
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
@@ -12,8 +12,8 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
 import { RequestTable } from '@/features/requests/components/request-table';
 import { RequestSummary } from '@/features/requests/types';
-import {api} from '@/lib/api/client';
-import { loadRequestList } from '../api';
+import { api } from '@/lib/api/client';
+import { loadRequestList, loadTask } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import { fmtDate } from '@/lib/format';
 import { downloadCsv } from '@/lib/format/csv';
@@ -34,7 +34,9 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
   const selectedStatus = searchParams.get('status') || '';
   const status = inbox
     ? 'PENDING'
-    : ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(selectedStatus)
+    : ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(
+          selectedStatus,
+        )
       ? selectedStatus
       : '';
   const rawPage = searchParams.get('page') || '1';
@@ -72,7 +74,10 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       250,
     );
   }
-  const load = useCallback((path: string, signal: AbortSignal) => loadRequestList(path, actor, signal), [actor]);
+  const load = useCallback(
+    (path: string, signal: AbortSignal) => loadRequestList(path, actor, signal),
+    [actor],
+  );
   const params = new URLSearchParams({ view, status, search: query, page: String(page) }),
     resource = useResource<RequestListResponse>('requests?' + params, load);
   const hasFilters = Boolean(search.trim()) || (!inbox && Boolean(status));
@@ -96,7 +101,8 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       let p = 1;
       while (true) {
         const x = await loadRequestList(
-          'requests?' + new URLSearchParams({ view, status, search: query, page: String(p++) }), actor,
+          'requests?' + new URLSearchParams({ view, status, search: query, page: String(p++) }),
+          actor,
         );
         rows.push(...x.items);
         if (rows.length >= x.total || !x.items.length) break;
@@ -117,7 +123,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
   }
   const pageActions = (
     <>
-      {inbox && actor.hasDelegatedTasks && <DelegationHistory side="received"/>}
+      {inbox && actor.hasDelegatedTasks && <DelegationHistory side="received" />}
       <HelpPopover label={inbox ? 'Cách sử dụng hộp phê duyệt' : 'Cách theo dõi yêu cầu'}>
         {inbox
           ? 'Các yêu cầu đang chờ bạn xử lý xuất hiện tại đây. Mở yêu cầu để xem nội dung và phê duyệt, trả lại hoặc từ chối.'
@@ -177,7 +183,9 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           value={search}
           onChange={changeSearch}
           size="large"
-          placeholder={inbox ? "Tìm theo tên đơn, người gửi, đơn vị…" : "Tìm theo tên đơn hoặc bước xử lý…"}
+          placeholder={
+            inbox ? 'Tìm theo tên đơn, người gửi, đơn vị…' : 'Tìm theo tên đơn hoặc bước xử lý…'
+          }
         />
         {!inbox && (
           <FilterSelect
@@ -191,7 +199,15 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
             <option value="">Tất cả trạng thái</option>
             {Object.entries(statusLabels)
               .filter(([s]) =>
-                ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(s),
+                [
+                  'DRAFT',
+                  'PENDING',
+                  'BLOCKED',
+                  'RETURNED',
+                  'APPROVED',
+                  'REJECTED',
+                  'CANCELLED',
+                ].includes(s),
               )
               .map(([s, l]) => (
                 <option value={s} key={s}>
@@ -227,11 +243,11 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           resource.data &&
           (resource.data.items.length ? (
             <>
-              {inbox && resource.data.items.length > 1 && <Batch key={params.toString()} rows={resource.data.items} reload={resource.reload}/>}
-              <RequestTable
-                items={resource.data.items}
-                showApprover={!inbox}
-                source={inbox ? 'inbox' : 'requests'}
+              <RequestRows
+                key={params.toString()}
+                rows={resource.data.items}
+                inbox={inbox}
+                reload={resource.reload}
                 returnTo={pathname + (searchParams.size ? '?' + searchParams.toString() : '')}
               />
               <Pagination
@@ -271,16 +287,167 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
   );
 }
 
-function Batch({rows,reload}:{rows:RequestSummary[],reload:()=>void}){
- const {confirm}=useSession(),action=useAction();
- const [ids,set]=useState<string[]>([]);
- const selected=rows.filter(r=>ids.includes(r.id));
- return <details className="panel panel-pad"><summary style={{cursor:'pointer'}}>Duyệt nhiều đơn trên trang này</summary>
- <p className="helper">Mở từng đơn để kiểm tra nội dung trước khi chọn. Hệ thống kiểm tra lại quyền cho từng quyết định.</p>
- {rows.map(r=><label style={{display:'block',paddingBlock:8}} key={r.id}><input disabled={action.busy} type="checkbox" checked={ids.includes(r.id)} onChange={e=>set(e.target.checked?[...ids,r.id]:ids.filter(i=>i!==r.id))}/> {r.form_name} · {r.requester_name} · {r.currentStep}</label>)}
- <button className="button primary" disabled={action.busy||!selected.length} onClick={async()=>{
- if(!await confirm('Phê duyệt '+selected.length+' đơn?',selected.map(r=>r.form_name+' · '+r.requester_name).join(', ')))return;
- await action.run(async()=>{const failed:string[]=[];for(const r of selected){try{await api('approval-tasks/'+r.id+'/approve','POST',{})}catch(e){failed.push(r.form_name+' · '+r.requester_name+' — '+(e as Error).message)}}
- set([]);if(failed.length){window.alert('Đã duyệt '+(selected.length-failed.length)+'/'+selected.length+'. Chưa duyệt được '+failed.join(', '))}reload();
- })}}>Duyệt {selected.length} đơn</button><ErrorBox message={action.error}/></details>
+function RequestRows({
+  rows,
+  inbox,
+  reload,
+  returnTo,
+}: {
+  rows: RequestSummary[];
+  inbox: boolean;
+  reload: () => void;
+  returnTo: string;
+}) {
+  const { actor } = useSession();
+  const action = useAction();
+  const [active, toggle] = useState(false);
+  const [review, setReview] = useState(false);
+  const [summaries, set] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState<string[]>([]);
+  const [notice, report] = useState('');
+  const selected = rows.filter((r) => summaries[r.id]);
+  const busy = action.busy || pending.length > 0;
+  const describe = (r: RequestSummary) =>
+    'Dòng ' +
+    (rows.indexOf(r) + 1) +
+    ' · ' +
+    r.form_name +
+    ' · ' +
+    r.requester_name +
+    ' · ' +
+    fmtDate(r.created_at, true);
+  async function choose(r: RequestSummary) {
+    if (summaries[r.id]) {
+      set((old) => {
+        const copy = { ...old };
+        delete copy[r.id];
+        return copy;
+      });
+      return;
+    }
+    setPending((p) => [...p, r.id]);
+    report('');
+    try {
+      const detail = await loadTask(r.id, actor);
+      if (!detail.canApprove) throw Error('Hồ sơ chưa thể duyệt. Hãy mở chi tiết để kiểm tra.');
+      const values = detail.fields.flatMap((f) => {
+        const v = detail.form_data[f.key];
+        if ((typeof v !== 'number' && typeof v !== 'string') || !String(v).trim()) return [];
+        const display = f.type === 'DATE' ? String(v).split('-').reverse().join('/') : String(v);
+        return [f.label + ' ' + (display.length > 80 ? display.slice(0, 80) + '…' : display)];
+      });
+      set((old) => ({
+        ...old,
+        [r.id]: values.slice(0, 3).join(' · ') || r.currentStep || 'Xem chi tiết hồ sơ',
+      }));
+    } catch (e) {
+      report(describe(r) + ' — ' + (e as Error).message);
+    } finally {
+      setPending((p) => p.filter((id) => id !== r.id));
+    }
+  }
+  async function approve() {
+    await action.run(async () => {
+      const failed: string[] = [];
+      for (const r of selected) {
+        try {
+          await api('approval-tasks/' + r.id + '/approve', 'POST', {});
+        } catch (e) {
+          failed.push(describe(r) + ' — ' + (e as Error).message);
+        }
+      }
+      setReview(false);
+      set({});
+      toggle(false);
+      if (failed.length)
+        window.alert(
+          'Đã duyệt ' +
+            (selected.length - failed.length) +
+            '/' +
+            selected.length +
+            '. Chưa duyệt được ' +
+            failed.join(', '),
+        );
+      reload();
+    });
+  }
+  return (
+    <>
+      {inbox && rows.length > 1 && (
+        <div className="batch-actions">
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            aria-pressed={active}
+            onClick={() => {
+              toggle(!active);
+              set({});
+              report('');
+            }}
+          >
+            {active ? 'Hủy chọn' : 'Duyệt nhiều đơn'}
+          </button>
+          {active && (
+            <>
+              <span className="helper" role="status">
+                {pending.length
+                  ? 'Đang tải tóm tắt…'
+                  : 'Chọn từng dòng để xem tóm tắt trước khi duyệt.'}
+              </span>
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || !selected.length}
+                onClick={() => setReview(true)}
+              >
+                Duyệt {selected.length} đơn
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <ErrorBox message={notice || action.error} />
+      <RequestTable
+        items={rows}
+        source={inbox ? 'inbox' : 'requests'}
+        showApprover={!inbox}
+        returnTo={returnTo}
+        selection={active ? { summaries, pending, choose, describe } : undefined}
+      />
+      {review && (
+        <Modal
+          title={'Phê duyệt ' + selected.length + ' đơn?'}
+          onClose={() => {
+            if (!busy) setReview(false);
+          }}
+        >
+          <div className="batch-review">
+            {selected.map((r) => (
+              <section key={r.id}>
+                <strong>{describe(r)}</strong>
+                <p>{summaries[r.id]}</p>
+                <Link className="text-link" target="_blank" rel="noopener" href={'/inbox/' + r.id}>
+                  Mở hồ sơ trong tab mới
+                </Link>
+              </section>
+            ))}
+          </div>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="button"
+              disabled={busy}
+              onClick={() => setReview(false)}
+            >
+              Quay lại
+            </button>
+            <button type="button" className="button primary" disabled={busy} onClick={approve}>
+              Xác nhận
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
 }
