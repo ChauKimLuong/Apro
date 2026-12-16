@@ -63,6 +63,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         steps: [
           'Bấm biểu tượng chuông trên top bar để xem thông báo mới.',
           'Mở thông báo cần xử lý để đi đến nội dung liên quan, hoặc mở trang Thông báo để xem danh sách.',
+          'Chọn Tùy chọn thông báo nổi để chọn loại sự kiện và bật thông báo trên máy tính. Lưu tùy chọn sau khi cấp quyền cho trình duyệt.',
           'Dùng bộ lọc trạng thái đọc để tìm lại các thông báo cần xem.',
         ],
         href: '/notifications', action: 'Mở thông báo',
@@ -72,6 +73,8 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         description: 'Kiểm tra hồ sơ, chuyển phân công hoặc đổi mật khẩu.',
         steps: [
           'Mở menu tài khoản. Chọn Hồ sơ cá nhân để kiểm tra thông tin và phân công hiện tại.',
+          'Chọn Đổi ảnh, tải ảnh lên rồi kéo để căn giữa. Dùng Đặt lại để căn lại hoặc Lưu ảnh để xác nhận.',
+          'Trong Cài đặt tài khoản, mở Phiên đăng nhập để đăng xuất các thiết bị khác.',
           'Trong Hồ sơ cá nhân, chọn vị trí tại mục Chuyển phân công làm việc rồi bấm Chuyển phân công.',
           'Mở Cài đặt tài khoản. Dùng Giao diện để đổi chế độ hiển thị hoặc Bảo mật để đổi mật khẩu.',
         ],
@@ -159,6 +162,8 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         title: 'Tra cứu cơ cấu và phân công', icon: TbBuilding,
         description: 'Kiểm tra đơn vị, chức danh và hồ sơ nhân sự.',
         steps: [
+          'Mở Sơ đồ tổ chức và chọn một đơn vị để xem người phụ trách và nhân sự. Bấm dấu cộng hoặc trừ để mở hoặc thu gọn nhánh.',
+          'Trong Nhân sự và phân công, chọn Excel để xuất danh sách. Nếu có quyền nhập, tải mẫu rồi chọn tệp .xlsx để xem trước tối đa 100 dòng.',
           'Trong Cơ cấu tổ chức, kiểm tra đơn vị và chức danh liên quan đến quy trình.',
           'Nếu được cấp quyền Nhân sự & phân công, tìm nhân sự và mở hồ sơ để đối chiếu các phân công.',
           'Khi được phép thay đổi, kiểm tra lại đơn vị, chức danh và phân công trước khi lưu.',
