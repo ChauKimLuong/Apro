@@ -14,6 +14,7 @@ export function Photo() {
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
   const [crop, move] = useState([1, 0, 0]);
+  const drag = useRef<{ x: number; y: number; crop: number[] } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const info = useResource<{ avatarKey: string | null; phone: string | null }>('profile');
   useEffect(() => {
@@ -39,7 +40,10 @@ export function Photo() {
     fail('');
   }
   async function save(remove = false) {
-    if (remove && !(await confirm('Gỡ ảnh đại diện?', 'Apro sẽ hiển thị lại chữ cái đầu tên của bạn.')))
+    if (
+      remove &&
+      !(await confirm('Gỡ ảnh đại diện?', 'Apro sẽ hiển thị lại chữ cái đầu tên của bạn.'))
+    )
       return;
     wait(true);
     try {
@@ -68,13 +72,58 @@ export function Photo() {
         onClick={() => set(true)}
       >
         <Avatar name={actor.fullName} id={actor.userId} />
-        <TbCamera size={24} />
+        <span className="photo-label">
+          <TbCamera size={17} /> Đổi ảnh
+        </span>
       </button>
       {open && (
         <Modal title="Ảnh đại diện" onClose={close}>
           <div className="photo-editor">
             {src ? (
-              <canvas width="320" height="320" ref={canvas} />
+              <>
+                <canvas
+                  width="320"
+                  height="320"
+                  ref={canvas}
+                  aria-label="Kéo để căn ảnh hoặc dùng thanh trượt"
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    drag.current = { x: e.clientX, y: e.clientY, crop };
+                  }}
+                  onLostPointerCapture={() => {
+                    drag.current = null;
+                  }}
+                  onPointerMove={(e) => {
+                    const start = drag.current;
+                    if (!start || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                    const [zoom, x, y] = start.crop;
+                    const size = Math.min(src.width, src.height) / zoom;
+                    const offset = (value: number, delta: number, length: number) =>
+                      length <= size
+                        ? value
+                        : Math.max(
+                            -100,
+                            Math.min(
+                              100,
+                              Math.round(
+                                value -
+                                  (200 * delta * size) /
+                                    e.currentTarget.clientWidth /
+                                    (length - size),
+                              ),
+                            ),
+                          );
+                    move([
+                      zoom,
+                      offset(x, e.clientX - start.x, src.width),
+                      offset(y, e.clientY - start.y, src.height),
+                    ]);
+                  }}
+                />
+                <button className="button" type="button" onClick={() => move([1, 0, 0])}>
+                  Đặt lại
+                </button>
+              </>
             ) : (
               <Avatar name={actor.fullName} id={actor.userId} />
             )}
@@ -123,7 +172,9 @@ export function Photo() {
                     max={i ? 100 : 4}
                     step={i ? 1 : 0.05}
                     value={crop[i]}
-                    onChange={(e) => move(crop.map((n, j) => (i === j ? Number(e.target.value) : n)))}
+                    onChange={(e) =>
+                      move(crop.map((n, j) => (i === j ? Number(e.target.value) : n)))
+                    }
                   />
                 </label>
               ))}
@@ -191,7 +242,8 @@ export function Sessions() {
     >('profile/sessions');
   const { confirm, notify } = useSession();
   async function revoke(id: string) {
-    if (!(await confirm('Đăng xuất thiết bị khác?', 'Các phiên đã chọn sẽ cần đăng nhập lại.'))) return;
+    if (!(await confirm('Đăng xuất thiết bị khác?', 'Các phiên đã chọn sẽ cần đăng nhập lại.')))
+      return;
     try {
       await api('profile/revoke', 'POST', { id });
       rows.reload();
@@ -210,21 +262,24 @@ export function Sessions() {
         )}
       </header>
       <ErrorBox message={rows.error} />
-      {rows.data?.slice().sort((a,b) => Number(b.current) - Number(a.current)).map((s) => (
-        <div key={s.id}>
-          <span>
-            <strong>{s.device || 'Trình duyệt'}</strong>
-            <time dateTime={s.signedInAt}>{new Date(s.signedInAt).toLocaleString('vi-VN')}</time>
-          </span>
-          {s.current ? (
-            <b>Đang dùng</b>
-          ) : (
-            <button className="button" onClick={() => revoke(s.id)}>
-              Đăng xuất
-            </button>
-          )}
-        </div>
-      ))}
+      {rows.data
+        ?.slice()
+        .sort((a, b) => Number(b.current) - Number(a.current))
+        .map((s) => (
+          <div key={s.id}>
+            <span>
+              <strong>{s.device || 'Trình duyệt'}</strong>
+              <time dateTime={s.signedInAt}>{new Date(s.signedInAt).toLocaleString('vi-VN')}</time>
+            </span>
+            {s.current ? (
+              <b>Đang dùng</b>
+            ) : (
+              <button className="button" onClick={() => revoke(s.id)}>
+                Đăng xuất
+              </button>
+            )}
+          </div>
+        ))}
     </section>
   );
 }
