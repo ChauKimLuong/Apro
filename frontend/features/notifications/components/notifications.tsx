@@ -153,7 +153,6 @@ export function Notifications() {
   }
   const pageActions = (
     <>
-      <Alerts />
       <HelpPopover label="Cách sử dụng thông báo">
         Mở thông báo để xem yêu cầu hoặc biểu mẫu liên quan. Thông báo chưa đọc được đánh dấu màu
         xanh. Bạn có thể lọc chưa đọc hoặc đánh dấu tất cả là đã đọc.
@@ -173,35 +172,38 @@ export function Notifications() {
     <section className="directory-page notifications-page" aria-label="Thông báo">
       <PageHeader hideTitle title="Thông báo" />
       <ErrorBox message={resource.error || action.error} />
-      <div className="directory-tabs" role="group" aria-label="Lọc trạng thái thông báo">
-        <button
-          type="button"
-          aria-pressed={filter === 'all'}
-          onClick={() => {
-            setFilter('all');
-            setPage(1);
-          }}
-        >
-          <TbMailOpened size={18} aria-hidden="true" />
-          Tất cả
-          {!resource.loading && !resource.error && (
-            <span className="directory-tab-count">{data.length}</span>
-          )}
-        </button>
-        <button
-          type="button"
-          aria-pressed={filter === 'unread'}
-          onClick={() => {
-            setFilter('unread');
-            setPage(1);
-          }}
-        >
-          <TbMail size={18} aria-hidden="true" />
-          Chưa đọc
-          {!resource.loading && !resource.error && (
-            <span className="directory-tab-count">{unread}</span>
-          )}
-        </button>
+      <div className="notice-navigation">
+        <div className="directory-tabs" role="group" aria-label="Lọc trạng thái thông báo">
+          <button
+            type="button"
+            aria-pressed={filter === 'all'}
+            onClick={() => {
+              setFilter('all');
+              setPage(1);
+            }}
+          >
+            <TbMailOpened size={18} aria-hidden="true" />
+            Tất cả
+            {!resource.loading && !resource.error && (
+              <span className="directory-tab-count">{data.length}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === 'unread'}
+            onClick={() => {
+              setFilter('unread');
+              setPage(1);
+            }}
+          >
+            <TbMail size={18} aria-hidden="true" />
+            Chưa đọc
+            {!resource.loading && !resource.error && (
+              <span className="directory-tab-count">{unread}</span>
+            )}
+          </button>
+        </div>
+        <Alerts />
       </div>
       <div className="directory-toolbar" role="group" aria-label="Tìm thông báo">
         <Search
