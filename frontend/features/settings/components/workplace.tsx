@@ -34,7 +34,7 @@ function Editor() {
   const days = calendar ?? p;
   return (
     <section className="policy-editor">
-      <h2>Lịch làm việc và lưu trữ</h2>
+      <h2 className="sr-only">Lịch làm việc và lưu trữ</h2>
       <form
         className="policy-fields"
         onSubmit={(e) => {
@@ -108,7 +108,7 @@ function Editor() {
                 'Giờ bắt đầu',
                 'Giờ kết thúc',
                 'Dung lượng mỗi đơn vị (MiB, 0 là không giới hạn)',
-                'Tuổi tệp cần rà soát (ngày, 0 là tắt)',
+                'Rà soát tệp sau (ngày, 0 để tắt)',
               ][i]
             }
             <input

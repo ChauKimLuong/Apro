@@ -103,7 +103,7 @@ export function Settings() {
                 document.getElementById('settings-tab-' + next)?.focus();
               }}
             >
-              {['Giao diện', 'Bảo mật', 'Phiên đăng nhập', 'Lịch và lưu trữ'][index]}
+              {['Giao diện', 'Bảo mật', 'Phiên đăng nhập', 'Lịch và lưu trữ tổ chức'][index]}
             </button>
           ))}
         </div>
@@ -133,8 +133,7 @@ export function Settings() {
                 <TbShieldLock size={21} aria-hidden="true" />
               </span>
               <div>
-                <h2 id="security-title">Bảo mật tài khoản</h2>
-                <p>Cập nhật mật khẩu đăng nhập của bạn</p>
+                <h2 id="security-title">Đổi mật khẩu</h2>
               </div>
             </div>
             <div className="account-security-content">

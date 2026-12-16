@@ -253,14 +253,12 @@ export function Sessions() {
   }
   return (
     <section className="panel session-list">
-      <header>
-        <h2>Phiên đăng nhập</h2>
+      <h2 className="sr-only">Phiên đăng nhập</h2>
         {(rows.data?.length ?? 0) > 1 && (
           <button className="button" onClick={() => revoke('others')}>
             Đăng xuất tất cả phiên khác
           </button>
         )}
-      </header>
       <ErrorBox message={rows.error} />
       {rows.data
         ?.slice()
