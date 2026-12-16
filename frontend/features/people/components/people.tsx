@@ -518,17 +518,19 @@ export function People() {
               <Badge status={selected.status} />
             </div>
             <div className="people-actions">
-            {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<button className="button" disabled={action.busy} onClick={async()=>{if(await confirm('Gửi mã đặt lại mật khẩu?',selected.email))await action.run(async()=>{await api('auth/forgot-password','POST',{email:selected.email})},'Đã yêu cầu gửi mã đến email nhân viên.')}}>Gửi mã đặt lại mật khẩu</button>}
             {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<EditPerson person={selected} reload={people.reload}/>}
             </div>
-            {selected.status === 'ACTIVE' && (
+            {(selected.status === 'ACTIVE' || actor.permissions.USER_UPDATE?.includes('ORGANIZATION')) && (
               <details className="people-access">
-                <summary>Thông tin đăng nhập</summary>
+                <summary>Tài khoản và đăng nhập</summary>
+            {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<button className="button" disabled={action.busy} onClick={async()=>{if(await confirm('Gửi mã đặt lại mật khẩu?',selected.email))await action.run(async()=>{await api('auth/forgot-password','POST',{email:selected.email})},'Đã yêu cầu gửi mã đến email nhân viên.')}}>Gửi mã đặt lại mật khẩu</button>}
+                {selected.status === 'ACTIVE' && <>
                 <p>
                   Dùng email trong hồ sơ để đăng nhập. Mật khẩu tạm được gửi qua email khi cấp tài
                   khoản. Dùng Quên mật khẩu nếu chưa nhận được thư hoặc mật khẩu tạm đã hết hạn.
                 </p>
                 <AccountAccessLinks />
+                </>}
               </details>
             )}
             <div className="section-heading">
