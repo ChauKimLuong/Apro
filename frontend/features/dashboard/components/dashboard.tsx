@@ -80,7 +80,7 @@ export function Dashboard() {
         </dl>
       </header>
       <nav aria-label="Yêu cầu theo trạng thái" className={styles.breakdown}>
-      {([['PENDING','Chờ duyệt'],['RETURNED','Cần bổ sung'],['APPROVED','Đã duyệt'],['REJECTED','Từ chối'],['CANCELLED','Đã hủy']] as const).map(([key,label])=>
+      {([['PENDING','Chờ duyệt'],['BLOCKED','Tạm dừng'],['RETURNED','Cần bổ sung'],['APPROVED','Đã duyệt'],['REJECTED','Từ chối'],['CANCELLED','Đã hủy']] as const).map(([key,label])=>
        <Link key={key} href={'/requests?status='+key}>{label}<b>{d.mine[key]??0}</b></Link>)}
       </nav>
 

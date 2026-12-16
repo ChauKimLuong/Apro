@@ -6,7 +6,7 @@ import {
 } from '@/features/requests/types';
 
 export type DashboardData = {
-  mine: Record<RequestStatus, number>;
+  mine: Record<RequestStatus, number> & { BLOCKED?: number };
   total: number;
   pendingInbox: number;
   recent: RequestSummary[];

@@ -91,12 +91,16 @@ export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: Abo
   return [...rows.values()].sort((left, right) => right.created_at.localeCompare(left.created_at));
 }
 
+export function displayStatus(row: Pick<RequestSummary, 'blocked' | 'status'>) {
+  return row.blocked ? 'BLOCKED' : row.status;
+}
+
 export async function loadRequestList(path: string, actor: Actor, signal?: AbortSignal): Promise<RequestListResponse> {
   const query = new URLSearchParams(path.split('?')[1]);
   const rows = await loadRequestRows(query.get('view') === 'inbox', actor, signal);
   const term = normalizeSearchText(query.get('search') ?? '');
   const status = query.get('status');
-  const filtered = rows.filter((row) => (!status || (row.blocked ? 'BLOCKED' : row.status) === status) &&
+  const filtered = rows.filter((row) => (!status || displayStatus(row) === status) &&
     [row.form_name, row.requester_name, row.unit_name, row.request_code ?? '',row.currentStep ?? ''].some((value) => normalizeSearchText(value).includes(term)));
   const page = Math.max(1, Number(query.get('page')) || 1);
   const pageSize = 10;
