@@ -1,4 +1,5 @@
 'use client';
+import { DatePicker } from '@/components/shared/date-picker';
 import { useState } from 'react';
 import { useResource } from '@/lib/api/use-resource';
 import { api } from '@/lib/api/client';
@@ -581,14 +582,11 @@ export default function AI() {
                       )}
                       <div className="ins-line">
                         {toggle(o.enabled, (v) => update({ ...o, enabled: v }), 'Cho phép AI')}
-                        <label>
-                          Áp dụng đến hết ngày
-                          <input
-                            type="date"
-                            value={o.until}
-                            onChange={(e) => update({ ...o, until: e.target.value })}
-                          />
-                        </label>
+                        <div className="report-date">
+                          <label htmlFor={'quota-until-' + i}>Áp dụng đến hết ngày</label>
+                          <DatePicker id={'quota-until-' + i} value={o.until}
+                            onChange={(until) => update({ ...o, until })} />
+                        </div>
                         <button
                           type="button"
                           className="button"

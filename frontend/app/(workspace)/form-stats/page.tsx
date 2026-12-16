@@ -105,14 +105,14 @@ export default function Stats() {
         }
       />
       <section className="panel ins-line">
-        <label>
-          <span>Từ ngày</span>
+        <div className="report-date">
+          <label htmlFor="stats-start">Từ ngày</label>
           <DatePicker id="stats-start" value={start} onChange={a} invalid={reversed} />
-        </label>
-        <label>
-          <span>Đến ngày</span>
+        </div>
+        <div className="report-date">
+          <label htmlFor="stats-end">Đến ngày</label>
           <DatePicker id="stats-end" value={end} onChange={b} invalid={reversed} />
-        </label>
+        </div>
         <label>
           Đơn vị người gửi
           <select value={unit} onChange={(v) => c(v.target.value)}>
