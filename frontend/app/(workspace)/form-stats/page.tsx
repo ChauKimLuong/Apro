@@ -130,13 +130,19 @@ export default function Stats() {
         >
           Đặt lại
         </button>
-        <button className="button primary" disabled={!rows.length || loading || reversed} onClick={() => download(rows)}>Xuất kết quả đã lọc</button>
+        <button
+          className="button primary"
+          disabled={!rows.length || loading || reversed}
+          onClick={() => download(rows)}
+        >
+          Xuất kết quả đã lọc
+        </button>
       </section>
       <ErrorBox message={reversed ? 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.' : error} />
       {loading && <Loading />}
       {report && (
         <>
-          <section className="panel ins-numbers">
+          <section className="panel ins-numbers" aria-label="Tổng theo thời gian và đơn vị">
             {[
               ['Biểu mẫu', report.rows.length],
               ['Đang hoạt động', report.rows.filter((r) => r.status === 'ACTIVE').length],
@@ -150,7 +156,21 @@ export default function Stats() {
               </div>
             ))}
           </section>
+          <details className="panel">
+            <summary>Lượt gửi theo tháng · tất cả mẫu trong kỳ</summary>
+            {trend.map((r) => (
+              <div className="ins-bar" key={r.month}>
+                <span>{r.month.split('-').reverse().join('/')}</span>
+                <progress value={r.uses} max={Math.max(...trend.map((t) => t.uses), 1)} />
+                <b>{r.uses}</b>
+              </div>
+            ))}
+            {!trend.length && <p>Chưa có lượt gửi.</p>}
+          </details>
           <section className="panel">
+            <h2>
+              Kết quả theo biểu mẫu · {rows.length} / {report.rows.length}
+            </h2>
             <div className="ins-line">
               <label>
                 Tên biểu mẫu
@@ -169,7 +189,7 @@ export default function Stats() {
                 </select>
               </label>
               <label>
-                Trong phạm vi báo cáo
+                Tần suất sử dụng
                 <select value={idle} onChange={(v) => f(v.target.value)}>
                   <option value="0">Tất cả mẫu</option>
                   {[30, 60, 90].map((n) => (
@@ -222,30 +242,25 @@ export default function Stats() {
             </div>
             {!rows.length && <p>Không có biểu mẫu phù hợp.</p>}
           </section>
-          <div className="ins-grid">
-            {[
-              top.map((r) => ({ label: r.name, value: sort === 'people' ? r.people : r.uses })),
-              trend.map((r) => ({ label: r.month, value: r.uses })),
-            ].map((bars, i) => (
-              <section className="panel" key={i}>
-                <h2>
-                  {i
-                    ? 'Lượt gửi theo tháng'
-                    : sort === 'people'
-                      ? 'Top 10 theo số người gửi'
-                      : 'Top 10 theo lượt gửi'}
-                </h2>
-                {bars.map((r, j) => (
-                  <div className="ins-bar" key={j}>
-                    <span>{r.label}</span>
-                    <progress value={r.value} max={Math.max(...bars.map((b) => b.value), 1)} />
-                    <b>{r.value}</b>
-                  </div>
-                ))}
-                {!bars.length && <p>Chưa có lượt gửi.</p>}
-              </section>
-            ))}
-          </div>
+          {!!rows.length && (
+            <div className="ins-grid">
+              {[
+                top.map((r) => ({ label: r.name, value: sort === 'people' ? r.people : r.uses })),
+              ].map((bars, i) => (
+                <section className="panel" key={i}>
+                  <h2>{sort === 'people' ? 'Top 10 theo số người gửi' : 'Top 10 theo lượt gửi'}</h2>
+                  {bars.map((r, j) => (
+                    <div className="ins-bar" key={j}>
+                      <span>{r.label}</span>
+                      <progress value={r.value} max={Math.max(...bars.map((b) => b.value), 1)} />
+                      <b>{r.value}</b>
+                    </div>
+                  ))}
+                  {!bars.length && <p>Chưa có lượt gửi.</p>}
+                </section>
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>
