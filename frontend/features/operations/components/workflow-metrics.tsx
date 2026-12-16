@@ -145,7 +145,7 @@ export function WorkflowMetrics() {
   const pageActions = (
     <>
       <HelpPopover label="Cách đọc báo cáo thời hạn">
-        Làm mới chỉ tải lại số liệu.
+        Tải lại chỉ tải lại số liệu.
         Báo cáo tính theo lượt chạy bước trong khoảng ngày đã áp dụng, không tính bước bỏ qua hoặc đã hủy. Trung
         bình và p95 chỉ tính bước đã kết thúc; p95 là mốc mà 95% lượt hoàn tất không vượt quá. Thời
         gian chờ dài nhất chỉ tính bước đang chạy.
@@ -164,7 +164,7 @@ export function WorkflowMetrics() {
           }
         >
           <TbClock size={18} aria-hidden="true" />
-          {action.busy ? 'Đang kiểm tra…' : 'Kiểm tra hạn ngay'}
+          {action.busy ? 'Đang kiểm tra…' : 'Chạy kiểm tra hạn'}
         </button>
       )}
       <button
@@ -174,7 +174,7 @@ export function WorkflowMetrics() {
         onClick={report.reload}
       >
         <TbRefresh size={18} aria-hidden="true" />
-        Làm mới
+        Tải lại
       </button>
     </>
   );
@@ -229,7 +229,7 @@ export function WorkflowMetrics() {
         </div>
         <div className="metrics-range-options">
           <button type="submit" className="button primary" disabled={report.loading || action.busy}>
-            Áp dụng
+            Lọc
           </button>
           <div className="metrics-presets" role="group" aria-label="Khoảng báo cáo nhanh">
             {[7, 30, 90].map((days) => {
@@ -248,7 +248,7 @@ export function WorkflowMetrics() {
             })}
           </div>
         </div>
-        <div className="toolbar-actions">{pageActions}</div>
+        <div className="toolbar-actions" style={{borderInlineStart:"1px solid var(--border)",paddingInlineStart:12}}>{pageActions}</div>
         {rangeError && (
           <p id="metrics-range-error" className="metrics-range-error" role="alert">
             {rangeError}
@@ -396,7 +396,7 @@ export function WorkflowMetrics() {
                             <th scope="col">Vi phạm hạn</th>
                             <th scope="col">TB hoàn tất</th>
                             <th scope="col">
-                              <abbr title="95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.">P95 hoàn tất</abbr>
+                              P95 hoàn tất <HelpPopover label="Giải thích P95">95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.</HelpPopover>
                             </th>
                             <th scope="col">Chờ lâu nhất</th>
                           </tr>
