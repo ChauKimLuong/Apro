@@ -318,6 +318,7 @@ export class RequestsRepository {
             templateVersion: true,
             submittedAt: true,
             decidedAt: true,
+            formData: true,
             stepRuns: {
               where: { status: 'RUNNING' },
               select: {

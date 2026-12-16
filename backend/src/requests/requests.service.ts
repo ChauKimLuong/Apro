@@ -125,8 +125,9 @@ export class RequestsService {
     if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
 
     return {
-      data: result.items.map(({ templateRevision, stepRuns, ...item }) => ({
+      data: result.items.map(({ templateRevision, stepRuns, formData, ...item }) => ({
         ...item,
+        ...ownDateSummary(formData),
         ...(stepRuns[0] && { currentStep: stepRuns[0].step.name }),
         approvers: stepRuns.flatMap((run) =>
           run.tasks.map((task) => task.assignee.user.fullName),
@@ -574,4 +575,15 @@ export class RequestsService {
         };
     }
   }
+}
+
+function ownDateSummary(raw: unknown) {
+  const data = raw as { template?: { fields?: {key:string;type:string;label:string}[] }; values?:Record<string,unknown> } | null;
+  if (!Array.isArray(data?.template?.fields)) return {};
+  const dates = data.template.fields.flatMap(field => {
+    const value = data.values?.[field.key];
+    return field.type==='DATE' && typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? [field.label + ' ' + value.split('-').reverse().join('/')] : [];
+  }).slice(0,2);
+  return dates.length ? { dateSummary: dates.join(' · ') } : {};
 }
