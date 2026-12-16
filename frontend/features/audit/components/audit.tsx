@@ -197,7 +197,7 @@ export function Audit() {
       </div>
       {!advanced && (actor || day) && <small role="status" style={{overflowWrap:'anywhere'}}>{[actor && 'Người thao tác · ' + actor, day && 'Ngày · ' + day.split('-').reverse().join('/')].filter(Boolean).join(' / ')}</small>}
       <div className="panel audit-results" aria-busy={loading}>
-        
+
         {loading ? (
           <Loading />
         ) : resource.error ? (

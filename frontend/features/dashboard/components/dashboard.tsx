@@ -98,7 +98,7 @@ export function Dashboard() {
               <TbArrowUpRight size={17} aria-hidden="true" />
             </Link>
           </div>
-          
+
           {queue.length ? (
             <ol className={styles.queue}>
               {queue.map((request) => (
