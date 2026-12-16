@@ -158,7 +158,7 @@ export function FormLibrary() {
   const templates = (resource.data ?? []).filter(
     (template) =>
       (filter === 'all' || template.status === filter || (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
-      normalizeSearchText(`${template.name} ${template.code}`).includes(query),
+      normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(query),
   );
   const activePage = Math.min(page, Math.max(1, Math.ceil(templates.length / PAGE_SIZE)));
   const visibleTemplates = templates.slice((activePage - 1) * PAGE_SIZE, activePage * PAGE_SIZE);
@@ -220,7 +220,7 @@ export function FormLibrary() {
           <span className="form-library-count" role="status">
             {!resource.loading && !resource.error && `${templates.length} biểu mẫu`}
           </span>
-          <div className="toolbar-actions"><button type="button" className="button" aria-pressed={listView} onClick={()=>setListView(!listView)}>{listView?'Dạng thẻ':'Danh sách'}</button>{pageActions}</div>
+          <div className="toolbar-actions"><div className="library-mode" role="group" aria-label="Kiểu hiển thị"><button type="button" aria-pressed={!listView} onClick={()=>setListView(false)}>Thẻ</button><button type="button" aria-pressed={listView} onClick={()=>setListView(true)}>Danh sách</button></div>{pageActions}</div>
         </div>
         {resource.loading ? (
           <Loading />
@@ -230,7 +230,7 @@ export function FormLibrary() {
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
                 {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
                 <h2 title={f.name}>{f.name}</h2>
-                {(listView || f.targetUnitName) && <span className="subtext">{[f.targetUnitName, listView && 'Phiên bản ' + f.version].filter(Boolean).join(' · ')}</span>}
+                {(listView || f.targetUnitName || f.reviewed_at) && <span className="subtext">{[f.targetUnitName, listView && 'v' + f.version, f.reviewed_at && 'Duyệt '+new Date(f.reviewed_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})].filter(Boolean).join(' · ')}</span>}
                 {f.description && <p className="form-card-description">{f.description}</p>}
                 <div className="form-card-facts">
                   {f.status !== 'ACTIVE' && <Badge status={f.status} />}
