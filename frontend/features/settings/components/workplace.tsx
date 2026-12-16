@@ -19,9 +19,19 @@ export function Workplace() {
   const { actor } = useSession();
   return actor.permissions.ORGANIZATION_MANAGE?.includes('ORGANIZATION') ? <Editor /> : null;
 }
+function fileSize(bytes: number) {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let i = 0;
+  while (bytes >= 1024 && i < units.length - 1) {
+    bytes /= 1024;
+    i++;
+  }
+  return bytes.toLocaleString('vi-VN', {maximumFractionDigits: 2}) + ' ' + units[i];
+}
+
 function Editor() {
   const usage =
-    useResource<{ name: string; files: number; bytes: number; review: number }[]>(
+    useResource<{ id: string; name: string; files: number; bytes: number; savedBytes: number; review: number }[]>(
       'profile/storage',
     );
   const info = useResource<Policy>('profile/calendar'),
@@ -142,31 +152,37 @@ function Editor() {
           Lưu chính sách
         </button>
       </form>
-      <h3>Dung lượng theo đơn vị</h3>
+      <h3 id="attachment-usage">Tệp đính kèm theo đơn vị</h3>
       <p className="helper">
-        Gồm cả tệp lưu trong lịch sử. Tệp đến hạn chỉ được đánh dấu, không tự động xóa.
+        Hạn mức tính cả tệp trong lịch sử. Các tệp giống nhau chỉ lưu nội dung một lần.
+        Dung lượng tiết kiệm được tính riêng trong từng đơn vị.
       </p>
       <ErrorBox message={usage.error} />
-      <table style={{ width: '100%' }}>
-        <thead>
-          <tr>
-            <th>Đơn vị</th>
-            <th>Tệp</th>
-            <th>MiB</th>
-            <th>Cần rà soát</th>
-          </tr>
-        </thead>
-        <tbody>
-          {usage.data?.map((u, i) => (
-            <tr key={i}>
-              <td>{u.name}</td>
-              <td>{u.files}</td>
-              <td>{(u.bytes / 1048576).toFixed(2)}</td>
-              <td>{u.review}</td>
+      <div className="storage-usage" aria-busy={usage.loading}>
+        <table aria-labelledby="attachment-usage">
+          <thead>
+            <tr>
+              <th scope="col">Đơn vị</th>
+              <th scope="col">Số tệp</th>
+              <th scope="col">Tính vào hạn mức</th>
+              <th scope="col">Tiết kiệm</th>
+              <th scope="col">Cần rà soát</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {usage.data?.map((u) => (
+              <tr key={u.id}>
+                <td>{u.name}</td>
+                <td>{u.files}</td>
+                <td>{fileSize(u.bytes)}{p.quota > 0 && ' / ' + fileSize(p.quota * 1048576)}</td>
+                <td>{fileSize(u.savedBytes ?? 0)}</td>
+                <td>{u.review}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="helper">Tệp đến hạn chỉ được đánh dấu để rà soát, không tự động xóa.</p>
     </section>
   );
 }
