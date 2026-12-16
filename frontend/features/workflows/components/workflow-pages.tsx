@@ -635,7 +635,7 @@ export function Workflows() {
                   disabled={action.busy || empty}
                   onClick={() => inspect('simulation')}
                 >
-                  <Play size={17} /> Mô phỏng
+                  <Play size={17} /> Mở mô phỏng
                 </button>
               </div>
             )}

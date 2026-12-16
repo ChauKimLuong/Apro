@@ -195,13 +195,13 @@ export function WorkflowLibrary({
                       Chưa có bước phê duyệt được cấu hình.
                     </p>
                   )}
+                  <div className="workflow-catalog-footer">
                   {drafts.map((draft) => (
                     <button key={draft.id} type="button" className="button workflow-catalog-draft"
                       disabled={busy} onClick={() => onOpen(draft.id)}>
                       {canEdit ? 'Tiếp tục sửa nháp' : 'Xem nháp'} · {draft.draft_definition?.steps.length ?? 0} bước
                     </button>
                   ))}
-                  <div className="workflow-catalog-footer">
                     <button
                       type="button"
                       className={'button workflow-catalog-open' + (item.status === 'ACTIVE' ? ' primary' : '')}
