@@ -60,11 +60,11 @@ try {
     await page.locator('.studio-reference-grid button').first().waitFor();
     await search.clear();
     await page.keyboard.press('Escape');
-    await page.getByRole('tab',{name:'Thiết lập A4'}).click();
+    await page.getByRole('tab',{name:'Thiết lập bản in'}).click();
     await button('Phóng to tài liệu').click();
     await button('Vừa khung').click();
     await page.goto('/workflows');
-    await button(/Tiếp tục sửa nháp/).click();
+    await button(/Sửa nháp/).click();
     await button('Vừa khung').click();
     assert(await page.locator('.wf-overview-step').count()>=2);
     await page.locator('.wf-overview-step').nth(1).click();

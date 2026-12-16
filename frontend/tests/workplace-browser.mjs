@@ -130,11 +130,23 @@ try {
             await p.goto('/dashboard', { waitUntil: 'networkidle' });
           }
         }
+        if (['ai-admin', 'form-stats'].includes(route)) {
+          assert(await p.locator('main .page-heading').evaluate(el =>
+            el.getBoundingClientRect().height <= 1 && getComputedStyle(el).position === 'absolute'
+          ), 'Page title occupies a second row');
+        }
+        if (route === 'help' && account === 'an') {
+          const search = p.getByRole('searchbox', {name:'Tìm hướng dẫn'});
+          for (const query of ['token', 'hạn mức', 'lưu trữ']) {
+            await search.fill(query);
+            await p.locator('.help-guide-list summary').first().waitFor();
+          }
+        }
         if (route === 'ai-admin') {
           await btn('Hạn mức riêng').click();
           const input = p.locator('#quota-term');
           await input.fill('zzzz-khong-ton-tai');
-          await p.getByText(/Không tìm thấy đối tượng/).waitFor();
+          await p.getByText(/Không tìm thấy nhân viên/).waitFor();
           await input.fill('an');
           await input.press('ArrowDown');
           await p.locator('#quota-options [aria-selected=true]').waitFor();

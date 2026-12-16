@@ -80,7 +80,7 @@ try {
       await page.getByLabel('Bắt buộc nhập').check();
       await page.getByLabel('Toàn bộ chiều rộng').check();
       await shot('builder');
-      await page.getByRole('tab',{name:'Thiết lập A4'}).click();
+      await page.getByRole('tab',{name:'Thiết lập bản in'}).click();
       await page.getByRole('textbox',{name:'Kính gửi'}).fill('Ban giám đốc');
       await page.getByRole('textbox',{name:'Lời dẫn'}).fill('Xin duyệt lịch công tác');
       const saved=page.waitForResponse(res=>res.url().endsWith('/api/form-templates') && res.request().method()==='POST');
@@ -93,7 +93,7 @@ try {
       await page.getByText('Kiểm tra bố cục',{exact:true}).first().waitFor();
       assert(await page.getByLabel('Toàn bộ chiều rộng').isChecked());
       assert(await page.getByLabel('Bắt buộc nhập').isChecked());
-      await page.getByRole('tab',{name:'Thiết lập A4'}).click();
+      await page.getByRole('tab',{name:'Thiết lập bản in'}).click();
       assert.equal(await page.getByRole('textbox',{name:'Kính gửi'}).inputValue(),'Ban giám đốc');
       assert.equal(await page.getByRole('textbox',{name:'Lời dẫn'}).inputValue(),'Xin duyệt lịch công tác');
       console.log(width,'template saved and restored',code);
@@ -170,7 +170,7 @@ try {
       await button('Danh sách quy trình').click();
       await page.getByPlaceholder(/Tìm theo tên đơn/).fill(title.replace('Đề nghị công tác','de nghi cong tac'));
       await page.getByText('Đang dùng · 2 bước').waitFor();
-      await button('Xem bản đang dùng v1 · 2 bước',page.locator('article').filter({hasText:displayTitle})).click();
+      await button('Xem quy trình',page.locator('article').filter({hasText:displayTitle})).click();
       await button('Tạo bản nháp chỉnh sửa').click();
       await button('Thêm bước').click();
       await button('Lưu nháp').click();
@@ -178,7 +178,7 @@ try {
       await button('Danh sách quy trình').click();
       const group=page.locator('article').filter({hasText:displayTitle});
       await group.getByText('Đang dùng · 2 bước').waitFor();
-      await group.getByText('Tiếp tục sửa nháp · 3 bước').waitFor();
+      await group.getByText('Sửa nháp · 3 bước').waitFor();
       await path('/requests/new?template='+id);
       await button('Gửi phê duyệt').waitFor();
       assert(await button('Gửi phê duyệt').isEnabled());
