@@ -96,14 +96,7 @@ export default function Stats() {
     .slice(0, 10);
   return (
     <div className="insights">
-      <PageHeader
-        title="Thống kê biểu mẫu"
-        actions={
-          <button className="button primary" disabled={!rows.length} onClick={() => download(rows)}>
-            Xuất CSV
-          </button>
-        }
-      />
+      <PageHeader hideTitle title="Thống kê biểu mẫu" />
       <section className="panel ins-line">
         <div className="report-date">
           <label htmlFor="stats-start">Từ ngày</label>
@@ -137,6 +130,7 @@ export default function Stats() {
         >
           Đặt lại
         </button>
+        <button className="button primary" disabled={!rows.length || loading || reversed} onClick={() => download(rows)}>Xuất kết quả đã lọc</button>
       </section>
       <ErrorBox message={reversed ? 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.' : error} />
       {loading && <Loading />}
