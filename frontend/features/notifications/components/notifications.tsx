@@ -157,15 +157,15 @@ export function Notifications() {
         Mở thông báo để xem yêu cầu hoặc biểu mẫu liên quan. Thông báo chưa đọc được đánh dấu màu
         xanh. Bạn có thể lọc chưa đọc hoặc đánh dấu tất cả là đã đọc.
       </HelpPopover>
-      <button
+      {unread > 0 && <button
         type="button"
         className="button"
-        disabled={action.busy || resource.loading || Boolean(resource.error) || unread === 0}
+        disabled={action.busy || resource.loading || Boolean(resource.error)}
         onClick={markAll}
       >
         <TbChecks size={19} aria-hidden="true" />
         {action.busy ? 'Đang cập nhật…' : 'Đánh dấu tất cả đã đọc'}
-      </button>
+      </button>}
     </>
   );
   return (
@@ -228,9 +228,9 @@ export function Notifications() {
           <option value="requests">Yêu cầu</option>
           <option value="templates">Biểu mẫu</option>
         </select>
-        <span className="directory-count" role="status">
+        {(query || kind) && <span className="directory-count" role="status">
           {!resource.loading && !resource.error && `${rows.length} thông báo`}
-        </span>
+        </span>}
         <div className="toolbar-actions">{pageActions}</div>
       </div>
       <div className="panel notices-results" aria-busy={resource.loading}>
