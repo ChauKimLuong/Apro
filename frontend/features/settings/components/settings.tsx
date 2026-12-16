@@ -1,6 +1,7 @@
 'use client';
-import {Workplace} from './workplace';
-import {Sessions} from './account-tools';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { Workplace } from './workplace';
+import { Sessions } from './account-tools';
 
 import { ErrorBox, PageHeader } from '@/components/shared';
 import { useAction } from '@/components/shared/use-action';
@@ -52,11 +53,7 @@ function PasswordField({
           disabled={disabled}
           onClick={() => setVisible((shown) => !shown)}
         >
-          {visible ? (
-            <TbEyeOff size={19} aria-hidden="true" />
-          ) : (
-            <TbEye size={19} aria-hidden="true" />
-          )}
+          {visible ? <TbEyeOff size={19} aria-hidden="true" /> : <TbEye size={19} aria-hidden="true" />}
         </button>
       </div>
       {error && (
@@ -70,7 +67,10 @@ function PasswordField({
 
 export function Settings() {
   const action = useAction();
-  const [tab, setTab] = useState<'appearance' | 'security'>('appearance');
+  const { actor } = useSession();
+  const tabs = ['appearance', 'security', 'sessions'];
+  if (actor.permissions.ORGANIZATION_MANAGE?.includes('ORGANIZATION')) tabs.push('workplace');
+  const [tab, setTab] = useState('appearance');
   const [currentPassword, setCurrent] = useState('');
   const [newPassword, setNew] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -80,7 +80,7 @@ export function Settings() {
       <PageHeader hideTitle title="Cài đặt tài khoản" />
       <div className="account-settings-sections panel cloud-surface">
         <div className="account-tabs" role="tablist" aria-label="Cài đặt tài khoản">
-          {(['appearance', 'security'] as const).map((value, index) => (
+          {tabs.map((value, index) => (
             <button
               key={value}
               type="button"
@@ -95,17 +95,15 @@ export function Settings() {
                 event.preventDefault();
                 const next =
                   event.key === 'Home'
-                    ? 'appearance'
+                    ? tabs[0]
                     : event.key === 'End'
-                      ? 'security'
-                      : index === 0
-                        ? 'security'
-                        : 'appearance';
+                      ? tabs[tabs.length - 1]
+                      : tabs[(index + tabs.length + (event.key === 'ArrowLeft' ? -1 : 1)) % tabs.length];
                 setTab(next);
                 document.getElementById('settings-tab-' + next)?.focus();
               }}
             >
-              {value === 'appearance' ? 'Giao diện' : 'Bảo mật'}
+              {['Giao diện', 'Bảo mật', 'Phiên đăng nhập', 'Lịch và lưu trữ'][index]}
             </button>
           ))}
         </div>
@@ -187,13 +185,13 @@ export function Settings() {
                   />
                 </div>
                 <ErrorBox message={action.error} />
-              <div className="account-password-note">
-                <TbKey size={19} aria-hidden="true" />
-                <p>
-                  Mật khẩu mới cần ít nhất {NEW_PASSWORD_MIN_LENGTH} ký tự. Sau khi cập nhật, các
-                  phiên đăng nhập khác sẽ được đăng xuất.
-                </p>
-              </div>
+                <div className="account-password-note">
+                  <TbKey size={19} aria-hidden="true" />
+                  <p>
+                    Mật khẩu mới cần ít nhất {NEW_PASSWORD_MIN_LENGTH} ký tự. Sau khi cập nhật, các phiên
+                    đăng nhập khác sẽ được đăng xuất.
+                  </p>
+                </div>
                 <div className="account-form-actions">
                   <button type="submit" className="button primary" disabled={action.busy}>
                     {action.busy ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}
@@ -202,8 +200,29 @@ export function Settings() {
               </form>
             </div>
           </section>
-        <Sessions/><Workplace/></div>
+        </div>
+        <div
+          className="account-tab-panel"
+          role="tabpanel"
+          id="settings-panel-sessions"
+          aria-labelledby="settings-tab-sessions"
+          hidden={tab !== 'sessions'}
+        >
+          <Sessions />
+        </div>
+        {tabs.includes('workplace') && (
+          <div
+            className="account-tab-panel"
+            role="tabpanel"
+            id="settings-panel-workplace"
+            aria-labelledby="settings-tab-workplace"
+            hidden={tab !== 'workplace'}
+          >
+            <Workplace />
+          </div>
+        )}
       </div>
     </section>
   );
 }
+

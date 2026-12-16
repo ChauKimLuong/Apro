@@ -19,18 +19,16 @@ export function Workplace() {
 }
 function Editor() {
   const usage =
-    useResource<{ name: string; files: number; bytes: number; review: number }[]>(
-      'profile/storage',
-    );
+    useResource<{ name: string; files: number; bytes: number; review: number }[]>('profile/storage');
   const info = useResource<Policy>('profile/calendar'),
     action = useAction(),
     p = info.data;
   if (!p) return <ErrorBox message={info.error} />;
   return (
-    <details className="panel panel-pad">
-      <summary style={{ cursor: 'pointer' }}>Quản trị lịch làm việc và tệp đính kèm</summary>
+    <section className="policy-editor">
+      <h2>Lịch làm việc và lưu trữ</h2>
       <form
-        style={{ display: 'grid', gap: 14, marginTop: 16 }}
+        className="policy-fields"
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -54,8 +52,8 @@ function Editor() {
         }}
       >
         <p className="helper">
-          Mặc định làm việc từ thứ Hai đến thứ Sáu. Nhập ngày theo dạng 2026-12-31, cách nhau bằng
-          dấu phẩy.
+          Mặc định làm việc từ thứ Hai đến thứ Sáu. Nhập ngày theo dạng 2026-12-31, cách nhau bằng dấu
+          phẩy.
         </p>
         {(['holidays', 'makeup'] as const).map((k) => (
           <label className="field-label" key={k}>
@@ -64,8 +62,8 @@ function Editor() {
           </label>
         ))}
         <label>
-          <input type="checkbox" name="business" defaultChecked={p.business} /> Chỉ tính SLA trong
-          giờ làm việc (giờ Việt Nam)
+          <input type="checkbox" name="business" defaultChecked={p.business} /> Chỉ tính SLA trong giờ
+          làm việc (giờ Việt Nam)
         </label>
         {(['start', 'end', 'quota', 'retention'] as const).map((k, i) => (
           <label className="field-label" key={k}>
@@ -110,6 +108,6 @@ function Editor() {
           ))}
         </tbody>
       </table>
-    </details>
+    </section>
   );
 }

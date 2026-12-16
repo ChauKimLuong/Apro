@@ -39,17 +39,14 @@ export function Photo() {
     fail('');
   }
   async function save(remove = false) {
-    if (
-      remove &&
-      !(await confirm('Gỡ ảnh đại diện?', 'Apro sẽ hiển thị lại chữ cái đầu tên của bạn.'))
-    )
+    if (remove && !(await confirm('Gỡ ảnh đại diện?', 'Apro sẽ hiển thị lại chữ cái đầu tên của bạn.')))
       return;
     wait(true);
     try {
       let data = remove ? null : canvas.current?.toDataURL('image/webp', 0.86);
-      for(const quality of [0.75,0.6,0.45]) {
-        if(!data || data.length <= 96000)break;
-        data=canvas.current?.toDataURL('image/webp',quality);
+      for (const quality of [0.75, 0.6, 0.45]) {
+        if (!data || data.length <= 96000) break;
+        data = canvas.current?.toDataURL('image/webp', quality);
       }
       await api('profile/photo', 'POST', { image: data });
       window.dispatchEvent(new Event('apro-photo'));
@@ -126,9 +123,7 @@ export function Photo() {
                     max={i ? 100 : 4}
                     step={i ? 1 : 0.05}
                     value={crop[i]}
-                    onChange={(e) =>
-                      move(crop.map((n, j) => (i === j ? Number(e.target.value) : n)))
-                    }
+                    onChange={(e) => move(crop.map((n, j) => (i === j ? Number(e.target.value) : n)))}
                   />
                 </label>
               ))}
@@ -196,8 +191,7 @@ export function Sessions() {
     >('profile/sessions');
   const { confirm, notify } = useSession();
   async function revoke(id: string) {
-    if (!(await confirm('Đăng xuất thiết bị khác?', 'Các phiên đã chọn sẽ cần đăng nhập lại.')))
-      return;
+    if (!(await confirm('Đăng xuất thiết bị khác?', 'Các phiên đã chọn sẽ cần đăng nhập lại.'))) return;
     try {
       await api('profile/revoke', 'POST', { id });
       rows.reload();
@@ -207,12 +201,20 @@ export function Sessions() {
   }
   return (
     <section className="panel session-list">
-      <h2>Phiên đăng nhập</h2>
+      <header>
+        <h2>Phiên đăng nhập</h2>
+        {(rows.data?.length ?? 0) > 1 && (
+          <button className="button" onClick={() => revoke('others')}>
+            Đăng xuất tất cả phiên khác
+          </button>
+        )}
+      </header>
       <ErrorBox message={rows.error} />
-      {rows.data?.map((s) => (
+      {rows.data?.slice().sort((a,b) => Number(b.current) - Number(a.current)).map((s) => (
         <div key={s.id}>
           <span>
-            {s.device || 'Trình duyệt'} · {new Date(s.signedInAt).toLocaleString('vi-VN')}
+            <strong>{s.device || 'Trình duyệt'}</strong>
+            <time dateTime={s.signedInAt}>{new Date(s.signedInAt).toLocaleString('vi-VN')}</time>
           </span>
           {s.current ? (
             <b>Đang dùng</b>
@@ -223,11 +225,6 @@ export function Sessions() {
           )}
         </div>
       ))}
-      {(rows.data?.length ?? 0) > 1 && (
-        <button className="button" onClick={() => revoke('others')}>
-          Đăng xuất tất cả phiên khác
-        </button>
-      )}
     </section>
   );
 }

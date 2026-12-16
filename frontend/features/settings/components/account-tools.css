@@ -12,3 +12,15 @@
 .phone-edit input{width:100%;min-height:42px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:10px}
 .session-list{margin-top:14px;padding:20px}
 .session-list>div{justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--border)}
+
+.account-tabs { flex-wrap: wrap; }
+.session-list header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.session-list time { display:block; color:var(--muted); font-size:14px; margin-top:4px }
+.session-list b { color:var(--primary); }
+.session-list .button { border-radius:999px; }
+.policy-editor { padding:clamp(16px,2vw,28px); }
+.policy-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:18px 0 24px; }
+.policy-fields > :not(.field-label) { grid-column:1/-1; }
+.policy-fields > .button { justify-self:end; border-radius:999px; }
+.policy-editor table { margin-top:16px; }
+.policy-fields input[type=number] { border-radius:14px; width:100%; }

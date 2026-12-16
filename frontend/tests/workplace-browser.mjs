@@ -67,10 +67,10 @@ try {
           }
         }
         if (route === 'settings') {
-          await p.locator('#settings-tab-security').click();
+          await p.locator('#settings-tab-sessions').click();
           await p.getByText('Đang dùng', { exact: true }).first().waitFor();
           if (account === 'an') {
-            await p.getByText('Quản trị lịch làm việc và tệp đính kèm').click();
+            await p.locator('#settings-tab-workplace').click();
             await btn('Lưu chính sách').waitFor();
           } else assert.equal(await btn('Lưu chính sách').count(), 0);
         }
