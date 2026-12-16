@@ -1,24 +1,6 @@
 .activity-audit .directory-toolbar .filter-select {
   flex-basis: 280px;
 }
-.audit-results-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--border);
-}
-.audit-results-heading h2 {
-  font-size: 14px;
-}
-.audit-results-heading > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-}
 .audit-events {
   display: grid;
   gap: 8px;
@@ -28,7 +10,7 @@
   display: flex;
   align-items: start;
   gap: 14px;
-  padding: 12px 16px;
+  padding: 8px 14px;
   border: 1px solid var(--cloud-border);
   border-radius: var(--cloud-control-radius);
   background: color-mix(in srgb, var(--cloud-tint) 45%, var(--cloud-panel));

@@ -10,7 +10,7 @@ import { useResource } from '@/lib/api/use-resource';
 import { downloadCsv } from '@/lib/format/csv';
 import { requestReference } from '@/features/requests/api';
 import { eventLabels, statusLabels } from '@/lib/format/labels';
-import { TbClock, TbDownload, TbGitBranch, TbShieldCheck } from 'react-icons/tb';
+import { TbClock, TbDownload, TbGitBranch } from 'react-icons/tb';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import '@/components/shared/directory-page.css';
@@ -176,7 +176,7 @@ export function Audit() {
             </option>
           ))}
         </FilterSelect>
-        <button className="button" type="button" aria-expanded={advanced} aria-controls="audit-options" onClick={()=>setAdvanced(!advanced)}>Người và ngày {actor || day ? '· Đang lọc' : ''}</button>
+        <button className="button" type="button" aria-expanded={advanced} aria-controls="audit-options" onClick={()=>setAdvanced(!advanced)}>Lọc nâng cao {actor || day ? '· Đang lọc' : ''}</button>
         {hasFilters && (
           <button type="button" className="button" onClick={clearFilters}>
             Xóa bộ lọc
@@ -195,14 +195,9 @@ export function Audit() {
           </div>
         </div>
       </div>
+      {!advanced && (actor || day) && <small role="status" style={{overflowWrap:'anywhere'}}>{[actor && 'Người thao tác · ' + actor, day && 'Ngày · ' + day.split('-').reverse().join('/')].filter(Boolean).join(' / ')}</small>}
       <div className="panel audit-results" aria-busy={loading}>
-        <div className="audit-results-heading">
-          <h2>Hoạt động đã ghi nhận</h2>
-          <span>
-            <TbShieldCheck size={16} aria-hidden="true" />
-            Chỉ xem
-          </span>
-        </div>
+        
         {loading ? (
           <Loading />
         ) : resource.error ? (
