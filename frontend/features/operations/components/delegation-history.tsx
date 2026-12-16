@@ -9,6 +9,8 @@ import { requestReference } from '@/features/requests/api';
 type Entry = {
   taskId: string;
   requestId: string;
+  formName?: string;
+  requesterName?: string;
   stepName: string;
   round: number;
   delegatedBy: string;
@@ -66,15 +68,23 @@ export function DelegationHistory({ side }: { side: 'given' | 'received' }) {
                     <b>
                       {side === 'received' ? (
                         <Link className="text-link" href={'/inbox/' + t.taskId}>
-                          {requestReference(t.requestId)}
+                          {(t.formName || 'Yêu cầu').toLocaleUpperCase('vi')}
                         </Link>
                       ) : (
-                        requestReference(t.requestId)
+                        (t.formName || 'Yêu cầu').toLocaleUpperCase('vi')
                       )}{' '}
-                      · {t.stepName} · Vòng {t.round}
                     </b>
                     <p>
-                      {t.delegatedTo} {decisions[t.status] ?? t.status} theo ủy quyền của {t.delegatedBy}
+                      {t.requesterName && t.requesterName + ' · '}
+                      {t.stepName} · Vòng {t.round}
+                    </p>
+                    <details className="subtext">
+                      <summary>Thông tin tra cứu</summary>
+                      {requestReference(t.requestId)}
+                    </details>
+                    <p>
+                      {t.delegatedTo} {decisions[t.status] ?? t.status} theo ủy quyền của{' '}
+                      {t.delegatedBy}
                     </p>
                     {t.delegatedAt && (
                       <p className="subtext">Chuyển lúc {fmtDate(t.delegatedAt, true)}</p>
