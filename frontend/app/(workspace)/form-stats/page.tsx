@@ -1,4 +1,5 @@
 'use client';
+import { DatePicker } from '@/components/shared/date-picker';
 import { useState } from 'react';
 import { useResource } from '@/lib/api/use-resource';
 import { ErrorBox, Loading, PageHeader } from '@/components/shared';
@@ -70,8 +71,9 @@ export default function Stats() {
     [search, d] = useState(''),
     [sort, e] = useState('uses'),
     [idle, f] = useState('0');
+  const reversed = !!start && !!end && end < start;
   const { data, error, loading } = useResource<Report>(
-    'usage/forms?' + new URLSearchParams({ start, end, unit }),
+    reversed ? null : 'usage/forms?' + new URLSearchParams({ start, end, unit }),
   );
   const report = data?.report;
   const rows = (report?.rows ?? [])
@@ -104,12 +106,12 @@ export default function Stats() {
       />
       <section className="panel ins-line">
         <label>
-          Từ ngày
-          <input type="date" value={start} onChange={(v) => a(v.target.value)} />
+          <span>Từ ngày</span>
+          <DatePicker id="stats-start" value={start} onChange={a} invalid={reversed} />
         </label>
         <label>
-          Đến ngày
-          <input type="date" value={end} onChange={(v) => b(v.target.value)} />
+          <span>Đến ngày</span>
+          <DatePicker id="stats-end" value={end} onChange={b} invalid={reversed} />
         </label>
         <label>
           Đơn vị người gửi
@@ -136,7 +138,7 @@ export default function Stats() {
           Đặt lại
         </button>
       </section>
-      <ErrorBox message={error} />
+      <ErrorBox message={reversed ? 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.' : error} />
       {loading && <Loading />}
       {report && (
         <>
