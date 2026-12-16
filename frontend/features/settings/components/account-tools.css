@@ -24,3 +24,6 @@
 .policy-fields > .button { justify-self:end; border-radius:999px; }
 .policy-editor table { margin-top:16px; }
 .policy-fields input[type=number] { border-radius:14px; width:100%; }
+.day-chips {display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.day-chips button.button {font-size:13px;min-height:32px;border-radius:999px}
+.policy-fields .field-label {min-width:0}

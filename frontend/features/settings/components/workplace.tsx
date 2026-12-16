@@ -1,4 +1,6 @@
 'use client';
+import { useState } from 'react';
+import { DatePicker } from '@/components/shared/date-picker';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { useResource } from '@/lib/api/use-resource';
 import { api } from '@/lib/api/client';
@@ -19,11 +21,17 @@ export function Workplace() {
 }
 function Editor() {
   const usage =
-    useResource<{ name: string; files: number; bytes: number; review: number }[]>('profile/storage');
+    useResource<{ name: string; files: number; bytes: number; review: number }[]>(
+      'profile/storage',
+    );
   const info = useResource<Policy>('profile/calendar'),
     action = useAction(),
     p = info.data;
+  const [calendar, setCalendar] = useState<Pick<Policy, 'holidays' | 'makeup'> | null>(null);
+  const [dateError, setDateError] = useState('');
+  const [hours, setHours] = useState('');
   if (!p) return <ErrorBox message={info.error} />;
+  const days = calendar ?? p;
   return (
     <section className="policy-editor">
       <h2>Lịch làm việc và lưu trữ</h2>
@@ -32,14 +40,11 @@ function Editor() {
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
-          const dates = (name: string) =>
-            String(data.get(name))
-              .split(/[,\s]+/)
-              .filter(Boolean);
+          if (hours) return;
           void action.run(async () => {
             await api('profile/calendar', 'PATCH', {
-              holidays: dates('holidays'),
-              makeup: dates('makeup'),
+              holidays: days.holidays,
+              makeup: days.makeup,
               business: data.has('business'),
               start: Number(data.get('start')),
               end: Number(data.get('end')),
@@ -52,18 +57,49 @@ function Editor() {
         }}
       >
         <p className="helper">
-          Mặc định làm việc từ thứ Hai đến thứ Sáu. Nhập ngày theo dạng 2026-12-31, cách nhau bằng dấu
-          phẩy.
+          Làm việc từ thứ Hai đến thứ Sáu. Chọn ngày ngoại lệ bên dưới. Bấm vào ngày đã chọn để bỏ.
         </p>
         {(['holidays', 'makeup'] as const).map((k) => (
-          <label className="field-label" key={k}>
-            {k === 'holidays' ? 'Ngày nghỉ' : 'Ngày làm bù'}
-            <textarea name={k} defaultValue={p[k].join(', ')} />
-          </label>
+          <div className="field-label" key={k}>
+            <label htmlFor={k}>{k === 'holidays' ? 'Ngày nghỉ' : 'Ngày làm bù'}</label>
+            <DatePicker
+              id={k}
+              value=""
+              onChange={(day) => {
+                if (!day) return;
+                if (days.holidays.includes(day) || days.makeup.includes(day)) {
+                  setDateError('Ngày này đã có trong lịch. Hãy bỏ ngày cũ trước khi thêm lại.');
+                  return;
+                }
+                if (days[k].length >= 500) {
+                  setDateError('Mỗi nhóm chỉ được chọn tối đa 500 ngày.');
+                  return;
+                }
+                setDateError('');
+                setCalendar({ ...days, [k]: [...days[k], day].sort() });
+              }}
+            />
+            <div className="day-chips">
+              {days[k].map((day) => (
+                <button
+                  className="button"
+                  type="button"
+                  key={day}
+                  onClick={() => {
+                    setDateError('');
+                    setCalendar({ ...days, [k]: days[k].filter((d) => d !== day) });
+                  }}
+                >
+                  {day.split('-').reverse().join('/')} ×
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
+        {dateError && <ErrorBox message={dateError} />}
         <label>
-          <input type="checkbox" name="business" defaultChecked={p.business} /> Chỉ tính SLA trong giờ
-          làm việc (giờ Việt Nam)
+          <input type="checkbox" name="business" defaultChecked={p.business} /> Chỉ tính SLA trong
+          giờ làm việc (giờ Việt Nam)
         </label>
         {(['start', 'end', 'quota', 'retention'] as const).map((k, i) => (
           <label className="field-label" key={k}>
@@ -75,11 +111,34 @@ function Editor() {
                 'Tuổi tệp cần rà soát (ngày, 0 là tắt)',
               ][i]
             }
-            <input name={k} type="number" min={0} required defaultValue={p[k]} />
+            <input
+              name={k}
+              type="number"
+              min={k === 'end' ? 1 : 0}
+              max={[23, 24, 10000000, 36500][i]}
+              required
+              defaultValue={p[k]}
+              onChange={(e) => {
+                if (i > 1) return;
+                const form = e.currentTarget.form!;
+                const start = form.elements.namedItem('start') as HTMLInputElement;
+                const end = form.elements.namedItem('end') as HTMLInputElement;
+                end.setCustomValidity('');
+                const invalid =
+                  !start.validity.valid ||
+                  !end.validity.valid ||
+                  start.valueAsNumber >= end.valueAsNumber;
+                const message = invalid
+                  ? 'Nhập giờ nguyên từ 0 đến 24. Giờ kết thúc phải sau giờ bắt đầu.'
+                  : '';
+                end.setCustomValidity(message);
+                setHours(message);
+              }}
+            />
           </label>
         ))}
-        <ErrorBox message={action.error} />
-        <button className="button primary" disabled={action.busy}>
+        <ErrorBox message={hours || action.error} />
+        <button className="button primary" disabled={action.busy || !!hours}>
           Lưu chính sách
         </button>
       </form>
