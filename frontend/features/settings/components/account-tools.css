@@ -4,6 +4,12 @@
 .photo-editor canvas {touch-action:none;cursor:grab}
 .photo-editor canvas:active {cursor:grabbing}
 .photo-editor {max-height:60vh;overflow:auto}
+.photo-editor .button,.session-list .button,.phone-edit .button,.avatar-edit + .button {border-radius:999px}
+@media (max-height:840px) {
+  .photo-editor.photo-editor {gap:8px;padding:10px 20px}
+  .photo-editor.photo-editor canvas {width:150px;height:150px}
+  .photo-editor .crop-row input {min-height:30px;height:30px}
+}
 
 
 .photo-editor{display:grid;justify-items:center;gap:14px;padding:20px}
