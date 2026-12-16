@@ -195,7 +195,7 @@ export function People() {
           <option value="INACTIVE">Chờ kích hoạt</option>
           <option value="LOCKED">Đã khóa</option>
         </FilterSelect>
-        <button type="button" className="icon-button" title="Xóa bộ lọc" aria-label="Xóa bộ lọc" disabled={!hasFilters} onClick={clearFilters}>×</button>
+        {hasFilters && <button type="button" className="button" onClick={clearFilters}>Xóa bộ lọc</button>}
         <span className="directory-count" role="status">
           {!people.loading && !people.error && `${rows.length} nhân sự`}
         </span>
