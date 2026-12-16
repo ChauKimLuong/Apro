@@ -13,6 +13,7 @@ export function Photo() {
     [src, image] = useState<HTMLImageElement | null>(null),
     [error, fail] = useState(''),
     [busy, wait] = useState(false);
+  const [fine, setFine] = useState(false);
   const [crop, move] = useState([1, 0, 0]);
   const drag = useRef<{ x: number; y: number; crop: number[] } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -35,6 +36,7 @@ export function Photo() {
     );
   }, [src, crop]);
   function close() {
+    setFine(false);
     set(false);
     image(null);
     fail('');
@@ -164,7 +166,9 @@ export function Photo() {
             <small>JPG, PNG hoặc WebP · Tối đa 5 MB</small>
             {src &&
               ['Phóng to', 'Dịch ngang', 'Dịch dọc'].map((label, i) => (
-                <label className="crop-row" key={label}>
+                <div key={label}>
+                  {i === 1 && <button type="button" className="button small-button" aria-expanded={fine} onClick={() => setFine(!fine)}>Căn chỉnh bằng bàn phím</button>}
+                  {(i === 0 || fine) && <label className="crop-row">
                   {label}
                   <input
                     type="range"
@@ -176,7 +180,8 @@ export function Photo() {
                       move(crop.map((n, j) => (i === j ? Number(e.target.value) : n)))
                     }
                   />
-                </label>
+                </label>}
+                </div>
               ))}
             <ErrorBox message={error} />
           </div>

@@ -62,6 +62,7 @@ try {
           await p.mouse.down();
           await p.mouse.move(box.x + 85, box.y + 70);
           await p.mouse.up();
+          await p.getByRole('button',{name:'Căn chỉnh bằng bàn phím'}).click();
           assert.notEqual(await p.locator('.crop-row input').nth(1).inputValue(), '0');
           await btn('Đặt lại').click();
           assert.equal(await zoom.inputValue(), '1');
