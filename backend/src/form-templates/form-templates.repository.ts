@@ -60,7 +60,10 @@ const workflowAvailability = {
 const revisionSummary = {
   name: true,
   description: true,
-  workflows: workflowAvailability,
+  workflows: {
+    ...workflowAvailability,
+    select: { steps: { orderBy: { stepIndex: 'asc' }, take: 2, select: { name: true } } },
+  },
   _count: { select: { fields: true } },
 } as const;
 const revisionDetailSelect = {
