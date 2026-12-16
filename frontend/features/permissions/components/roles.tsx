@@ -405,12 +405,12 @@ export function Roles() {
                                       ? 'Không thể thu hồi quyền quản trị đang sử dụng'
                                       : undefined
                                   }
-                                  aria-label={`Thu hồi ${row.name} của ${row.assignment.full_name}`}
+                                  aria-label={`Thu hồi ${row.name} của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? 'toàn tổ chức' : row.assignment.unit_name}`}
                                   onClick={async () => {
                                     if (
                                       await confirm(
                                         'Thu hồi vai trò?',
-                                        `Thu hồi “${row.name}” của ${row.assignment.full_name} tại ${row.assignment.unit_name}? Các quyền từ vai trò này sẽ ngừng hiệu lực ngay.`,
+                                        `Thu hồi “${row.name}” của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? `toàn tổ chức (phân công tại ${row.assignment.unit_name})` : row.assignment.unit_name}? Các quyền từ vai trò này sẽ ngừng hiệu lực ngay.`,
                                       )
                                     )
                                       action.run(async () => {
