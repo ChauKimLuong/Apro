@@ -628,17 +628,7 @@ export function Workflows() {
                 </button>
               </div>
             )}
-            {edit && (
-              <div className="wf-tool-group">
-                <button
-                  className="button wf-simulate"
-                  disabled={action.busy || empty}
-                  onClick={() => inspect('simulation')}
-                >
-                  <Play size={17} /> Mở mô phỏng
-                </button>
-              </div>
-            )}
+
             <div
               className="wf-tool-group wf-layout-tools"
               role="group"
@@ -855,7 +845,7 @@ export function Workflows() {
             )}
             {edit && !empty && <section className="panel panel-pad wf-simulation" data-inspector-panel="simulation"
               hidden={viewMode==='flow' && inspector!=='simulation'}>
-              <h2>Mô phỏng quy trình</h2>
+              <h2 className="sr-only">Mô phỏng quy trình</h2>
               {simulation && !simulation.valid && <div className="wf-issues" role="status">
                 <b>{simulation.steps.filter(s=>s.error).length} bước cần kiểm tra</b>
                 {simulation.steps.map((s,i)=>s.error && <button type="button" key={s.id} onClick={()=>{
