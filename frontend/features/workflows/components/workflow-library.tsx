@@ -172,7 +172,7 @@ export function WorkflowLibrary({
                 <article className="workflow-catalog-card catalog-card cloud-surface" key={item.id}>
                   <CatalogCardCanopy
                     code={item.code}
-                    version={item.published_version}
+                    version={undefined}
                     status={displayStatus}
                     statusLabel={receivingLabel}
                   >
@@ -186,7 +186,7 @@ export function WorkflowLibrary({
                   </CatalogCardCanopy>
                   <h2 tabIndex={0} title={item.name}>{item.name}</h2>
                   <p className="workflow-catalog-facts">
-                    <span>{item.status === 'ACTIVE' ? 'Đang dùng' : item.status === 'DRAFT' ? 'Bản nháp' : 'Đã ngừng'} · {steps.length} bước</span> <span aria-hidden="true">·</span> Mẫu v{item.template_version}
+                    Mẫu v{item.template_version} · {item.status==='DRAFT'?'Bản nháp':'Quy trình v'+item.published_version} · {steps.length} bước
                   </p>
                   {steps.length ? (
                     <WorkflowStepStrip steps={steps} />
@@ -199,7 +199,7 @@ export function WorkflowLibrary({
                   {drafts.map((draft) => (
                     <button key={draft.id} type="button" className="button workflow-catalog-draft"
                       disabled={busy} onClick={() => onOpen(draft.id)}>
-                      {canEdit ? 'Tiếp tục sửa nháp' : 'Xem nháp'} · {draft.draft_definition?.steps.length ?? 0} bước
+                      {canEdit ? 'Sửa nháp' : 'Xem nháp'} · {draft.draft_definition?.steps.length ?? 0} bước
                     </button>
                   ))}
                     <button
@@ -208,7 +208,7 @@ export function WorkflowLibrary({
                       disabled={busy || !available}
                       onClick={() => onOpen(item.id)}
                     >
-                      {item.status === 'ACTIVE' ? `Xem bản đang dùng v${item.published_version} · ${steps.length} bước` : canEdit && item.status === 'DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
+                      {item.status === 'ACTIVE' ? 'Xem quy trình' : canEdit && item.status === 'DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
                       <TbArrowRight size={17} aria-hidden="true" />
                     </button>
                   </div>
