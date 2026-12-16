@@ -141,7 +141,16 @@ export class DelegationsService {
           decidedAt: true,
           ...historyFields,
           stepRun: {
-            select: { round: true, step: { select: { name: true } } },
+            select: {
+              round: true,
+              step: { select: { name: true } },
+              request: {
+                select: {
+                  templateRevision: { select: { name: true } },
+                  requester: { select: { user: { select: { fullName: true } } } },
+                },
+              },
+            },
           },
         },
       });
@@ -150,6 +159,8 @@ export class DelegationsService {
         requestId: t.requestId,
         round: t.stepRun.round,
         stepName: t.stepRun.step.name,
+        formName: t.stepRun.request.templateRevision.name,
+        requesterName: t.stepRun.request.requester.user.fullName,
         ...describeDelegation(t),
         status: t.status,
         comment: t.feedback ?? t.decisionComment,
