@@ -7,6 +7,7 @@ import {
 import { EditorReviewFixture, editorReviewFetch, exerciseEditorReview } from './editor-review-fixture';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { RequestDetail } from '../features/requests/components/request-detail';
 import NotificationMenu from '../components/layout/notification-menu';
 import { Notifications } from '../features/notifications/components/notifications';
 import { NotificationsProvider } from '../features/notifications/notifications-provider';
@@ -71,7 +72,7 @@ const notification = (id: string): NotificationItem => ({
 let notices = [notification('1')],
   pendingSimulation: ((r: Response) => void) | null = null,
   simulationSender = '';
-let notificationReads = 0;
+let notificationReads = 0, detailReads = 0, approved = false;
 const definition = {
   schemaVersion: 1,
   steps: [
@@ -133,15 +134,34 @@ window.fetch = (async (input: any, init: any) => {
     granted = false;
     return response({ ok: true });
   }
+  if (url === '/api/profile/read-all' && init.method === 'PATCH') {
+    notices = notices.map(item => ({ ...item, read_at: '2026-12-05T00:01:00Z' }));
+    return response({});
+  }
   if (url.startsWith('/api/notifications/') && url.endsWith('/read')) {
     const id = url.split('/')[3];
     const readAt = '2026-12-05T00:01:00Z';
     notices = notices.map(item => item.id===id ? {...item, read_at:readAt} : item);
     return response({data:{id,readAt}});
   }
+  const submittedAt = '2026-12-05T00:00:00Z';
+  const formData = { template: { id: 't', name: 'Đề nghị đi công tác', fields: [] }, values: {} };
+  if (url === '/api/requests/r/detail') {
+    detailReads++;
+    return response({ canCancel: !approved, request: {
+      id: 'r', status: approved ? 'APPROVED' : 'PENDING', submittedAt,
+      createdAt: submittedAt, currentRound: 1, templateVersion: 1, formData,
+    } });
+  }
+  if (url === '/api/requests/r/progress') {
+    const step = { name: 'Duyệt', stepIndex: 1, mode: 'ALL',
+      status: approved ? 'APPROVED' : 'RUNNING', tasks: [] };
+    return response({ currentRound: 1, workflowVersion: 1, steps: [step], rounds: [{ round: 1, steps: [step] }] });
+  }
+  if (url === '/api/requests/r/submissions/1') return response({ round: 1, submittedAt, formData });
   if (url === '/api/notifications') {
     notificationReads++;
-    return response({unreadCount:notices.filter(n=>!n.read_at).length,data:notices.map(n=>({...n,createdAt:n.created_at,readAt:n.read_at}))});
+    return response({unreadCount:notices.filter(n=>!n.read_at).length,data:notices.map(n=>({...n,requestId:n.request_id,createdAt:n.created_at,readAt:n.read_at}))});
   }
   if (url.endsWith('/simulate')) {
     simulationSender = JSON.parse(init.body).requesterAssignmentId;
@@ -232,12 +252,20 @@ async function exercise() {
     return exerciseOptimization();
   if (scenario === 'notifications') {
     await until(() => document.querySelectorAll('.notice-row').length === 1);
+    const status = () => document.querySelector('.request-detail-status')?.textContent;
+    await until(() => !!status()?.includes('Chờ phê duyệt'));
+    if (document.querySelector('.request-detail-tabs')?.textContent?.includes('Trao đổi')) throw Error('Discussion tab still visible');
     const initialReads = notificationReads;
-    notices = [notification('1'), notification('2')];
+    approved = true;
+    notices = [notification('1'), { ...notification('2'), type: 'REQUEST_APPROVED', request_id: 'r' }];
     await new Promise(resolve => setTimeout(resolve, 300));
     pollers.forEach((fn) => fn());
     await until(() => document.querySelector('.notification-menu-count')?.textContent === '2');
     await wait();
+    await until(() => !!status()?.includes('Đã phê duyệt'));
+    const detail = document.querySelector('.request-detail')!;
+    if (detail.textContent?.includes('Hủy yêu cầu') || detailReads !== 2) throw Error('Stale request actions or duplicate reload');
+    if (!detail.querySelector('.document-canvas')?.textContent?.includes('Đã phê duyệt')) throw Error('Stale preview');
     const topbarUnread = document.querySelector('.notification-menu-count')?.textContent;
     const pageRows = document.querySelectorAll('.notice-row').length;
     const pollReads = notificationReads - initialReads;
@@ -384,6 +412,7 @@ function Fixture() {
         <>
           <NotificationsProvider seen={new Map()}>
             <NotificationMenu />
+            <RequestDetail id="r" />
             <Notifications />
           </NotificationsProvider>
         </>

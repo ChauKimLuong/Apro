@@ -34,7 +34,7 @@ import {
 } from 'react-icons/tb';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { loadActiveTemplate } from '@/features/forms/catalog';
 import { loadOwnRequest, loadTask } from '../api';
 import { requestHref, requestListHref, type RequestSource } from '../request-navigation';
@@ -51,6 +51,27 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
   const [editing, setEditing] = useState(false),
     [decision, setDecision] = useState<'APPROVED' | 'REJECTED' | 'RETURNED' | null>(null),
     [comment, setComment] = useState('');
+  const pending = source === 'requests' && resource.data?.status === 'PENDING' && !editing;
+  const { reload } = resource;
+  const refreshPending = useEffectEvent((changed: boolean) => {
+    if (!action.busy && (changed || (!resource.loading && !document.hidden))) reload();
+  });
+  useEffect(() => {
+    if (!pending) return;
+    const onChange = (event: Event) => {
+      if ((event as CustomEvent<Set<string>>).detail.has(id)) refreshPending(true);
+    };
+    // Intermediate approvals may advance a step without notifying the sender.
+    const check = () => refreshPending(false);
+    const timer = window.setInterval(check, 30_000);
+    window.addEventListener('apro:requests-changed', onChange);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('apro:requests-changed', onChange);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [pending, id]);
   const returnTo = searchParams.get('returnTo');
   const backHref = requestListHref(source, returnTo);
   if ((resource.loading && !resource.data) || (resource.data?.id !== id && !resource.error))

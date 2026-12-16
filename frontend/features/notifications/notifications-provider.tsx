@@ -63,11 +63,22 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
         if(lifecycle.signal.aborted)return;
         const items = result.data.map((item): NotificationItem => ({
           id: item.id, type: item.type, title: item.templateName?.toLocaleUpperCase('vi') || item.title,
-          message: [item.templateName && item.title, item.requesterName, item.message,
+          message: item.templateName && ['REQUEST_APPROVED', 'REQUEST_REJECTED'].includes(item.type)
+            ? item.title
+            : [item.templateName && item.title, item.requesterName, item.message,
             item.dueAt && 'Hạn ' + fmtDate(item.dueAt, true)].filter(Boolean).join(' · '),
           created_at: item.createdAt, read_at: item.readAt, request_id: item.canOpenTask===false?null:item.requestId, approval_task_id: item.canOpenTask===false?null:item.approvalTaskId,
         }));
         const known = seen.get(assignment);
+        // Sync open requests independently of read state and toast preferences.
+        if (known) {
+          const changedIds = new Set(result.data.flatMap(item =>
+            item.requestId && !known.has(item.id + item.createdAt) ? [item.requestId] : [],
+          ));
+          if (changedIds.size) {
+            window.dispatchEvent(new CustomEvent('apro:requests-changed', { detail: changedIds }));
+          }
+        }
         const fresh = known ? items.filter(item=>!item.read_at&&!known.has(item.id+item.created_at)&&item.request_id).reverse():[];
         if(fresh.length){
           const {noticeSettings:p}=await api<{noticeSettings:{types:string[],desktop:boolean}|null}>('profile').catch(()=>({noticeSettings:{desktop:false,types:[] as string[]}}));
@@ -98,7 +109,7 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
     };
     const visible = () => void load();
     const changed = () => void load(true);
-    refresh.current = visible;
+    refresh.current = changed;
     changed();
     const timer = window.setInterval(visible, 5000);
     window.addEventListener('focus', visible);
@@ -158,7 +169,7 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
                   .catch((failure: Error) => setNoticeError(failure.message))
               }
             >
-              Xem nhiệm vụ
+              {notice.type.startsWith('APPROVAL_') ? 'Xem nhiệm vụ' : 'Xem yêu cầu'}
             </button>
           }
         >
