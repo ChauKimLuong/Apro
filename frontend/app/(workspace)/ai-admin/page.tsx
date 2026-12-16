@@ -264,14 +264,7 @@ export default function AI() {
     );
   return (
     <div className="insights">
-      <PageHeader
-        title="Quản lý AI"
-        actions={
-          <button disabled={!!draft || busy} className="button" onClick={res.reload}>
-            Làm mới
-          </button>
-        }
-      />
+      <PageHeader hideTitle title="Quản lý AI" />
       <div className="ins-line">
         {tabs.map((label, i) => (
           <button
@@ -303,6 +296,7 @@ export default function AI() {
             ))}
           </select>
         )}
+        <button disabled={!!draft || busy} className="button" style={{marginInlineStart:tab===1||tab===2?'auto':undefined}} onClick={res.reload}>Làm mới</button>
       </div>
       <ErrorBox message={error || res.error} />
       {msg && (
