@@ -64,14 +64,7 @@
   flex-wrap: wrap;
 }
 
-.intro h1 {
-  grid-area: 1 / 1;
-  margin: 0;
-  font-size: clamp(20px, 1.75vw, 24px);
-  line-height: 1.25;
-  letter-spacing: -.02em;
-  font-weight: 700;
-}
+
 
 .create,
 .textLink {
@@ -668,3 +661,8 @@
 .breakdown a{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1 1 130px;min-height:44px;padding:8px 14px;font-size:14px;font-weight:600;border-radius:12px;color:var(--text)}
 .breakdown a:hover,.breakdown a:focus-visible{background:var(--bg)}
 .breakdown b{font-size:19px;color:var(--primary)}
+@media (min-width: 800px) {
+  .intro { grid-template-columns: minmax(0, 1fr) auto; }
+  .intro > .stats { grid-area: 1 / 1; width: min(100%, 520px); }
+  .intro > .create { grid-area: 1 / 2; }
+}

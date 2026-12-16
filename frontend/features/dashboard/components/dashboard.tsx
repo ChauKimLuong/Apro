@@ -48,7 +48,7 @@ export function Dashboard() {
   const stats = [
     {
       value: approver ? d.pendingInbox : d.mine.DRAFT,
-      label: approver ? 'Cần bạn xử lý' : 'Bản nháp của tôi',
+      label: approver ? 'Chờ tôi duyệt' : 'Bản nháp của tôi',
       icon: approver ? TbInbox : TbFileDescription,
     },
     {
@@ -61,7 +61,7 @@ export function Dashboard() {
   return (
     <div className={styles.desk}>
       <header className={styles.intro}>
-        <h1>Tổng quan công việc</h1>
+        <h1 className="sr-only">Tổng quan công việc</h1>
         {can(actor, 'REQUEST_CREATE') && (
           <Link className={styles.create} href="/requests/new">
             <TbPlus size={18} aria-hidden="true" /> Tạo yêu cầu
@@ -74,7 +74,7 @@ export function Dashboard() {
                 <Icon size={19} aria-hidden="true" />
                 {label}
               </dt>
-              <dd><Link aria-label={label} href={index===1?'/requests':approver?'/inbox':'/requests?status=DRAFT'}>{number(value).padStart(2,'0')}</Link></dd>
+              <dd><Link aria-label={label} href={index===1?'/requests':approver?'/inbox':'/requests?status=DRAFT'}>{number(value)}</Link></dd>
             </div>
           ))}
         </dl>
@@ -91,18 +91,14 @@ export function Dashboard() {
         <section className={styles.focus} aria-labelledby="desk-focus-title">
           <div className={styles.sectionHead}>
             <h2 id="desk-focus-title">
-              {approver ? 'Cần bạn phê duyệt' : 'Yêu cầu đang theo dõi'}
+              {approver ? 'Hồ sơ chờ duyệt' : 'Yêu cầu đang theo dõi'}
             </h2>
             <Link className={styles.textLink} href={approver ? '/inbox' : '/requests'}>
               {approver ? 'Mở hộp duyệt' : 'Xem yêu cầu'}{' '}
               <TbArrowUpRight size={17} aria-hidden="true" />
             </Link>
           </div>
-          <p className={styles.sectionNote}>
-            {approver
-              ? 'Các hồ sơ đang chờ quyết định của bạn.'
-              : 'Các yêu cầu gần đây của bạn chưa hoàn tất.'}
-          </p>
+          
           {queue.length ? (
             <ol className={styles.queue}>
               {queue.map((request) => (
