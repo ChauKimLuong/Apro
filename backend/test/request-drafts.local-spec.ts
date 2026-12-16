@@ -52,7 +52,7 @@ const editableFields = [
   },
   { key: 'effective_date', label: 'Ngày hiệu lực', type: 'DATE' },
 ];
-const firstName = 'Đề nghị điều chỉnh lương';
+const firstName = 'Đề nghị điều chỉnh lương'.toLocaleUpperCase('vi-VN');
 const requestsPath = '/requests';
 const templatesPath = '/form-templates';
 const workflowsPath = '/workflows';
@@ -111,7 +111,7 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, accounts.an)
       .send({
         code: `REQUEST_${randomUUID().replaceAll('-', '').toUpperCase()}`,
-        name: firstName,
+        name: firstName.toLocaleLowerCase('vi-VN'),
         targetOrganizationalUnitId: companyId,
         fields: templateFields,
         leaveDaysConfig,
@@ -764,9 +764,13 @@ describe('Request drafts (local e2e)', () => {
       templateVersion: 1,
       workflowVersion: 1,
     };
-    await getRequestAuditLogs('an', haRequest.id).expect(200, {
+    expect(
+      (await getRequestAuditLogs('an', haRequest.id).expect(200)).body,
+    ).toMatchObject({
       request: { ...versionInfo, id: haRequest.id },
-      data: [],
+      data: [
+        { eventType: 'REQUEST_SUBMITTED', actorAssignmentId: accounts.ha },
+      ],
     });
 
     const dungTask = await findTask(haRequest.id, 'dung');
@@ -796,6 +800,7 @@ describe('Request drafts (local e2e)', () => {
             await findTask(haRequest.id, 'dung')
           ).decidedAt?.toISOString(),
         },
+        { eventType: 'REQUEST_SUBMITTED', actorAssignmentId: accounts.ha },
       ],
     });
 
@@ -822,9 +827,13 @@ describe('Request drafts (local e2e)', () => {
       })
       .expect(201);
     await findTask(companyRequestId, 'binh');
-    await getRequestAuditLogs('an', companyRequestId).expect(200, {
+    expect(
+      (await getRequestAuditLogs('an', companyRequestId).expect(200)).body,
+    ).toMatchObject({
       request: { ...versionInfo, id: companyRequestId },
-      data: [],
+      data: [
+        { eventType: 'REQUEST_SUBMITTED', actorAssignmentId: accounts.an },
+      ],
     });
 
     const permission = await database.permission.findUniqueOrThrow({
@@ -3017,7 +3026,7 @@ describe('Request drafts (local e2e)', () => {
     await approveTask('dung', dungTask.id, {
       comment: 'x'.repeat(1001),
     }).expect(400);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
     const first = await approveTask('dung', dungTask.id, {
       comment: '  Đủ hồ sơ  ',
     }).expect(200);
@@ -3132,7 +3141,7 @@ describe('Request drafts (local e2e)', () => {
         where: { approvalTaskId: dungTask.id },
       }),
     ).toEqual(log);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(3);
     expect(
       await database.workflowStepRun.count({ where: { requestId: id } }),
     ).toBe(1);
@@ -4169,7 +4178,7 @@ describe('Request drafts (local e2e)', () => {
         where: { approvalTaskId: dungTask.id },
       }),
     ).toEqual(log);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(3);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
@@ -4337,8 +4346,12 @@ describe('Request drafts (local e2e)', () => {
         outcome === 'APPROVED' ? 'Đã kiểm tra' : 'Thiếu chứng từ',
     });
     expect(
-      await database.auditLog.findMany({ where: { requestId: id } }),
+      await database.auditLog.findMany({
+        where: { requestId: id },
+        orderBy: { occurredAt: 'asc' },
+      }),
     ).toMatchObject([
+      { eventType: 'REQUEST_SUBMITTED' },
       {
         requestId: id,
         approvalTaskId: task.id,
@@ -4392,11 +4405,11 @@ describe('Request drafts (local e2e)', () => {
     expect(
       await database.request.findUniqueOrThrow({ where: { id } }),
     ).toMatchObject({ status: 'PENDING', decidedAt: null });
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
     expect(await listResultNotifications(id)).toEqual([]);
 
     await approveTask('dung', task.id).expect(200);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
     expect(await listResultNotifications(id)).toMatchObject([
       { recipientAssignmentId: accounts.ha, type: 'REQUEST_APPROVED' },
     ]);
@@ -4712,25 +4725,34 @@ describe('Request drafts (local e2e)', () => {
       await approveTask('ha', task.id, { comment: 'Đồng ý' }).expect(200);
       await approveTask('ha', task.id, { comment: 'Đồng ý' }).expect(200);
       const history = await getRequestAuditLogs('an', id).expect(200);
-      expect(history.body).toMatchObject({
-        data: [
-          {
+      const events = (history.body as { data: { eventType: string }[] }).data;
+      expect(events).toHaveLength(3);
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
             actorName: 'Hà',
             eventType: 'APPROVAL_TASK_APPROVED',
-            details: {
+            details: expect.objectContaining({
               delegationId: sid,
               delegatedBy: 'Dũng',
               actingName: 'Hà',
               comment: 'Đồng ý',
-            },
-          },
-          {
+            }),
+          }),
+          expect.objectContaining({
+            eventType: 'REQUEST_SUBMITTED',
+            actorAssignmentId: accounts.minh,
+          }),
+          expect.objectContaining({
             actorName: 'Dũng',
             eventType: 'TASK_TRANSFERRED',
-            details: { taskId: task.id, delegatedTo: 'Hà' },
-          },
-        ],
-      });
+            details: expect.objectContaining({
+              taskId: task.id,
+              delegatedTo: 'Hà',
+            }),
+          }),
+        ]),
+      );
       for (const [who, side] of [
         ['dung', 'given'],
         ['ha', 'received'],
