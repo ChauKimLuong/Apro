@@ -124,3 +124,15 @@
 .org-chart .react-flow__controls button {
   color: #142c49;
 }
+
+.org-chart .org-open,
+.org-chart .org-fold {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.org-chart .react-flow__handle {
+  pointer-events: none;
+  visibility: hidden;
+}
+.org-chart .org-fold { z-index: 6; }
+[data-theme="dark"] .org-chart .org-fold { color: var(--bg); }
