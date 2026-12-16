@@ -73,7 +73,7 @@ export function RequestTable({
                       <input
                         type="checkbox"
                         aria-label={selection.describe(r)}
-                        checked={!!selection.summaries[r.id]}
+                        checked={selection.pending.includes(r.id) || !!selection.summaries[r.id]}
                         disabled={selection.pending.includes(r.id)}
                         onChange={() => selection.choose(r)}
                       />{' '}
@@ -148,7 +148,7 @@ export function RequestTable({
                 <input
                   type="checkbox"
                   disabled={selection.pending.includes(request.id)}
-                  checked={!!selection.summaries[request.id]}
+                  checked={selection.pending.includes(request.id) || !!selection.summaries[request.id]}
                   onChange={() => selection.choose(request)}
                 />
                 {selection.describe(request)} {selection.summaries[request.id]}

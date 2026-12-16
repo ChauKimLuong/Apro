@@ -150,6 +150,9 @@ try {
     await dung.locator('table .batch-check input[type=checkbox]').nth(index).check();
   }
   await button(dung,'Duyệt 2 đơn').click();
+  const summaries = dung.locator('.batch-review section');
+  assert.equal(await summaries.count(),2);
+  for (const value of ['1','2']) assert((await summaries.locator('p').allTextContents()).some(text => text.endsWith(' '+value)));
   await button(dung,'Xác nhận').click();
   await dung.waitForTimeout(1200);
   assert.equal(await db.approvalTask.count({where:{id:{in:targets.map(t=>t.id)},status:'APPROVED'}}),2);
