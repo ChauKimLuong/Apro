@@ -398,14 +398,16 @@ export default function AI() {
                     </select>
                   </label>
                   <label>
-                    Tìm theo tên hoặc mã
+                    {kind === 'user' ? 'Tìm theo tên hoặc mã' : 'Tìm theo tên vai trò'}
                     <input value={term} onChange={(e) => setTerm(e.target.value)} />
                   </label>
                   <label>
                     Thêm hạn mức
                     <select
                       value=""
+                      disabled={!options.length}
                       onChange={(e) => {
+                        setTerm('');
                         const { limit, minutes, daily, tokens } = config;
                         change({
                           ...config,
@@ -426,7 +428,7 @@ export default function AI() {
                       }}
                     >
                       <option disabled value="">
-                        Chọn đối tượng
+                        {options.length ? 'Chọn đối tượng' : 'Không có kết quả'}
                       </option>
                       {options.map(([id, name]) => (
                         <option key={id} value={id}>
@@ -436,6 +438,7 @@ export default function AI() {
                     </select>
                   </label>
                 </div>
+                {!options.length && <p role="status">{term.trim() ? 'Không tìm thấy đối tượng phù hợp chưa có hạn mức riêng. Hãy thử từ khóa khác.' : 'Tất cả đối tượng đã có hạn mức riêng.'}</p>}
                 {config.overrides.map((o, i) => {
                   const update = (v: Rule) =>
                     change({
