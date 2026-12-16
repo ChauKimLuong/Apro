@@ -199,7 +199,8 @@ export function RequestTemplatePicker({
                           </span>
                           <strong>{template.name}</strong>
                           {(nameCounts.get(normalizeSearchText(template.name))??0)>1 && (
-                            <small>{template.targetUnitName ? template.targetUnitName + ' · ' : ''}Phiên bản {template.version}</small>
+                            <small>{template.targetUnitName || 'Toàn tổ chức'} · v{template.version}
+                              {template.reviewedAt && ' · Duyệt ' + new Date(template.reviewedAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</small>
                           )}
                           {template.description && (
                             <span className="request-template-description">
