@@ -18,6 +18,7 @@ export type Field = {
   sort_order?: number;
 };
 export type Template = {
+  approvalPath?: string[];
   reviewedAt?: string | null;
   fieldCount?: number;
   print_config?: PrintConfig;

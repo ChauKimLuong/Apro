@@ -78,7 +78,7 @@ export function RequestTemplatePicker({
     nameCounts.set(key,(nameCounts.get(key)??0)+1);
   }
   const matches = templates.filter((template) =>
-    normalizeSearchText(`${template.name} ${template.code} ${template.description ?? ''}`).includes(
+    normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(
       query,
     ),
   );
@@ -99,7 +99,7 @@ export function RequestTemplatePicker({
         <TbArrowLeft size={16} aria-hidden="true" /> Quay lại yêu cầu
       </Link>
       <PageHeader
-        title="Bạn muốn đề xuất điều gì?"
+        title="Chọn biểu mẫu"
         actions={
           <HelpPopover label="Cách tạo yêu cầu từ biểu mẫu">
             Chọn mẫu phù hợp, điền thông tin rồi lưu nháp hoặc gửi phê duyệt. Nếu cần thiết kế mẫu
@@ -199,8 +199,11 @@ export function RequestTemplatePicker({
                           </span>
                           <strong>{template.name}</strong>
                           {(nameCounts.get(normalizeSearchText(template.name))??0)>1 && (
-                            <small>{template.targetUnitName || 'Toàn tổ chức'} · v{template.version}
-                              {template.reviewedAt && ' · Duyệt ' + new Date(template.reviewedAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</small>
+                            <small style={{display:"grid",gap:4,color:"var(--muted)",fontSize:13}}>
+                              {template.targetUnitName || 'Toàn tổ chức'}
+                              {template.approvalPath?.length ? ' · '+template.approvalPath.join(' → ') : ''}
+                              {template.reviewedAt && <span>Duyệt {new Date(template.reviewedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</span>}
+                            </small>
                           )}
                           {template.description && (
                             <span className="request-template-description">
