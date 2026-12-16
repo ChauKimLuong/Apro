@@ -55,6 +55,31 @@ async function verify({ db, call, ids }) {
   });
   assert.equal(flows.length, 12);
   assert.equal(Object.keys(ids).length, 20);
+  const catalog = await db.permission.findMany({ select: { code: true } });
+  const globalPermissions = await db.permission.findMany({
+    where: {
+      rolePermissions: {
+        some: {
+          systemRole: {
+            isActive: true,
+            roleAssignments: {
+              some: {
+                employeeAssignmentId: ids.minh,
+                scopeType: 'GLOBAL',
+                revokedAt: null,
+                validFrom: { lte: new Date() },
+                validUntil: null,
+              },
+            },
+          },
+        },
+      },
+    },
+    select: { code: true },
+  });
+  assert(catalog.length > 0);
+  assert.deepEqual(globalPermissions.map((p) => p.code).sort(), catalog.map((p) => p.code).sort());
+  console.log('PASS director permissions', catalog.length);
   let count = 0;
   for (const w of flows) {
     const code = w.templateRevision.template.code;

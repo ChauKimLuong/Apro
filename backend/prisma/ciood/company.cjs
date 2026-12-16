@@ -23,7 +23,7 @@ const people = [
     'Giám đốc',
     '',
     'EXECUTIVE',
-    'REQUEST_APPROVER SLA_VIEWER AUDIT_VIEWER',
+    'REQUEST_APPROVER SLA_VIEWER AUDIT_VIEWER SYSTEM_ADMIN DELEGATION_RECIPIENT',
   ],
   [
     'van',
@@ -172,8 +172,7 @@ async function setup(db) {
         assigned[key] = a.id;
         for (const role of ['REQUESTER', ...grants.split(' ').filter(Boolean)]) {
           const local =
-            role === 'REQUESTER' ||
-            role === 'DELEGATION_RECIPIENT' ||
+            (key !== 'minh' && ['REQUESTER', 'DELEGATION_RECIPIENT'].includes(role)) ||
             (['dung', 'khoa', 'vy'].includes(key) && ['REQUEST_APPROVER', 'SLA_VIEWER'].includes(role));
           await tx.roleAssignment.create({
             data: {
