@@ -374,7 +374,14 @@ export default function AI() {
                   2.048 cho điền đơn. Giá 0 cho cả hai chiều nghĩa là chưa tính phí. Chế độ khóa cần ngân sách và cả hai đơn giá dương. Hệ thống ước tính đầu vào theo số byte, giữ trước chi phí đầu ra tối đa và đối soát khi có số liệu thực.
                 </p>
                 {toggle(!!config.strict,v=>change({...config,strict:v}),'Chặn yêu cầu dự kiến vượt ngân sách tháng hoặc hạn mức token ngày')}
-                {fields(config, more, change)}
+                <h3>Tạo mẫu đơn</h3>
+                {fields(config, {formLimit: 'Lượt / kỳ', formDaily: 'Lượt / ngày', formOutput: 'Token đầu ra / lượt'}, change)}
+                <h3>Điền đơn</h3>
+                {fields(config, {fillLimit: 'Lượt / kỳ', fillDaily: 'Lượt / ngày', fillOutput: 'Token đầu ra / lượt'}, change)}
+                <h3>Chi phí và ngân sách</h3>
+                {fields(config, {inputPrice: more.inputPrice, outputPrice: more.outputPrice, budget: more.budget}, change)}
+                <h3>Thời gian chờ và cảnh báo</h3>
+                {fields(config, {timeout: more.timeout, warning: more.warning}, change)}
               </>
             ) : (
               <>
