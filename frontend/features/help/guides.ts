@@ -168,10 +168,10 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         illustration: { asset: 'configureWorkflow', alt: 'Chế độ Danh sách bước của trình sửa quy trình với cấu hình người duyệt ở bên trái và kiểm tra cấu hình, ban hành ở bên phải', width: 1600, height: 1000 },
       },
       {
-        title: 'Kiểm tra thời hạn và điểm chậm', icon: TbStopwatch,
+        title: 'Theo dõi thời hạn xử lý', icon: TbStopwatch,
         description: 'Dùng báo cáo để xác định quy trình hoặc bước cần xem lại.',
         steps: [
-          'Mở Thời hạn & điểm chậm và chọn khoảng thời gian cần xem.',
+          'Mở Báo cáo thời hạn và chọn khoảng thời gian cần xem.',
           'Đọc các chỉ số thời hạn và bảng chi tiết để xác định bước thường chậm.',
           'Mở hồ sơ liên quan nếu cần đối chiếu tiến trình và người đang xử lý.',
         ],

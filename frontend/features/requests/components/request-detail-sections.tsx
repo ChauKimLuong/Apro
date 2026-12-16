@@ -3,7 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { useId, type ReactNode } from 'react';
 import type { IconType } from 'react-icons';
-import { TbFileDescription, TbGitBranch, TbVersions, TbMessages, TbHistory } from 'react-icons/tb';
+import { TbFileDescription, TbGitBranch, TbVersions, TbHistory } from 'react-icons/tb';
 
 type DetailSection = { id: string; label: string; content: ReactNode; printable?: boolean };
 
@@ -11,7 +11,6 @@ const sectionIcons: Record<string, IconType> = {
   document: TbFileDescription,
   progress: TbGitBranch,
   submissions: TbVersions,
-  comments: TbMessages,
   collaboration: TbFileDescription,
   activity: TbHistory,
 };
@@ -76,7 +75,7 @@ export function RequestDetailSections({ sections }: { sections: DetailSection[] 
             section.printable ? 'request-detail-document' : 'request-detail-section no-print'
           }
         >
-          {section.id !== 'comments' || selected === 'comments' ? section.content : null}
+          {section.content}
         </div>
       ))}
     </div>

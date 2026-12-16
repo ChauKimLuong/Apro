@@ -1,5 +1,4 @@
 'use client';
-import { Comments } from './comments';
 import { RequestEditor } from '@/features/requests/components/request-editor';
 import { Paper } from '@/features/forms/components/paper';
 import { Badge, Empty, ErrorBox, Loading, Modal, PageHeader } from '@/components/shared';
@@ -127,19 +126,18 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           eyebrow={r.request_code ? undefined : 'BẢN NHÁP'}
           title={r.form_name}
           description={
-            'Tạo bởi ' +
+            'Người tạo: ' +
             r.requester_name +
             ' · ' +
             fmtDate(r.created_at, true) +
-            ' · Mẫu phiên bản ' +
+            ' · Phiên bản biểu mẫu ' +
             r.template_snapshot.version
           }
           actions={
             <>
               <HelpPopover label="Cách xem và xử lý yêu cầu">
-                Xem tài liệu trước khi xử lý. Các tab bên dưới chứa tiến trình, dữ liệu từng lần
-                gửi, tài liệu đính kèm và lịch sử. Quyết định của bạn được lưu cùng nhận xét trên hồ
-                sơ.
+                Xem tài liệu trước khi xử lý. Bạn có thể xem tiến trình duyệt, các lần gửi,
+                tệp đính kèm và lịch sử xử lý. Hệ thống lưu nhận xét cùng quyết định của bạn.
               </HelpPopover>
               <Link className="button" href={requestHref(id, source, { returnTo, print: true })}>
                 <Printer size={18} aria-hidden="true" />
@@ -252,7 +250,6 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               label: 'Tệp đính kèm ('+(r.attachments?.length ?? 0)+')',
               content: attachments.render(r, resource.reload),
             },
-            ...(r.submitted_at ? [{id:'comments',label:'Trao đổi',content:<Comments key={r.requestId??r.id} id={r.requestId??r.id}/>}] : []),
             {
               id: 'activity',
               label: 'Lịch sử',
@@ -362,7 +359,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             )}
             {own && r.status === 'PENDING' && !reviewer && !r.blocked && (
               <p className="request-detail-notice">
-                Yêu cầu đã được gửi. Bạn có thể theo dõi người xử lý trong tab Tiến trình duyệt.
+                Xem mục “Tiến trình duyệt” để biết ai đang xử lý yêu cầu.
               </p>
             )}
             {own &&

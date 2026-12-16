@@ -179,8 +179,8 @@ export function WorkflowMetrics() {
     </>
   );
   return (
-    <section className="directory-page workspace-list metrics-page" aria-label="Thời hạn và điểm chậm">
-      <PageHeader hideTitle title="Thời hạn & điểm chậm" />
+    <section className="directory-page workspace-list metrics-page" aria-label="Báo cáo thời hạn">
+      <PageHeader hideTitle title="Báo cáo thời hạn" />
       <form
         className="panel cloud-surface metrics-range-form"
         onSubmit={(event) => {
@@ -327,7 +327,7 @@ export function WorkflowMetrics() {
                 }}
               >
                 <TbChartBar size={18} aria-hidden="true" />
-                Điểm chậm theo bước
+                Thời gian xử lý theo bước
                 <span className="directory-tab-count">{report.data!.bottlenecks.length}</span>
               </button>
               <button
@@ -380,7 +380,7 @@ export function WorkflowMetrics() {
             </div>
             <section
               className="panel cloud-surface metrics-results"
-              aria-label={tab === 'bottlenecks' ? 'Điểm chậm theo bước' : 'Hồ sơ đang chờ'}
+              aria-label={tab === 'bottlenecks' ? 'Thời gian xử lý theo bước' : 'Hồ sơ đang chờ'}
             >
               {total ? (
                 <>
@@ -392,11 +392,11 @@ export function WorkflowMetrics() {
                             <th scope="col">Biểu mẫu / bước</th>
                             <th scope="col">Số lượt</th>
                             <th scope="col">Đang chờ</th>
-                            <th scope="col">Trả bổ sung</th>
-                            <th scope="col">Vi phạm hạn</th>
-                            <th scope="col">TB hoàn tất</th>
+                            <th scope="col">Yêu cầu bổ sung</th>
+                            <th scope="col">Quá hạn</th>
+                            <th scope="col">Thời gian trung bình</th>
                             <th scope="col">
-                              P95 hoàn tất <HelpPopover label="Giải thích P95">95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.</HelpPopover>
+                              Thời gian xử lý (P95) <HelpPopover label="Giải thích P95">95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.</HelpPopover>
                             </th>
                             <th scope="col">Chờ lâu nhất</th>
                           </tr>

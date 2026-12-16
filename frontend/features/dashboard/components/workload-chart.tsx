@@ -61,10 +61,10 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
     <section className={styles.rhythm} aria-labelledby="desk-rhythm-title">
       <div className={styles.chartHeading}>
         <div>
-          <h2 id="desk-rhythm-title">Dòng chảy yêu cầu</h2>
+          <h2 id="desk-rhythm-title">Số yêu cầu đã gửi</h2>
           <div className={styles.chartCaption}>
             <span className={styles.legendDot} aria-hidden="true" />
-            <span>Yêu cầu được gửi · 6 {period === 'week' ? 'tuần' : 'tháng'} gần nhất</span>
+            <span>6 {period === 'week' ? 'tuần' : 'tháng'} gần nhất</span>
             {period === 'week' && <span>· Tuần bắt đầu thứ Hai</span>}
           </div>
         </div>
