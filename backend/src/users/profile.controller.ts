@@ -149,8 +149,25 @@ export class ProfileController {
   async storage(@Req() r: R) {
     await this.manager(r);
     const { retention } = await policy(this.db);
-    return this.db
-      .$queryRaw`SELECT u.name, count(a.id)::int AS files,coalesce(sum(a.size_bytes),0)::float8 AS bytes,count(a.id) FILTER (WHERE ${retention}::int>0 AND a.created_at<now()-make_interval(days=>${retention}::int))::int AS review FROM organizational_units u LEFT JOIN employee_assignments e ON e.organizational_unit_id=u.id LEFT JOIN request_attachments a ON a.uploaded_by_assignment_id=e.id GROUP BY u.id,u.name ORDER BY bytes DESC,u.name`;
+    // Quota counts each attachment. Savings are measured within each unit,
+    // independently of any identical files uploaded by other units.
+    return this.db.$queryRaw`
+      WITH by_content AS (
+        SELECT e.organizational_unit_id AS unit_id, a.checksum, a.size_bytes,
+          count(*) AS copies,
+          count(*) FILTER (WHERE ${retention}::int > 0
+            AND a.created_at < now() - make_interval(days => ${retention}::int)) AS review
+        FROM request_attachments a
+        JOIN employee_assignments e ON a.uploaded_by_assignment_id = e.id
+        GROUP BY e.organizational_unit_id, a.checksum, a.size_bytes
+      )
+      SELECT u.id, u.name,
+        coalesce(sum(b.copies), 0)::int AS files,
+        coalesce(sum(b.copies * b.size_bytes), 0)::float8 AS bytes,
+        coalesce(sum((b.copies - 1) * b.size_bytes), 0)::float8 AS "savedBytes",
+        coalesce(sum(b.review), 0)::int AS review
+      FROM organizational_units u LEFT JOIN by_content b ON b.unit_id = u.id
+      GROUP BY u.id, u.name ORDER BY bytes DESC, u.name`;
   }
   @Get('calendar')
   async calendar(@Req() r: R) {
