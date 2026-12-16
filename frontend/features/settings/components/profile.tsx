@@ -32,7 +32,7 @@ export function Profile() {
                 <h2 id="profile-title">Thông tin cá nhân</h2>
               </div>
             </div>
-            <dl className="account-profile-facts">
+            {canSwitch && <dl className="account-profile-facts">
               <div>
                 <dt>Đơn vị</dt>
                 <dd>{actor.unitName}</dd>
@@ -41,7 +41,7 @@ export function Profile() {
                 <dt>Chức danh</dt>
                 <dd>{actor.positionName}</dd>
               </div>
-            </dl><Phone/>
+            </dl>}<Phone/>
           </section>
         </div>
         <div className="profile-details-grid">
