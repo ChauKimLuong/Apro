@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -3351,6 +3352,68 @@ describe('Request drafts (local e2e)', () => {
         })
       ).status,
     ).toBe(outcome);
+  });
+
+  it('stores and removes a single optimized avatar and rejects invalid replacements', async () => {
+    const { userId } = await database.employeeAssignment.findUniqueOrThrow({
+      where: { id: accounts.chi },
+      select: { userId: true },
+    });
+    const initial = await database.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { avatarKey: true },
+    });
+    expect(initial.avatarKey).toBeNull();
+    const post = (image: string | null) =>
+      agent('chi')
+        .post('/profile/photo')
+        .set(assignmentHeader, accounts.chi)
+        .send({ image });
+    const png = async (background: string) =>
+      'data:image/png;base64,' +
+      (
+        await sharp({
+          create: { width: 400, height: 380, channels: 3, background },
+        })
+          .png()
+          .toBuffer()
+      ).toString('base64');
+    await request(app.getHttpServer())
+      .get('/profile/photo/' + userId)
+      .expect(401);
+    await post(await png('white')).expect(201);
+    try {
+      const first = await database.userAvatar.findUniqueOrThrow({
+        where: { userId },
+      });
+      expect(await sharp(first.content).metadata()).toMatchObject({
+        format: 'webp',
+        width: 320,
+        height: 320,
+      });
+      expect(first.sizeBytes).toBe(first.content.length);
+      expect(first.checksum).toBe(
+        createHash('sha256').update(first.content).digest('hex'),
+      );
+      await post('data:image/png;base64,ZmFrZQ==').expect(400);
+      const url =
+        'data:image/webp;base64,' +
+        Buffer.from(first.content).toString('base64');
+      for (const id of [userId, accounts.chi])
+        await agent('chi')
+          .get('/profile/photo/' + id)
+          .expect(200, { url });
+      await post(await png('blue')).expect(201);
+      const rows = await database.userAvatar.findMany({ where: { userId } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].checksum).not.toBe(first.checksum);
+    } finally {
+      await post(null).expect(201);
+    }
+    expect(await database.userAvatar.count({ where: { userId } })).toBe(0);
+    await agent('chi')
+      .get('/profile/photo/' + userId)
+      .expect(200, { url: null });
   });
 
   it('shares attachment bytes across drafts but never shares download authority', async () => {
