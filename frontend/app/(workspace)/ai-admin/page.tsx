@@ -224,11 +224,12 @@ export default function AI() {
         <>
           <section className="panel ins-numbers">
             {[
-              ['Lượt gọi', calls],
+              ['Lượt gọi mô hình', calls],
+              ['Bị chặn', sum(groups, 'calls') - calls],
               ['Token vào', sum(actual, 'input')],
               ['Token ra', sum(actual, 'output')],
               ['Tổng token', sum(actual, 'total')],
-              ['Thành công', calls ? Math.round((100 * success) / calls) + '%' : '—'],
+              ['Tỷ lệ thành công', calls ? Math.round((100 * success) / calls) + '%' : '—'],
               [
                 'Ước tính (USD)',
                 actual.some((x) => x.cost !== null) ? sum(actual, 'cost').toFixed(5) : '—',
