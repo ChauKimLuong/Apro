@@ -115,3 +115,10 @@
   .notifications-page .directory-toolbar > * { min-width: 0; grid-column: auto; }
 }
 .notice-heading strong { overflow-wrap: anywhere; }
+
+.notice-editor { padding:22px; }
+.notice-choices { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.notice-choices :is(h3,.notice-channel,.modal-actions) {grid-column:1/-1;}
+.notice-choices h3 {font-size:16px;margin:12px 0 0}
+.notice-choices label {display:flex; gap:10px;align-items:center;min-height:44px;cursor:pointer;background:var(--bg);padding:10px;border-radius:14px;}
+.notice-choices input {accent-color:var(--primary);width:18px;height:18px;}

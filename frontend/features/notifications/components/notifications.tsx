@@ -1,13 +1,22 @@
 'use client';
-import {api} from '@/lib/api/client';
+import { api } from '@/lib/api/client';
 
-import { Empty, ErrorBox, Loading, PageHeader, Pagination, Search } from '@/components/shared';
+import {
+  Modal,
+  Empty,
+  ErrorBox,
+  Loading,
+  PageHeader,
+  Pagination,
+  Search,
+} from '@/components/shared';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
 import { useNotifications } from '../notifications-provider';
 import { fmtDate } from '@/lib/format';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
+  TbSettings,
   TbArrowRight,
   TbBell,
   TbChecks,
@@ -21,26 +30,104 @@ import '@/components/shared/directory-page.css';
 import './notifications.css';
 import type { NotificationItem } from '../types';
 
-import {useResource} from '@/lib/api/use-resource';
-const choices={APPROVAL_REQUIRED:'Cần duyệt',APPROVAL_REMINDER:'Nhắc hạn',APPROVAL_OVERDUE:'Quá hạn',REQUEST_APPROVED:'Đã duyệt',REQUEST_REJECTED:'Từ chối',REQUEST_REVISION_REQUESTED:'Cần bổ sung'};
-function Alerts(){
- const info=useResource<{noticeSettings:{types:string[],desktop:boolean}|null}>('profile'),action=useAction();
- const settings=info.data?.noticeSettings??{types:['APPROVAL_REQUIRED'],desktop:false};
- return <details className="panel panel-pad"><summary style={{cursor:'pointer'}}>Tùy chọn thông báo nổi</summary>
- <p className="helper">Chọn thông báo hiện khi đang mở Apro. Hộp thư vẫn lưu đầy đủ lịch sử.</p>
- {info.data&&<form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void action.run(async()=>{
- const desktop=data.has('desktop');
- if(desktop&&(!('Notification' in window)||await Notification.requestPermission()!=='granted'))throw Error('Hãy cho phép Chrome hiện thông báo hoặc bỏ chọn màn hình máy tính.');
- await api('profile/alerts','PATCH',{types:data.getAll('type'),desktop});
- },'Đã lưu tùy chọn.')}} style={{display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}}>
- {Object.entries(choices).map(([k,v])=><label key={k}><input type="checkbox" name="type" value={k} defaultChecked={settings.types.includes(k)}/> {v}</label>)}
- <label><input type="checkbox" name="desktop" defaultChecked={settings.desktop}/> Hiện trên màn hình máy tính</label>
- <button className="button" disabled={action.busy}>Lưu tùy chọn</button></form>}<ErrorBox message={action.error||info.error}/></details>
+import { useResource } from '@/lib/api/use-resource';
+const choices = {
+  APPROVAL_REQUIRED: 'Cần duyệt',
+  APPROVAL_REMINDER: 'Nhắc hạn',
+  APPROVAL_OVERDUE: 'Quá hạn',
+  REQUEST_APPROVED: 'Đã duyệt',
+  REQUEST_REJECTED: 'Từ chối',
+  REQUEST_REVISION_REQUESTED: 'Cần bổ sung',
+};
+function Alerts() {
+  const [open, setOpen] = useState(false);
+  const info = useResource<{ noticeSettings: { types: string[]; desktop: boolean } | null }>(
+      'profile',
+    ),
+    action = useAction();
+  const settings = info.data?.noticeSettings ?? { types: ['APPROVAL_REQUIRED'], desktop: false };
+  return (
+    <>
+      <button type="button" className="button" onClick={() => setOpen(true)}>
+        <TbSettings size={19} />
+        Tùy chọn thông báo nổi
+      </button>
+      {open && (
+        <Modal
+          title="Tùy chọn thông báo nổi"
+          onClose={() => {
+            if (!action.busy) setOpen(false);
+          }}
+        >
+          <div className="notice-editor">
+            <p className="helper">
+              Chọn thông báo hiện khi đang mở Apro. Hộp thư vẫn lưu đầy đủ lịch sử.
+            </p>
+            {info.data && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  void action.run(async () => {
+                    const desktop = data.has('desktop');
+                    if (
+                      desktop &&
+                      (!('Notification' in window) ||
+                        (await Notification.requestPermission()) !== 'granted')
+                    )
+                      throw Error(
+                        'Hãy cho phép Chrome hiện thông báo hoặc bỏ chọn màn hình máy tính.',
+                      );
+                    await api('profile/alerts', 'PATCH', { types: data.getAll('type'), desktop });
+                    info.reload();
+                    setOpen(false);
+                  }, 'Đã lưu tùy chọn.');
+                }}
+                className="notice-choices"
+              >
+                <h3>Loại thông báo</h3>
+                {Object.entries(choices).map(([k, v]) => (
+                  <label key={k}>
+                    <input
+                      type="checkbox"
+                      name="type"
+                      value={k}
+                      defaultChecked={settings.types.includes(k)}
+                    />{' '}
+                    {v}
+                  </label>
+                ))}
+                <h3>Kênh hiển thị</h3>
+                <label className="notice-channel">
+                  <input type="checkbox" name="desktop" defaultChecked={settings.desktop} /> Hiện
+                  trên màn hình máy tính
+                </label>
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={action.busy}
+                    onClick={() => setOpen(false)}
+                  >
+                    Hủy
+                  </button>
+                  <button className="button primary" disabled={action.busy}>
+                    Lưu tùy chọn
+                  </button>
+                </div>
+              </form>
+            )}
+            <ErrorBox message={action.error || info.error} />
+          </div>
+        </Modal>
+      )}
+    </>
+  );
 }
 export function Notifications() {
   const resource = useNotifications(),
     action = useAction();
-  const [kind,setKind]=useState('');
+  const [kind, setKind] = useState('');
   const [filter, setFilter] = useState('all'),
     [search, setSearch] = useState(''),
     [page, setPage] = useState(1);
@@ -50,14 +137,15 @@ export function Notifications() {
   const rows = data.filter(
     (item) =>
       (filter === 'all' || !item.read_at) &&
-      (!kind || (kind==='requests' ? !!item.request_id : !!item.form_template_id)) &&
+      (!kind || (kind === 'requests' ? !!item.request_id : !!item.form_template_id)) &&
       normalizeSearchText(item.title + ' ' + item.message).includes(query),
   );
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
   const visible = rows.slice((current - 1) * 10, current * 10);
   async function markAll() {
     await action.run(async () => {
-      await api('profile/read-all','PATCH');resource.reload();
+      await api('profile/read-all', 'PATCH');
+      resource.reload();
     }, 'Đã đánh dấu tất cả là đã đọc.');
   }
   async function open(item: NotificationItem) {
@@ -65,6 +153,7 @@ export function Notifications() {
   }
   const pageActions = (
     <>
+      <Alerts />
       <HelpPopover label="Cách sử dụng thông báo">
         Mở thông báo để xem yêu cầu hoặc biểu mẫu liên quan. Thông báo chưa đọc được đánh dấu màu
         xanh. Bạn có thể lọc chưa đọc hoặc đánh dấu tất cả là đã đọc.
@@ -82,7 +171,7 @@ export function Notifications() {
   );
   return (
     <section className="directory-page notifications-page" aria-label="Thông báo">
-      <Alerts/><PageHeader hideTitle title="Thông báo" />
+      <PageHeader hideTitle title="Thông báo" />
       <ErrorBox message={resource.error || action.error} />
       <div className="directory-tabs" role="group" aria-label="Lọc trạng thái thông báo">
         <button
@@ -124,7 +213,15 @@ export function Notifications() {
           }}
           placeholder="Tìm theo tiêu đề hoặc nội dung thông báo…"
         />
-        <select aria-label="Nhóm thông báo" className="button" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}>
+        <select
+          aria-label="Nhóm thông báo"
+          className="button"
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value);
+            setPage(1);
+          }}
+        >
           <option value="">Tất cả nội dung</option>
           <option value="requests">Yêu cầu</option>
           <option value="templates">Biểu mẫu</option>
@@ -183,14 +280,14 @@ export function Notifications() {
         ) : (
           <Empty
             title={
-              (query || kind)
+              query || kind
                 ? 'Không tìm thấy thông báo'
                 : filter === 'unread'
                   ? 'Bạn đã đọc hết thông báo'
                   : 'Chưa có thông báo'
             }
             description={
-              (query || kind)
+              query || kind
                 ? 'Thử từ khóa khác hoặc chọn tất cả nội dung.'
                 : 'Khi có cập nhật về yêu cầu hoặc công việc, thông báo sẽ xuất hiện tại đây.'
             }
@@ -200,7 +297,8 @@ export function Notifications() {
                   type="button"
                   className="button"
                   onClick={() => {
-                    setKind(''); setSearch('');
+                    setKind('');
+                    setSearch('');
                     setPage(1);
                   }}
                 >
