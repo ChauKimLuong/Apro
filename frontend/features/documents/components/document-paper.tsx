@@ -19,12 +19,12 @@ import { statusLabels } from '@/lib/format/labels';
 
 export function DocumentPaper({
   name,
-  code,
   fields,
   values,
   request,
   context,
   printConfig,
+  showNumber = false,
   includeHistory = false,
 }: {
   name: string;
@@ -35,6 +35,7 @@ export function DocumentPaper({
   request?: RequestItem;
   context?: DocumentContext;
   printConfig?: Partial<PrintConfig>;
+  showNumber?: boolean;
   includeHistory?: boolean;
 }) {
   const config = resolvePrintConfig(printConfig ?? request?.template_snapshot.print_config);
@@ -56,11 +57,8 @@ export function DocumentPaper({
             {config.contact && <p>{config.contact}</p>}
           </div>
           <div className="document-reference">
-            <b>
-              {code}
-              {info.templateVersion ? ` · v${info.templateVersion}` : ''}
-            </b>
-            {info.code && <span>Số: {info.code}</span>}
+            {info.templateVersion && <b>Phiên bản {info.templateVersion}</b>}
+            {showNumber && info.code && <span>Số: {info.code}</span>}
           </div>
         </header>
         <header className="document-heading">
@@ -184,10 +182,7 @@ export function DocumentPaper({
           )}
           <footer className="document-footer">
             {config.footer && <p>{config.footer}</p>}
-            <span>
-              {info.code || code}
-              {info.templateVersion ? ` · Mẫu v${info.templateVersion}` : ''}
-            </span>
+
           </footer>
         </div>
       </article>
@@ -197,7 +192,7 @@ export function DocumentPaper({
         >
           <h2>Phụ lục · Lịch sử xử lý</h2>
           <p>
-            {request.request_code || code} · {name}
+            {name}
           </p>
           <table className="document-table">
             <thead>

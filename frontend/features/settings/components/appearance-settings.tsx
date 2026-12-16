@@ -18,15 +18,7 @@ export function AppearanceSettings() {
   const { preference, setPreference } = useTheme();
   return (
     <section className="account-panel" aria-labelledby="appearance-title">
-      <div className="account-section-heading">
-        <span className="account-section-icon">
-          <TbDeviceDesktop size={21} aria-hidden="true" />
-        </span>
-        <div>
-          <h2 id="appearance-title">Giao diện</h2>
-          <p>Chọn cách Apro hiển thị trong không gian làm việc</p>
-        </div>
-      </div>
+      <h2 className="sr-only" id="appearance-title">Giao diện</h2>
       <div className="theme-options" role="group" aria-label="Chọn giao diện">
         {options.map(({ value, label, description, icon: Icon }) => (
           <button

@@ -19,6 +19,8 @@ export const statusLabels: Record<string, string> = {
   WAITING: 'Chưa tới bước',
 };
 export const eventLabels: Record<string, string> = {
+  AI_SETTINGS_CHANGED:'Cập nhật hạn mức AI',
+  ACCOUNT_CHANGED:'Cập nhật hồ sơ',SESSION_EVENT:'Phiên đăng nhập',ADMIN_CHANGE:'Thao tác quản trị',TASK_RECALLED:'Nhận lại nhiệm vụ',
   TASK_TRANSFERRED: 'Chuyển giao nhiệm vụ',
   DELEGATION_CREATED: 'Tạo lịch ủy quyền',
   ROLE_GRANTED: 'Cấp vai trò',

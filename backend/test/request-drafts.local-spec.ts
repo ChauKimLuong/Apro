@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
 import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -70,7 +69,7 @@ type CreatedTemplate = { data: { id: string } };
 type DraftResponse = { request: { id: string; draftVersion: number } };
 
 function readBinary(
-  response: IncomingMessage,
+  response: request.Response,
   callback: (error: Error | null, body?: Buffer) => void,
 ) {
   const chunks: Buffer[] = [];
@@ -99,7 +98,7 @@ describe('Request drafts (local e2e)', () => {
 
   async function publishCompanyTemplate(
     version: number,
-    templateFields = fields,
+    templateFields: typeof editableFields = fields,
     leaveDaysConfig?: {
       startFieldKey: string;
       endFieldKey: string;

@@ -6,9 +6,9 @@ export function useLibraryFilters() {
   const router = useRouter(),
     pathname = usePathname(),
     params = useSearchParams();
-  const query = (params.get('search') ?? '').slice(0, 100);
+  const query = (params.get('search') ?? '').slice(0, 120);
   const status = params.get('status') ?? 'all';
-  const filter = ['ACTIVE', 'DRAFT', 'PENDING_REVIEW', 'RETURNED', 'INACTIVE'].includes(status)
+  const filter = ['MISSING','ACTIVE', 'DRAFT', 'PENDING_REVIEW', 'RETURNED', 'INACTIVE'].includes(status)
     ? status
     : 'all';
   const rawPage = params.get('page') ?? '1';
@@ -41,7 +41,7 @@ export function useLibraryFilters() {
     filter,
     page,
     changeSearch(value: string) {
-      value = value.slice(0, 100);
+      value = value.slice(0, 120);
       setSearch(value);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => update({ search: value, page: '1' }, true), 250);

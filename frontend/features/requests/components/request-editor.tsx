@@ -22,6 +22,7 @@ import {
   writeRequestDraft,
 } from '../request-draft';
 import Link from 'next/link';
+import {api} from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 
 import {
@@ -275,10 +276,26 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     updateValues(updates);
     closeAi();
   }
+  type Plan={duplicate:boolean,valid:boolean,steps:{id:string,name:string,error:string|null,condition:{matched:boolean},assignees:{name:string}[]}[]};
+  const [routePlan,setRoutePlan]=useState<{key:string,plan?:Plan}>();
+  const key=JSON.stringify({id:aiTemplateId,requesterAssignmentId:actor.assignmentId,values});
+  const ready=!!aiTemplateId&&(draft?.canSubmit??selected?.canSubmitRequest??false);
+  useEffect(()=>{
+    if(!ready)return;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{
+      const {id,...body}=JSON.parse(key);
+      api<{data:Plan}>('workflows/'+id+'/preview','POST',body,{signal:controller.signal}).then(({data})=>{if(!controller.signal.aborted)setRoutePlan({key,plan:data})}).catch(()=>{if(!controller.signal.aborted)setRoutePlan({key})});
+    },450);
+    return ()=>{clearTimeout(timer);controller.abort()};
+  },[ready,key]);
+  const pendingPreview=ready&&routePlan?.key!==key;
+  const plan=ready&&routePlan?.key===key?routePlan.plan:undefined;
   const leave = draft?.leaveDaysConfig ?? selected?.leaveDaysConfig;
   const start = leave ? values[leave.startFieldKey] : null;
   const end = leave ? values[leave.endFieldKey] : null;
-  const leaveDays = typeof start === 'string' && typeof end === 'string' && start <= end
+  const calendar=useResource<{holidays:string[],makeup:string[]}>("profile/calendar").data;
+  let leaveDays = typeof start === 'string' && typeof end === 'string' && start <= end
     ? Array.from({ length: 7 }, (_, day) => {
         const first = Date.parse(start + 'T00:00:00Z');
         const last = Date.parse(end + 'T00:00:00Z');
@@ -286,6 +303,9 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
         return day === 0 || day === 6 ? 0 : Math.max(0, Math.floor((last - first - offset * 86400000) / 604800000) + 1);
       }).reduce((sum, count) => sum + count, 0)
     : null;
+  if(leaveDays!==null&&calendar&&typeof start==='string'&&typeof end==='string'){
+    leaveDays+=calendar.makeup.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6===0).length-calendar.holidays.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6!==0).length;
+  }
   async function save(submit: boolean) {
     if (submit) {
       const invalid = validate(fields, values);
@@ -298,8 +318,8 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
       }
       if (
         !(await confirm(
-          'Gửi yêu cầu phê duyệt?',
-          'Sau khi gửi, nội dung đơn được giữ nguyên. Người duyệt sẽ nhận thông báo để xử lý.',
+          plan?.duplicate?'Đã có đơn cùng nội dung đang chờ. Vẫn gửi thêm?':plan&&!plan.valid?'Chưa xác định được người duyệt. Bạn vẫn muốn gửi?':'Gửi yêu cầu phê duyệt?',
+          ready&&!plan?'Chưa kiểm tra được luồng và đơn trùng. Bạn vẫn có thể gửi để hệ thống kiểm tra điều kiện phê duyệt.':'Sau khi gửi, nội dung đơn được giữ nguyên. Người duyệt sẽ nhận thông báo để xử lý.',
         ))
       )
         return;
@@ -385,7 +405,6 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   <FileText size={24} aria-hidden="true" />
                 </span>
                 <div>
-                  <span className="request-compose-code">{code}</span>
                   <h1 id="request-compose-title" ref={titleRef} tabIndex={-1}>
                     {name}
                   </h1>
@@ -458,7 +477,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   errors={{ ...action.errors, ...errors }}
                 />
                 {leaveDays !== null && Number.isFinite(leaveDays) && <p role="status">{leaveDays} ngày làm việc</p>}
-                <label className="field-label">
+                <label className="field-label" style={{marginTop: 20}}>
                   Tệp đính kèm (PDF, PNG, JPEG)
                   <span className="compose-file-control">
                     <b className="button">Chọn tệp</b>
@@ -521,7 +540,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 <button
                   type="button"
                   className="button primary"
-                  disabled={action.busy || saveOperation.creationUnknown || !(draft?.canSubmit ?? selected?.canSubmitRequest ?? can(actor, 'REQUEST_SUBMIT'))}
+                  disabled={pendingPreview || action.busy || saveOperation.creationUnknown || !(draft?.canSubmit ?? selected?.canSubmitRequest ?? can(actor, 'REQUEST_SUBMIT'))}
                   onClick={() => save(true)}
                 >
                   <PaperPlaneTilt className="tactile-icon" size={18} aria-hidden="true" />{' '}
@@ -545,7 +564,10 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                 <ShieldCheck size={20} aria-hidden="true" /> Luồng phê duyệt
               </h2>
               <Step title="Soạn yêu cầu" active />
-              {!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
+              {pendingPreview&&<p role="status">Đang kiểm tra luồng duyệt và đơn trùng…</p>}
+              {plan?.duplicate&&<p role="alert">Bạn đã có một đơn cùng nội dung đang chờ duyệt.</p>}
+              {ready&&routePlan?.key===key&&!plan&&<p role="status">Chưa thể tính các bước dự kiến.</p>}
+              {plan?plan.steps.map(step=><Step key={step.id} title={step.name} description={step.error ? (step.error.includes('chưa có quản lý trực tiếp') ? 'Bạn chưa có quản lý trực tiếp. Hãy lưu nháp và liên hệ nhân sự để cập nhật phân công trước khi gửi.' : step.error.replace(/^Quy tắc \d+ · /g,'')) : (!step.condition.matched?'Bỏ qua theo điều kiện':step.assignees.map(a=>a.name).join(', ')||'Chưa xác định người duyệt')}/>):!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
                 <Step key={i} title={step.name} description={step.conditional ? 'Có thể bỏ qua theo điều kiện' : 'Bước bắt buộc'} />
               ) : <Step title="Chờ phê duyệt" description={approver} />}
               <Step title="Nhận kết quả" />

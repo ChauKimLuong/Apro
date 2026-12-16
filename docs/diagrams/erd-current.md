@@ -1,8 +1,8 @@
 # Apro · ERD PostgreSQL
 
-Đối chiếu ngày 12/12/2026 với PostgreSQL và Prisma, sau migration `20261212160000_delegated_task_history`. Có 28 bảng nghiệp vụ, 200 cột và 51 khóa ngoại. Không tính `_prisma_migrations`.
+Phiên bản `20261216090100_usage_permissions` gồm 31 bảng nghiệp vụ và 54 khóa ngoại. Bổ sung cột feedback trên approval_tasks, hai quyền quản trị toàn hệ thống và sự kiện AI_SETTINGS_CHANGED.
 
-[Xem cột, kiểu dữ liệu và khóa trong bản SVG](erd-current.svg). Mỗi mã F biểu thị một khóa ngoại, kể cả khi khóa gồm nhiều cột. Số lượng liên kết dựa trên NULL và khóa duy nhất của PostgreSQL. Các điều kiện nghiệp vụ có thể giới hạn thêm.
+[Sơ đồ nền trước khi thêm thống kê và AI](erd-current.svg). Mỗi mã F biểu thị một khóa ngoại, kể cả khi khóa gồm nhiều cột. Số lượng liên kết dựa trên NULL và khóa duy nhất của PostgreSQL. Các điều kiện nghiệp vụ có thể giới hạn thêm.
 
 ## 01 · Tài khoản & phân quyền
 
@@ -134,6 +134,42 @@ erDiagram
 | F49 | `audit_logs` | `FOREIGN KEY (form_template_id) REFERENCES form_templates(id)` | 0..1 → 0..* |
 | F50 | `audit_logs` | `FOREIGN KEY (request_id) REFERENCES requests(id)` | 0..1 → 0..* |
 | F51 | `audit_logs` | `FOREIGN KEY (workflow_id) REFERENCES workflows(id)` | 0..1 → 0..* |
+| F52 | form_favorites | user_id → users(id) | 1 → 0..* |
+| F53 | form_favorites | template_id → form_templates(id) | 1 → 0..* |
+| F54 | ai_usage_logs | assignment_id → employee_assignments(id) | 1 → 0..* |
+
+## Thống kê và AI
+
+```mermaid
+erDiagram
+ users ||--o{ form_favorites : "F52"
+ form_templates ||--o{ form_favorites : "F53"
+ employee_assignments ||..o{ ai_usage_logs : "F54"
+ form_favorites {
+   uuid user_id PK,FK
+   uuid template_id PK,FK
+ }
+ ai_usage_logs {
+   uuid id PK
+   uuid assignment_id FK
+   string feature
+   string model
+   string status
+   timestamptz started
+   int input
+   int output
+   int total
+   int duration
+   float cost
+ }
+ ai_policies {
+   int id PK
+   jsonb settings
+   int revision
+ }
+```
+
+Quy tắc và ngoại lệ theo vai trò hoặc người dùng nằm trong settings. Hệ thống tính hạn mức từ nhật ký, tính lượt biểu mẫu theo lần gửi đầu và ghi lịch sử cấu hình vào audit_logs.
 
 ## Chỉ mục duy nhất có điều kiện (U*)
 

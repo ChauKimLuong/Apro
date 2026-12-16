@@ -1,0 +1,188 @@
+.avatar-edit {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+}
+.avatar-edit {
+  justify-items: center;
+  gap: 6px;
+}
+.photo-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.photo-editor canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.photo-editor canvas:active {
+  cursor: grabbing;
+}
+.photo-editor {
+  max-height: 60vh;
+  overflow: auto;
+}
+.photo-editor .button,
+.session-list .button,
+.phone-edit .button,
+.avatar-edit + .button {
+  border-radius: 999px;
+}
+@media (max-height: 840px) {
+  .photo-editor.photo-editor {
+    gap: 8px;
+    padding: 10px 20px;
+  }
+  .photo-editor.photo-editor canvas {
+    width: 150px;
+    height: 150px;
+  }
+  .photo-editor .crop-row input {
+    min-height: 30px;
+    height: 30px;
+  }
+}
+
+.photo-editor {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 20px;
+}
+.photo-editor .avatar,
+.photo-editor canvas {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  font-size: 48px;
+}
+.photo-editor .button:focus-within {
+  outline: 2px solid var(--primary);
+}
+.crop-row {
+  display: grid;
+  grid-template-columns: 105px 1fr;
+  align-items: center;
+  width: 100%;
+}
+.crop-row input {
+  accent-color: var(--primary);
+  padding: 0;
+}
+.phone-edit,
+.session-list > div {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.phone-edit label {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  min-width: 150px;
+}
+.phone-edit input {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 10px;
+}
+.session-list.panel {
+  margin: 14px var(--account-padding, 20px) var(--account-padding, 20px);
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.session-list > div:has(b) {
+  background: var(--cloud-tint);
+  border-radius: 14px;
+  padding: 14px;
+}
+.account-tabs.account-tabs,
+.account-tabs.account-tabs button,
+.account-profile .phone-edit .button,
+.photo-editor ~ .modal-actions .button {
+  border-radius: 999px;
+}
+.policy-editor h3 {
+  margin-bottom: 10px;
+}
+.session-list > div {
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-tabs {
+  flex-wrap: wrap;
+}
+.session-list header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.session-list time {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 4px;
+}
+.session-list b {
+  color: var(--primary);
+}
+.session-list .button {
+  border-radius: 999px;
+}
+.policy-editor {
+  padding: clamp(16px, 2vw, 28px);
+}
+.policy-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 18px 0 24px;
+}
+.policy-fields > :not(.field-label) {
+  grid-column: 1/-1;
+}
+.policy-fields > .button {
+  justify-self: end;
+  border-radius: 999px;
+}
+.policy-editor table {
+  margin-top: 16px;
+}
+.policy-fields input[type='number'] {
+  border-radius: 14px;
+  width: 100%;
+}
+.day-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.day-chips button.button {
+  font-size: 13px;
+  min-height: 32px;
+  border-radius: 999px;
+}
+.policy-fields .field-label {
+  min-width: 0;
+}

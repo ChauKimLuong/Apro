@@ -1,4 +1,6 @@
 'use client';
+import {useState} from 'react';
+import {api} from '@/lib/api/client';
 import { initials } from '@/lib/format';
 import { statusLabels } from '@/lib/format/labels';
 import {
@@ -24,8 +26,31 @@ export function Badge({ status, label }: { status: string; label?: string }) {
     </span>
   );
 }
-export function Avatar({ name, small = false }: { name: string; small?: boolean }) {
-  return <span className={'avatar ' + (small ? 'small' : '')}>{initials(name)}</span>;
+const photoReads = new Map<string,Promise<{url:string|null}>>();
+function loadPhoto(id:string) {
+ const pending=photoReads.get(id);
+ if(pending)return pending;
+ const request=api<{url:string|null}>('profile/photo/'+id).finally(()=>{
+   if(photoReads.get(id)===request)photoReads.delete(id);
+ });
+ photoReads.set(id,request);
+ return request;
+}
+export function Avatar({ name, id, small=false }: { name:string;id?:string; small?:boolean }){
+ const [photo,set]=useState<{id:string;url:string|null}|null>(null);
+ useEffect(()=>{
+   if(!id)return;
+   let sequence=0;
+   const load=()=>{
+     const version=++sequence;
+     void loadPhoto(id).then(({url})=>{if(sequence===version)set({id,url})})
+       .catch(()=>{if(sequence===version)set(null)});
+   };
+   load();
+   window.addEventListener('apro-photo',load);
+   return ()=>{sequence++;window.removeEventListener('apro-photo',load)};
+ },[id]);
+ return <span className={'avatar '+(small?'small':'')}>{photo&&photo.id===id&&photo.url?<img alt="" src={photo.url} onError={()=>set(null)}/>:initials(name)}</span>
 }
 export function Empty({
   title = 'Chưa có dữ liệu',

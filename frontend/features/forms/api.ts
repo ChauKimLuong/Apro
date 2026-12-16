@@ -5,7 +5,7 @@ import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import type { Field, Template } from './types';
 
-type FormRecord = { workflowReady?: boolean; description?: string; printConfig?: Template["print_config"]; fieldCount?:number;
+type FormRecord = { approvalPath?:string[]; workflowReady?: boolean; description?: string; printConfig?: Template["print_config"]; fieldCount?:number;
   id: string; code: string; name: string; version: number; status?: string;
   fields?: Parameters<typeof toField>[0][]; submittedAt?: string; reviewedAt?: string;
   reviewComment?: string; canPublish?: boolean; leaveDaysConfig?: LeaveDaysConfig | null;
@@ -35,12 +35,12 @@ export async function generateAiFormDraft(
 function toTemplate(record: FormRecord, access?: { edit?: boolean; review?: boolean }): Template {
   const status = record.status === 'APPROVED' ? 'ACTIVE' : record.status === 'SUBMITTED' ? 'PENDING_REVIEW' : record.status ?? 'ACTIVE';
   return {
-    id: record.id, name: record.name, code: record.code, version: record.version, status,
+    id: record.id, name: (record.name).toLocaleUpperCase('vi'), code: record.code, version: record.version, status,
     can_edit: !!access?.edit, fieldCount:record.fieldCount, description:record.description ?? '', print_config:record.printConfig, fields: (record.fields ?? []).map(toField),
     workflow_id: '', workflow_status: record.workflowReady === false ? 'MISSING' : 'ACTIVE', approver_type: '', request_count: 0,
-    submitted_at: record.submittedAt, reviewed_at: record.reviewedAt, review_comment: record.reviewComment,
+    approvalPath:record.approvalPath, submitted_at: record.submittedAt, reviewed_at: record.reviewedAt, review_comment: record.reviewComment,
     canReview: access?.review, canPublish: record.canPublish, workingDraft: record.workingDraft,
-    targetUnitId: record.targetOrganizationalUnit?.id, leaveDaysConfig: record.leaveDaysConfig,
+    targetUnitId: record.targetOrganizationalUnit?.id, targetUnitName: record.targetOrganizationalUnit?.name, leaveDaysConfig: record.leaveDaysConfig,
   };
 }
 
@@ -78,7 +78,7 @@ export async function loadFormDetails(template: Template) {
   return {
     review_events: events.map((event) => ({ id: event.id, event_type: event.eventType, occurred_at: event.occurredAt, actor_name: event.actorName, comment: event.comment })),
     ...template,
-    name: data.name ?? template.name, description:data.description ?? '', print_config:data.printConfig,
+    name: (data.name ?? template.name).toLocaleUpperCase('vi'), description:data.description ?? '', print_config:data.printConfig,
     fields: (data.fields ?? []).map(toField),
     canPublish: data.canPublish,
     leaveDaysConfig: data.leaveDaysConfig,

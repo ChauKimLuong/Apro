@@ -1,7 +1,8 @@
 'use client';
 
 import { TbBriefcase, TbCheck, TbUser } from 'react-icons/tb';
-import { Avatar, PageHeader } from '@/components/shared';
+import {Photo,Phone} from './account-tools';
+import { PageHeader } from '@/components/shared';
 import { useSession } from '@/features/auth/hooks/use-session';
 import AssignmentSwitcher from './assignment-switcher';
 import '@/components/shared/directory-page.css';
@@ -16,7 +17,7 @@ export function Profile() {
       <div className="account-profile-sheet panel cloud-surface">
         <div className="profile-overview">
           <div className="account-identity">
-            <Avatar name={actor.fullName} />
+            <Photo/>
             <div>
               <h2>{actor.fullName}</h2>
               <p>{actor.employeeCode && actor.employeeCode + " · "}{actor.email}</p>
@@ -31,7 +32,7 @@ export function Profile() {
                 <h2 id="profile-title">Thông tin cá nhân</h2>
               </div>
             </div>
-            <dl className="account-profile-facts">
+            {canSwitch && <dl className="account-profile-facts">
               <div>
                 <dt>Đơn vị</dt>
                 <dd>{actor.unitName}</dd>
@@ -40,19 +41,7 @@ export function Profile() {
                 <dt>Chức danh</dt>
                 <dd>{actor.positionName}</dd>
               </div>
-              <div>
-                <dt>Vai trò hiện tại</dt>
-                <dd className="tag-wrap">
-                  {actor.roles.length
-                    ? actor.roles.map((role) => (
-                        <span className="tag" key={role}>
-                          {role}
-                        </span>
-                      ))
-                    : 'Chưa được cấp vai trò'}
-                </dd>
-              </div>
-            </dl>
+            </dl>}<Phone/>
           </section>
         </div>
         <div className="profile-details-grid">
@@ -86,6 +75,11 @@ export function Profile() {
                     <strong>{assignment.positionName}</strong>
                     <span>{assignment.unitName}</span>
                     {assignment.isPrimary && <small>Phân công chính</small>}
+                    {assignment.id === actor.assignmentId && (
+                      <div className="tag-wrap" aria-label="Vai trò hiện tại">
+                        {actor.roles.length ? actor.roles.map(role => <span key={role} className="tag">{role}</span>) : 'Chưa được cấp vai trò'}
+                      </div>
+                    )}
                   </div>
                   {assignment.id === actor.assignmentId && (
                     <span className="profile-current">

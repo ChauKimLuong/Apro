@@ -206,9 +206,6 @@
   }
 }
 @media (min-width: 761px) {
-  .workspace-shell:has(.form-studio) .app-footer {
-    display: none;
-  }
   .workspace-shell:has(.form-studio[data-navigation-open='false']) {
     --sidebar-width: 0px;
     --shell-sidebar-offset: 0px;
@@ -435,6 +432,9 @@
 .studio-form-info {
   padding: 20px 24px;
 }
+.studio-form-info > details { margin-block: 14px; }
+.studio-form-info > details > summary { cursor: pointer; font-size: 14px; color: var(--muted); }
+.studio-form-info > details[open] > summary { margin-bottom: 12px; }
 .studio-form-info textarea {
   min-height: 96px;
 }
@@ -1156,3 +1156,6 @@
 }
 .form-studio .studio-document-title h1{flex:1 1 0}
 .form-studio .studio-title-button{margin-left:0;padding-inline:0}
+
+.form-studio .studio-title-button {white-space:nowrap;font-size:15px}
+.form-studio .builder-sheet-heading h2 {overflow-wrap:anywhere;text-align:center}

@@ -1,3 +1,5 @@
+import {checkStorage} from './storage';
+import {policy} from '../common/workday';
 import { historyFields } from '../workflow-execution/delegation-policy';
 import type { ListAuditDto } from './dto/list-audit.dto';
 import { Injectable } from '@nestjs/common';
@@ -316,6 +318,7 @@ export class RequestsRepository {
             templateVersion: true,
             submittedAt: true,
             decidedAt: true,
+            formData: true,
             stepRuns: {
               where: { status: 'RUNNING' },
               select: {
@@ -619,6 +622,24 @@ export class RequestsRepository {
             { requestId: null, workflow: { templateRevision: { template } } },
           ];
         }
+        if (query.search?.trim()) {
+          const term = query.search.normalize('NFD').replace(/\p{M}/gu, '')
+            .toLowerCase().replaceAll('đ', 'd').replace(/\s+/g, ' ').trim();
+          // Fold Vietnamese accents without requiring a PostgreSQL extension.
+          const names = await tx.$queryRaw<{ name: string }[]>`
+            SELECT DISTINCT name FROM form_template_revisions
+            WHERE strpos(regexp_replace(translate(regexp_replace(normalize(name, NFD),
+              '[\u0300-\u036f]', '', 'g'), 'ĐđABCDEFGHIJKLMNOPQRSTUVWXYZ',
+              'ddabcdefghijklmnopqrstuvwxyz'), '\\s+', ' ', 'g'), ${term}) > 0
+          `;
+          const revision = { name: { in: names.map(row => row.name) } };
+          // AND keeps the existing scope OR intact, including on CSV exports.
+          where.AND = { OR: [
+            { request: { templateRevision: revision } },
+            { workflow: { templateRevision: revision } },
+            { formTemplate: { currentRevision: revision } },
+          ] };
+        }
         const total = await tx.auditLog.count({ where });
         const logs = await tx.auditLog.findMany({
           where,
@@ -840,6 +861,7 @@ export class RequestsRepository {
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
+        await checkStorage(tx,actorAssignmentId,files);
         const draft = await tx.request.create({
           data: {
             formTemplateId: template.id,
@@ -1049,7 +1071,7 @@ export class RequestsRepository {
             formData: {
               ...formData,
               values,
-              ...submittedLeaveDays(leaveDaysConfig, values),
+              ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
           },
         });
@@ -1274,6 +1296,7 @@ export class RequestsRepository {
         if (!workflow) return { kind: 'workflow_unavailable' } as const;
 
         const submittedAt = new Date();
+        await checkStorage(tx,actorAssignmentId,files);
         const request = await tx.request.create({
           data: {
             ...(input.requestId ? { id: input.requestId } : {}),
@@ -1287,7 +1310,7 @@ export class RequestsRepository {
             submittedAt,
             formData: {
               ...requestFormData(publication, values),
-              ...submittedLeaveDays(leaveDaysConfig, values),
+              ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
             ...(files.length && {
               attachments: {

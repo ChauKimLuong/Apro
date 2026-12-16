@@ -18,6 +18,8 @@ export type Field = {
   sort_order?: number;
 };
 export type Template = {
+  approvalPath?: string[];
+  reviewedAt?: string | null;
   fieldCount?: number;
   print_config?: PrintConfig;
   leaveDaysConfig?: import('./catalog').LeaveDaysConfig | null;
@@ -25,6 +27,7 @@ export type Template = {
   canReview?: boolean;
   canPublish?: boolean;
   targetUnitId?: string;
+  targetUnitName?: string;
   workingDraft?: { version: number; status: string; isOwner: boolean } | null;
   version: number;
   can_edit: boolean;

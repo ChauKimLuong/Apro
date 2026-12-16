@@ -1,4 +1,4 @@
-type Row = {
+type Row = {tasks?:{dueAt:Date|null}[];
   id: string;
   requestId: string;
   enteredAt: Date;
@@ -7,12 +7,13 @@ type Row = {
   step: { id: string; name: string; slaMinutes: number | null };
   request: {
     requesterAssignmentId: string;
-    templateRevision: { name: string };
+    templateRevision: { name: string; version?: number };
   };
 };
 type Group = {
   name: string;
   form_name: string;
+  templateVersion?: number;
   step_id: string;
   samples: number;
   waiting: number;
@@ -38,10 +39,11 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
       0,
       (+(completedAt ?? now) - +row.enteredAt) / 60000,
     );
-    const breached =
+    const due=row.tasks?.[0]?.dueAt;const breached = due ? (completedAt?completedAt>due:now>=due):
       step.slaMinutes !== null &&
       (completedAt ? minutes > step.slaMinutes : minutes >= step.slaMinutes);
     const group: Group = groups.get(step.id) ?? {
+      templateVersion: request.templateRevision.version,
       step_id: step.id,
       name: step.name,
       form_name,
@@ -74,13 +76,15 @@ export function summarizeRuns(rows: Row[], actor: string, now: Date) {
       );
       pending.push({
         id: row.id,
+        enteredAt: row.enteredAt.toISOString(),
+        templateVersion: request.templateRevision.version,
         request_id: row.requestId,
         request_code: 'YC-' + row.requestId.slice(0, 8).toUpperCase(),
         canOpen: request.requesterAssignmentId === actor,
         form_name,
         name: step.name,
-        dueAt: step.slaMinutes == null ? null
-          : new Date(row.enteredAt.getTime() + step.slaMinutes * 60000).toISOString(),
+        dueAt: due?.toISOString()??(step.slaMinutes == null ? null
+          : new Date(row.enteredAt.getTime() + step.slaMinutes * 60000).toISOString()),
         duration_minutes: minutes,
         breached,
         blocked: row.status === 'BLOCKED',

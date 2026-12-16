@@ -1,0 +1,48 @@
+model FormFavorite {
+ userId String @map("user_id") @db.Uuid
+ templateId String @map("template_id") @db.Uuid
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ template FormTemplate @relation(fields:[templateId],references:[id],onDelete:Cascade)
+ @@id([userId,templateId])
+ @@map("form_favorites")
+}
+
+model AiPolicy {
+ id Int @id
+ settings Json
+ revision Int @default(1)
+ @@map("ai_policies")
+}
+
+model AiUsage {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ assignmentId String @map("assignment_id") @db.Uuid
+ assignment EmployeeAssignment @relation(fields:[assignmentId],references:[id])
+ feature String
+ model String
+ status String
+ started DateTime @default(now()) @db.Timestamptz(6)
+ input Int?
+ output Int?
+ total Int?
+ duration Int?
+ cost Float?
+ @@index([assignmentId,started])
+ @@index([started])
+ @@map("ai_usage_logs")
+}
+
+model WorkplaceSetting {
+ id Int @id
+ settings Json
+ @@map("workplace_settings")
+}
+model AiFeedback {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ userId String @map("user_id") @db.Uuid
+ user User @relation(fields:[userId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ feature String
+ action String
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+ @@map("ai_feedback")
+}

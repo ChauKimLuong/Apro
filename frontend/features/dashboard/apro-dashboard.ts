@@ -1,6 +1,6 @@
 import type { Actor } from '@/features/auth/types';
 import { can } from '@/features/permissions/can';
-import { loadRequestRows } from '@/features/requests/api';
+import { displayStatus, loadRequestRows } from '@/features/requests/api';
 import { requestStatuses, type RequestStatus } from '@/features/requests/types';
 import type { DashboardData } from './api';
 
@@ -9,11 +9,11 @@ export async function loadAproDashboard(actor: Actor, signal: AbortSignal): Prom
     loadRequestRows(false, actor, signal),
     can(actor, 'INBOX_VIEW') ? loadRequestRows(true, actor, signal) : [],
   ]);
-  const counts = Object.fromEntries(requestStatuses.map((status) => [status, 0])) as Record<
-    RequestStatus,
+  const counts = Object.fromEntries([...requestStatuses, 'BLOCKED'].map((status) => [status, 0])) as Record<
+    RequestStatus | 'BLOCKED',
     number
   >;
-  for (const item of mine) counts[item.status]++;
+  for (const item of mine) counts[displayStatus(item)]++;
   const durations = mine.flatMap((row) => {
     if (!row.submitted_at || !row.decidedAt || !['APPROVED', 'REJECTED'].includes(row.status)) return [];
     const hours = (Date.parse(row.decidedAt) - Date.parse(row.submitted_at)) / 3600000;

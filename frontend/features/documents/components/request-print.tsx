@@ -1,5 +1,6 @@
 'use client';
 
+import { HelpPopover } from '@/components/shared/help-popover';
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ErrorBox, Loading } from '@/components/shared';
@@ -19,6 +20,7 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
     (backHref.startsWith('/inbox/') ? loadTask : loadOwnRequest)(key, actor, signal), [actor, backHref]);
   const resource = useResource<RequestItem>(id, load);
   const source = useRef<HTMLDivElement>(null);
+  const [showNumber, setShowNumber] = useState(false);
   const [history, setHistory] = useState(false);
   const [zoom, setZoom] = useState<number | 'fit'>('fit');
   const [busy, setBusy] = useState(false);
@@ -46,6 +48,13 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
           ← Về hồ sơ
         </Link>
         <div className="document-print-options">
+          <HelpPopover label="Cách in A4 và lưu PDF">Bố cục A4 theo phiên bản mẫu của hồ sơ. Kiểm tra ngắt trang trong hộp in và chọn “Lưu dưới dạng PDF” để tải tệp.</HelpPopover>
+          {request.request_code && (
+            <label className="checkbox-label">
+              <input type="checkbox" checked={showNumber} onChange={e => setShowNumber(e.target.checked)} />
+              In số hồ sơ
+            </label>
+          )}
           <DocumentInkSelect value={inkMode} onChange={setInkMode} />
           <label className="checkbox-label">
             <input
@@ -88,10 +97,6 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
           </button>
         </div>
       </div>
-      <p className="document-print-hint no-print">
-        A4 · Bố cục theo phiên bản mẫu của hồ sơ. Kiểm tra ngắt trang trong hộp in; chọn “Lưu dưới
-        dạng PDF” để tải tệp.
-      </p>
       {error && (
         <div className="no-print">
           <ErrorBox message={error} />
@@ -106,6 +111,7 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
               fields={request.fields}
               values={request.form_data}
               request={request}
+              showNumber={showNumber}
               includeHistory={history}
             />
           </DocumentViewport>

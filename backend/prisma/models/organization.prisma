@@ -66,6 +66,7 @@ model Position {
 }
 
 model EmployeeAssignment {
+  aiUsage AiUsage[]
   id                   String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId               String         @map("user_id") @db.Uuid
   organizationalUnitId String         @map("organizational_unit_id") @db.Uuid

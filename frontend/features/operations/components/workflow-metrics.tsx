@@ -9,6 +9,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
+import { fmtDate } from '@/lib/format';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
   TbAlertTriangle,
@@ -28,6 +29,7 @@ type Range = { from: string; to: string };
 type Bottleneck = {
   step_id: string;
   form_name: string;
+  templateVersion?: number;
   name: string;
   samples: number;
   waiting: number;
@@ -41,8 +43,10 @@ type PendingStep = {
   id: string;
   canOpen:boolean; blocked:boolean; dueAt?:string|null;
   request_id: string;
+  enteredAt?: string;
   request_code: string;
   form_name: string;
+  templateVersion?: number;
   name: string;
   duration_minutes: number | string;
   breached: boolean;
@@ -141,7 +145,7 @@ export function WorkflowMetrics() {
   const pageActions = (
     <>
       <HelpPopover label="Cách đọc báo cáo thời hạn">
-        Làm mới chỉ tải lại số liệu.
+        Tải lại chỉ tải lại số liệu.
         Báo cáo tính theo lượt chạy bước trong khoảng ngày đã áp dụng, không tính bước bỏ qua hoặc đã hủy. Trung
         bình và p95 chỉ tính bước đã kết thúc; p95 là mốc mà 95% lượt hoàn tất không vượt quá. Thời
         gian chờ dài nhất chỉ tính bước đang chạy.
@@ -160,7 +164,7 @@ export function WorkflowMetrics() {
           }
         >
           <TbClock size={18} aria-hidden="true" />
-          {action.busy ? 'Đang kiểm tra…' : 'Kiểm tra hạn ngay'}
+          {action.busy ? 'Đang kiểm tra…' : 'Chạy kiểm tra hạn'}
         </button>
       )}
       <button
@@ -170,7 +174,7 @@ export function WorkflowMetrics() {
         onClick={report.reload}
       >
         <TbRefresh size={18} aria-hidden="true" />
-        Làm mới
+        Tải lại
       </button>
     </>
   );
@@ -225,7 +229,7 @@ export function WorkflowMetrics() {
         </div>
         <div className="metrics-range-options">
           <button type="submit" className="button primary" disabled={report.loading || action.busy}>
-            Áp dụng
+            Lọc
           </button>
           <div className="metrics-presets" role="group" aria-label="Khoảng báo cáo nhanh">
             {[7, 30, 90].map((days) => {
@@ -244,7 +248,7 @@ export function WorkflowMetrics() {
             })}
           </div>
         </div>
-        <div className="toolbar-actions">{pageActions}</div>
+        <div className="toolbar-actions" style={{borderInlineStart:"1px solid var(--border)",paddingInlineStart:12}}>{pageActions}</div>
         {rangeError && (
           <p id="metrics-range-error" className="metrics-range-error" role="alert">
             {rangeError}
@@ -349,8 +353,8 @@ export function WorkflowMetrics() {
                 }}
                 placeholder={
                   tab === 'pending'
-                    ? 'Tìm theo mã yêu cầu, biểu mẫu hoặc bước…'
-                    : 'Tìm theo biểu mẫu hoặc tên bước…'
+                    ? 'Tìm theo tên đơn hoặc bước…'
+                    : 'Tìm theo tên đơn hoặc bước…'
                 }
               />
               <FilterSelect
@@ -392,9 +396,7 @@ export function WorkflowMetrics() {
                             <th scope="col">Vi phạm hạn</th>
                             <th scope="col">TB hoàn tất</th>
                             <th scope="col">
-                              <abbr title="Thời gian mà 95% lượt hoàn tất không vượt quá">
-                                p95 hoàn tất
-                              </abbr>
+                              P95 hoàn tất <HelpPopover label="Giải thích P95">95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.</HelpPopover>
                             </th>
                             <th scope="col">Chờ lâu nhất</th>
                           </tr>
@@ -405,7 +407,7 @@ export function WorkflowMetrics() {
                             .map((item, index) => (
                               <tr key={item.step_id + ':' + index}>
                                 <td>
-                                  <b>{item.form_name}</b>
+                                  <b>{item.form_name.toLocaleUpperCase('vi')}</b> {item.templateVersion && <small>v{item.templateVersion}</small>}
                                   <span className="subtext">{item.name}</span>
                                 </td>
                                 <td>{item.samples}</td>
@@ -439,9 +441,9 @@ export function WorkflowMetrics() {
                             <tr key={item.id}>
                               <td>
                                 {item.canOpen ? <Link className="table-title" href={'/requests/' + item.request_id}>
-                                  {item.request_code}
-                                </Link> : <strong>{item.request_code}</strong>}
-                                <span className="subtext">{item.form_name}</span>
+                                  {item.form_name.toLocaleUpperCase('vi')}
+                                </Link> : <strong>{item.form_name.toLocaleUpperCase('vi')}</strong>}
+                                <span className="subtext">{item.templateVersion && 'Mẫu v' + item.templateVersion}{item.enteredAt && ' · ' + fmtDate(item.enteredAt, true)}</span>
                               </td>
                               <td>{item.name}{item.blocked && <strong className="subtext">Tạm dừng xử lý</strong>}</td>
                               <td className={item.breached ? 'metrics-breached' : ''}>
@@ -460,7 +462,7 @@ export function WorkflowMetrics() {
                                 {item.canOpen ? <Link
                                   className="icon-button"
                                   href={'/requests/' + item.request_id}
-                                  aria-label={'Xem ' + item.request_code}
+                                  aria-label={'Xem ' + item.form_name}
                                 >
                                   <TbArrowRight size={18} aria-hidden="true" />
                                 </Link> : '—'}

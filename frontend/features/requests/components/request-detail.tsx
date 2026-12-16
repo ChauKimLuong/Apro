@@ -124,7 +124,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           {source === 'inbox' ? 'Về hộp phê duyệt' : 'Về yêu cầu của tôi'}
         </Link>
         <PageHeader
-          eyebrow={r.request_code || 'BẢN NHÁP · CHƯA CẤP MÃ'}
+          eyebrow={r.request_code ? undefined : 'BẢN NHÁP'}
           title={r.form_name}
           description={
             'Tạo bởi ' +
@@ -151,7 +151,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                   <ArrowRight size={18} />
                 </button>
               )}
-              {own && r.status === 'REJECTED' && (
+              {own && can(actor,'REQUEST_CREATE') && ['APPROVED','REJECTED','CANCELLED','PENDING'].includes(r.status) && (
                 <button className="button primary" disabled={action.busy} onClick={copy}>
                   <Copy size={18} />
                   Tạo đơn mới từ đơn này
@@ -287,7 +287,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">
               <h2>Thông tin yêu cầu</h2>
-              <Badge status={r.blocked ? 'BLOCKED' : r.status} />
+              {!r.blocked && <Badge status={r.status} />}
             </div>
             {reviewer && r.status === 'PENDING' && (
               <div className="request-detail-decisions">
@@ -333,10 +333,10 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 <span>Đơn vị</span>
                 <b>{r.unit_name}</b>
               </div>
-              <div>
-                <span>{r.blocked ? 'Người duyệt' : r.status === 'PENDING' ? 'Đang chờ duyệt' : 'Người duyệt'}</span>
+              {!r.blocked && <div>
+                <span>{r.status === 'PENDING' ? 'Đang chờ duyệt' : 'Người duyệt'}</span>
                 <b>{r.approver_name || (r.status === 'DRAFT' ? 'Phân công khi gửi' : '—')}</b>
-              </div>
+              </div>}
               <div>
                 <span>Ngày gửi</span>
                 <b>{fmtDate(r.submitted_at, true)}</b>
@@ -348,6 +348,12 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
                 </div>
               )}
             </div>
+            {r.request_code && (
+              <details className="subtext">
+                <summary>Thông tin tra cứu</summary>
+                Mã yêu cầu · {r.request_code}
+              </details>
+            )}
             {r.decision_comment && (
               <div className={'decision-note ' + r.status.toLowerCase()}>
                 <b>{r.status==='RETURNED' ? 'Nội dung cần bổ sung' : 'Nhận xét của người duyệt'}</b>
@@ -403,11 +409,17 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           }}
         >
           <p className="modal-description">
-            {r.request_code || r.form_name} · {r.requester_name}
+            <strong style={{overflowWrap:'anywhere'}}>{r.form_name}</strong>
             <br />
+            {r.requester_name} · {fmtDate(r.created_at, true)}
+            <br />
+            {task?.step_name}
+          </p>
+          {r.request_code && <details className="subtext"><summary>Thông tin tra cứu</summary>{r.request_code}</details>}
+          <p className="modal-description">
             {decision === 'RETURNED'
               ? 'Người gửi sẽ bổ sung rồi gửi lại từ bước đầu. Lịch sử và phiên bản quy trình được giữ.'
-              : `Bước xử lý: ${task?.step_name || ''}. Quyết định và nhận xét của bạn sẽ được lưu vào lịch sử yêu cầu.`}
+              : 'Quyết định và nhận xét của bạn sẽ được lưu vào lịch sử yêu cầu.'}
           </p>
           <form
             onSubmit={async (e) => {
@@ -441,12 +453,18 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               }
             }}
           >
+            <label className="field-label">Gợi ý phản hồi
+            <select disabled={busy} value="" onChange={e=>{if(e.target.value)setComment(old=>[old,e.target.value].filter(Boolean).join(' '))}}>
+            <option value="">Thêm câu có sẵn…</option>
+            {(decision==='APPROVED'?['Đã đối chiếu thông tin và đồng ý.','Đồng ý theo đề xuất.']:['Vui lòng bổ sung chứng từ liên quan.','Thông tin chưa khớp với tài liệu đính kèm.','Nội dung chưa phù hợp với quy định hiện hành.']).map(t=><option key={t}>{t}</option>)}</select></label>
             <label className="field-label">
               {decision === 'APPROVED' ? 'Ý kiến gửi người tạo đơn (không bắt buộc)' : 'Lý do *'}
               <textarea
                 autoFocus
                 disabled={busy}
                 required={decision !== 'APPROVED'}
+                onInvalid={e => e.currentTarget.setCustomValidity('Vui lòng nhập lý do.')}
+                onInput={e => e.currentTarget.setCustomValidity('')}
                 maxLength={1000}
                 rows={4}
                 value={comment}

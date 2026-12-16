@@ -367,6 +367,7 @@ export class FormTemplatesService {
         name: currentRevision.name,
         description: currentRevision.description,
         workflowReady: !!currentRevision.workflows.length,
+        approvalPath: currentRevision.workflows[0]?.steps.map((s) => s.name) ?? [],
         fieldCount: currentRevision._count.fields,
       })),
     };
@@ -386,6 +387,7 @@ export class FormTemplatesService {
         fieldCount: currentRevision._count.fields,
         description: currentRevision.description,
         workflowReady: !!currentRevision.workflows.length,
+        approvalPath: currentRevision.workflows[0]?.steps.map((s) => s.name) ?? [],
         workingDraft: workingDraft && {
           version: workingDraft.version,
           status: workingDraft.status,

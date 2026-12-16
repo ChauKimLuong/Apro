@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  TbChartBar,
+  TbSparkles,
   TbBuildings as Buildings,
   TbInbox as CheckSquare,
   TbStopwatch as Timer,
@@ -65,6 +67,18 @@ export const navigation = [
       },
       { path: '/people', label: 'Nhân sự & phân công', icon: Users, permission: 'USER_VIEW' },
       { path: '/roles', label: 'Vai trò & quyền', icon: ShieldCheck, permission: 'ROLE_ASSIGN' },
+      {
+        path: '/ai-admin',
+        label: 'Quản lý AI',
+        permission: 'AI_MANAGE',
+        icon: TbSparkles,
+      },
+      {
+        path: '/form-stats',
+        label: 'Thống kê biểu mẫu',
+        permission: 'FORM_STATS_VIEW',
+        icon: TbChartBar,
+      },
       {
         path: '/audit',
         label: 'Nhật ký hoạt động',

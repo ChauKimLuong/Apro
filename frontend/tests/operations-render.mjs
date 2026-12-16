@@ -35,9 +35,9 @@ fixtures['operations/metrics']={summary:{steps:5,active:1,breached:1,sla_complet
 const html=render(WorkflowMetrics);
 assert.match(html,/75%/);
 assert.match(html,/Phòng kế toán/);
-assert.match(html,/Kiểm tra hạn ngay/);
+assert.match(html,/Chạy kiểm tra hạn/);
 delete permissions.SLA_OPERATE;
-assert.doesNotMatch(render(WorkflowMetrics),/Kiểm tra hạn ngay/);
+assert.doesNotMatch(render(WorkflowMetrics),/Chạy kiểm tra hạn/);
 fixtures.dashboard={mine:{APPROVED:1,REJECTED:0},pendingInbox:0,inbox:[],personalQueue:[],recent:[],byMonth:[],byWeek:[],averageHours:0.5,completedSamples:1,approvalRate:100,overdueInbox:0};
 assert.match(render(Dashboard),/30 phút/);
 fixtures.dashboard.completedSamples=0;

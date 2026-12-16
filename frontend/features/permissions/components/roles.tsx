@@ -140,6 +140,7 @@ export function Roles() {
       (!status || grantStatus(row) === status),
   );
   const activePage = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
+  const visibleRows=rows.slice((activePage-1)*10,activePage*10);
   const hasFilters = Boolean(query || roleFilter || status);
   const catalog = (roles.data || []).filter((role) =>
     normalizeSearchText(
@@ -338,15 +339,18 @@ export function Roles() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.slice((activePage - 1) * 10, activePage * 10).map((row) => {
+                      {visibleRows.map((row,index) => {
+                        const showPerson=visibleRows[index-1]?.assignment.id!==row.assignment.id;
+                        let span=1;
+                        while(showPerson && visibleRows[index+span]?.assignment.id===row.assignment.id)span++;
                         const rowStatus = grantStatus(row);
                         const ownAdmin =
                           row.assignment.id === actor.assignmentId && row.code === 'SYSTEM_ADMIN';
                         return (
                           <tr key={row.id}>
-                            <td>
+                            {showPerson && <td rowSpan={span}>
                               <div className="person-cell">
-                                <Avatar name={row.assignment.full_name} small />
+                                <Avatar id={row.assignment.id} name={row.assignment.full_name} small />
                                 <div>
                                   <span className="person-name-row">
                                     <b>{row.assignment.full_name}</b>
@@ -360,10 +364,9 @@ export function Roles() {
                                   <span className="subtext">{row.assignment.unit_name}</span>
                                 </div>
                               </div>
-                            </td>
+                            </td>}
                             <td>
                               <b>{row.name}</b>
-                              <span className="subtext mono">{row.code}</span>
                             </td>
                             <td>
                               <span className="roles-scope">
@@ -402,12 +405,12 @@ export function Roles() {
                                       ? 'Không thể thu hồi quyền quản trị đang sử dụng'
                                       : undefined
                                   }
-                                  aria-label={`Thu hồi ${row.name} của ${row.assignment.full_name}`}
+                                  aria-label={`Thu hồi ${row.name} của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? 'toàn tổ chức' : row.assignment.unit_name}`}
                                   onClick={async () => {
                                     if (
                                       await confirm(
                                         'Thu hồi vai trò?',
-                                        `Thu hồi “${row.name}” của ${row.assignment.full_name} tại ${row.assignment.unit_name}? Các quyền từ vai trò này sẽ ngừng hiệu lực ngay.`,
+                                        `Thu hồi “${row.name}” của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? `toàn tổ chức (phân công tại ${row.assignment.unit_name})` : row.assignment.unit_name}? Các quyền từ vai trò này sẽ ngừng hiệu lực ngay.`,
                                       )
                                     )
                                       action.run(async () => {
@@ -690,7 +693,7 @@ export function Roles() {
               <div className="roles-grant-summary">
                 <TbShieldCheck size={21} aria-hidden="true" />
                 <p>
-                  <b>{formAssignment.full_name}</b> sẽ nhận vai trò <b>{formRole.name}</b> trong
+                  <b>{formAssignment.full_name}</b> ({formAssignment.position_name} · {formAssignment.unit_name}) sẽ nhận vai trò <b>{formRole.name}</b> trong
                   phạm vi{' '}
                   <b>
                     {form.scopeType === 'ORGANIZATION' ? 'toàn tổ chức' : formAssignment.unit_name}

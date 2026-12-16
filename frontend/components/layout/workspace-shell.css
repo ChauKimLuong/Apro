@@ -101,7 +101,6 @@
 }
 .workspace-shell .brand-type { overflow: hidden; text-overflow: clip; }
 .workspace-shell .brand-name { font-size: 18px; }
-.workspace-shell .brand-subtitle { margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
 .workspace-shell .sidebar-close { display: none; flex-shrink: 0; }
 .workspace-shell .nav-group { margin-bottom: 18px; }
 .workspace-shell .nav-group > p {
@@ -294,24 +293,18 @@
   .workspace-shell:not(.sidebar-collapsed) .nav-item .sidebar-label { white-space: normal; }
 }
 @media screen and (min-width: 761px) {
-  .workspace-shell > :where(.main-shell) > :is(.main-content, .app-footer) {
+  .workspace-shell > :where(.main-shell) > .main-content {
     padding-inline: var(--shell-gutter) calc(2 * var(--shell-gutter));
   }
   .workspace-shell > .main-shell > .main-content:not(:has(> .form-studio, > .workflow-editor-page)) {
     max-width: none;
     padding-block: var(--shell-gutter);
   }
-  .workspace-shell .app-footer {
-    padding-block: var(--shell-gutter);
-    font-size: 12px;
-    color: var(--muted);
-  }
   .workspace-shell .topbar { padding-inline: 8px; }
   .workspace-shell .topbar-left { gap: 6px; }
   .workspace-shell .breadcrumb { font-size: 13px; }
   .workspace-shell .workspace-date { font-size: 12px; }
   .workspace-shell .nav-group > p { font-size: 12px; line-height: 1.5; letter-spacing: .05em; }
-  .workspace-shell .brand-subtitle { font-size: 12px; letter-spacing: .01em; text-transform: none; }
   .workspace-shell :is(.badge, .tag, .directory-count, .account-menu-assignment small) { font-size: 12px; }
 }
 @media (min-width: 761px) {
@@ -360,4 +353,21 @@
  .workspace-shell .nav-group{margin-bottom:10px}
  .workspace-shell .nav-group>p{margin-block:6px}
  .workspace-shell .sidebar nav{scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+}
+
+/* Keep catalog pagination below long results and at the bottom of short pages. */
+@media screen and (min-width: 761px) {
+  .main-content:has(> .form-library, > .workflow-library-page),
+  .main-content > :is(.form-library, .workflow-library-page) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .main-content > :is(.form-library, .workflow-library-page) {
+    flex: 1;
+  }
+
+  .main-content > :is(.form-library, .workflow-library-page) > .catalog-grid {
+    margin-bottom: auto;
+  }
 }

@@ -334,14 +334,22 @@
   }
 }
 .form-card-identifiers h2{margin:0;line-height:1.4;text-wrap:balance}
-.form-code-copy{display:flex;align-items:center;gap:10px;background:transparent;border:0;padding:0 0 10px;font-size:13px;text-align:left;color:var(--muted)}
-.form-code-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.form-code-copy small{flex:none;font-size:12px;color:var(--primary)}
 .catalog-grid.form-list-mode{grid-template-columns:1fr}
 .form-list-mode .form-library-card{padding-top:14px}
-@media(min-width:1100px){.form-list-mode .form-library-card{display:grid;grid-template-columns:minmax(300px,1.4fr) minmax(180px,1fr) auto;align-items:center;column-gap:20px}
+@media(min-width:1100px){.form-list-mode .form-library-card{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(190px,1fr) minmax(260px,30%);align-items:center;column-gap:20px}
 .form-list-mode .form-library-card>h2{grid-area:1/1;margin-bottom:6px}
-.form-list-mode .form-code-copy{grid-area:2/1;padding:0}
-.form-list-mode .form-card-bottom{grid-area:1/3/3/4;margin:0}
+.form-list-mode .form-library-card>.subtext{grid-area:2/1}
+.form-list-mode .form-card-bottom{grid-area:1/3/3/4;margin:0;flex-wrap:nowrap}
 .form-list-mode .form-card-facts{grid-area:1/2}
 .form-list-mode .form-card-description{grid-area:2/2}}
+
+.library-mode {display:inline-flex;gap:2px;padding:3px;background:var(--cloud-tint);border:1px solid var(--border);border-radius:999px}
+.library-mode button {font:inherit;font-size:14px;font-weight:600;cursor:pointer;border:0;border-radius:999px;background:transparent;color:var(--muted);padding:10px 13px}
+.library-mode [aria-pressed=true] {background:var(--surface);box-shadow:var(--cloud-shadow);color:var(--primary)}
+@media(min-width:1100px){
+.catalog-grid.form-list-mode{gap:8px}
+.catalog-grid.form-list-mode .form-library-card{padding-block:10px;row-gap:4px;column-gap:8px;grid-template-columns:minmax(0,1fr) minmax(180px,26%) minmax(310px,32%)}
+.catalog-grid.form-list-mode .form-library-card h2{min-height:0;margin-block:0}
+.catalog-grid.form-list-mode .form-card-bottom{margin-inline:10px}
+.catalog-grid.form-list-mode .form-card-description{margin-block:0}
+}

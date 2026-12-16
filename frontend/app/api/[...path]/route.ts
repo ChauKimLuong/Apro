@@ -12,7 +12,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     path.map(encodeURIComponent).join('/') +
     req.nextUrl.search;
   const headers = new Headers();
-  for (const h of ['content-type', 'cookie', 'x-employee-assignment-id']) {
+  for (const h of ['content-type', 'user-agent', 'cookie', 'x-employee-assignment-id']) {
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
@@ -49,7 +49,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
       body: body as BodyInit | undefined,
       cache: 'no-store',
       redirect: 'manual',
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(15000)]),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(path.some(x=>['ai-draft','ai-fill'].includes(x))?130000:15000)]),
     });
     const result = new NextResponse(upstream.body, {
       status: upstream.status,

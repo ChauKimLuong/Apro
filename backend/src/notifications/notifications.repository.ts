@@ -26,10 +26,17 @@ export class NotificationsRepository {
             id: true,
             requestId: true,
             approvalTaskId: true,
+            request: {
+              select: {
+                templateRevision: { select: { name: true } },
+                requester: { select: { user: { select: { fullName: true } } } },
+              },
+            },
             task: {
               select: {
                 assigneeAssignmentId: true,
                 delegationId: true,
+                dueAt: true,
                 status: true,
               },
             },
@@ -43,13 +50,16 @@ export class NotificationsRepository {
 
         return {
           kind: 'found',
-          items: items.map(({ task, ...item }) =>
-            task && task.assigneeAssignmentId !== actorAssignmentId
+          items: items.map(({ task, request, ...item }) => ({
+            templateName: request.templateRevision.name,
+            requesterName: request.requester.user.fullName,
+            dueAt: task?.dueAt ?? null,
+            ...(task && task.assigneeAssignmentId !== actorAssignmentId
               ? { ...item, canOpenTask: false }
               : task?.delegationId && task.status !== 'CANCELLED'
                 ? { ...item, delegated: true }
-                : item,
-          ),
+                : item),
+          })),
         } as const;
       },
       { isolationLevel: 'RepeatableRead' },

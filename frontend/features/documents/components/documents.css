@@ -397,6 +397,11 @@
   min-width: 0;
 }
 .document-print-tools {
+  padding: 12px 16px;
+  margin-top: 12px;
+  background: var(--cloud-panel);
+  border: 1px solid var(--cloud-border);
+  border-radius: var(--cloud-control-radius);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -405,15 +410,11 @@
   margin-bottom: 18px;
 }
 .document-print-options {
+  min-width: 0;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-}
-.document-print-hint {
-  font-size: 13px;
-  color: var(--muted);
-  margin-bottom: 16px;
 }
 .document-config {
   border-top: 1px solid var(--border);

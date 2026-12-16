@@ -48,7 +48,7 @@ export function Dashboard() {
   const stats = [
     {
       value: approver ? d.pendingInbox : d.mine.DRAFT,
-      label: approver ? 'Cần bạn xử lý' : 'Bản nháp của tôi',
+      label: approver ? 'Chờ tôi duyệt' : 'Bản nháp của tôi',
       icon: approver ? TbInbox : TbFileDescription,
     },
     {
@@ -61,7 +61,7 @@ export function Dashboard() {
   return (
     <div className={styles.desk}>
       <header className={styles.intro}>
-        <h1>Tổng quan công việc</h1>
+        <h1 className="sr-only">Tổng quan công việc</h1>
         {can(actor, 'REQUEST_CREATE') && (
           <Link className={styles.create} href="/requests/new">
             <TbPlus size={18} aria-hidden="true" /> Tạo yêu cầu
@@ -74,31 +74,31 @@ export function Dashboard() {
                 <Icon size={19} aria-hidden="true" />
                 {label}
               </dt>
-              <dd>{number(value).padStart(2, '0')}</dd>
+              <dd><Link aria-label={label} href={index===1?'/requests':approver?'/inbox':'/requests?status=DRAFT'}>{number(value)}</Link></dd>
             </div>
           ))}
         </dl>
       </header>
+      <nav aria-label="Yêu cầu theo trạng thái" className={styles.breakdown}>
+      {([['PENDING','Chờ duyệt'],['BLOCKED','Tạm dừng'],['RETURNED','Cần bổ sung'],['APPROVED','Đã duyệt'],['REJECTED','Từ chối'],['CANCELLED','Đã hủy']] as const).map(([key,label])=>
+       <Link key={key} href={'/requests?status='+key}>{label}<b>{d.mine[key]??0}</b></Link>)}
+      </nav>
 
-      <WorkloadChart activity={d} />
+      {!(approver && queue.length) && <WorkloadChart activity={d} />}
 
       <div className={styles.workarea}>
         <div className={styles.queueColumn}>
         <section className={styles.focus} aria-labelledby="desk-focus-title">
           <div className={styles.sectionHead}>
             <h2 id="desk-focus-title">
-              {approver ? 'Cần bạn phê duyệt' : 'Yêu cầu đang theo dõi'}
+              {approver ? 'Hồ sơ chờ duyệt' : 'Yêu cầu đang theo dõi'}
             </h2>
             <Link className={styles.textLink} href={approver ? '/inbox' : '/requests'}>
               {approver ? 'Mở hộp duyệt' : 'Xem yêu cầu'}{' '}
               <TbArrowUpRight size={17} aria-hidden="true" />
             </Link>
           </div>
-          <p className={styles.sectionNote}>
-            {approver
-              ? 'Các hồ sơ đang chờ quyết định của bạn.'
-              : 'Các yêu cầu gần đây của bạn chưa hoàn tất.'}
-          </p>
+
           {queue.length ? (
             <ol className={styles.queue}>
               {queue.map((request) => (
@@ -113,15 +113,13 @@ export function Dashboard() {
                       aria-hidden="true"
                     />
                     <div className={styles.requestInfo}>
-                      <span className={styles.requestCode}>
-                        {request.request_code || 'BẢN NHÁP'}
-                      </span>
                       <h3>{request.form_name}</h3>
                       <p>
                         {request.requester_name}
                         <span aria-hidden="true"> · </span>
                         {request.submitted_at ? 'Gửi ' : 'Tạo '}
                         {fmtDate(request.submitted_at || request.created_at)}
+                        {request.dueAt && <> · Hạn {fmtDate(request.dueAt, true)}</>}
                       </p>
                     </div>
                     <span className={styles.openRequest}>
@@ -193,9 +191,6 @@ export function Dashboard() {
                       <Link className={styles.ledgerTitle} href={'/requests/' + request.id}>
                         {request.form_name}
                       </Link>
-                      <span className={styles.ledgerCode}>
-                        {request.request_code || 'Chưa cấp mã · Bản nháp'}
-                      </span>
                     </td>
                     <td className={styles.sender}>{request.requester_name}</td>
                     <td>
@@ -206,7 +201,7 @@ export function Dashboard() {
                       <Link
                         className={styles.detailLink}
                         href={'/requests/' + request.id}
-                        aria-label={'Xem ' + (request.request_code || request.form_name)}
+                        aria-label={'Xem ' + request.form_name}
                       >
                         <TbArrowUpRight size={19} aria-hidden="true" />
                       </Link>
@@ -263,6 +258,7 @@ export function Dashboard() {
           </section>
         </aside>
       </div>
+      {approver && queue.length > 0 && <WorkloadChart activity={d} />}
     </div>
   );
 }

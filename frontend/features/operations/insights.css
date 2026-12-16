@@ -1,0 +1,198 @@
+.insights {
+  display: grid;
+  gap: var(--shell-gutter, 14px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.insights .panel {
+  padding: 20px;
+  min-width: 0;
+}
+.insights .ins-line,
+.ins-numbers {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.insights label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.insights label input,
+.insights label select,
+.org-find input {
+  max-width: 100%;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+}
+.insights .ins-line label {
+  flex: 1 1 155px;
+}
+.insights h2 {
+  font-size: 20px;
+  margin: 0 0 14px;
+}
+.insights p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 12px 0;
+}
+.insights summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 600;
+}
+.ins-numbers > div {
+  flex: 1;
+  min-width: 110px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.ins-numbers strong {
+  display: block;
+  color: var(--text);
+  font-size: 26px;
+  margin-top: 6px;
+}
+.ins-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(390px, 100%), 1fr));
+  gap: 14px;
+}
+.ins-bar {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+.insights progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+.insights th,
+.insights td {
+  padding: 14px 10px;
+  font-size: 14px;
+}
+.insights .table-scroll {
+  max-height: 540px;
+  overflow: auto;
+}
+.insights th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+.insights .ins-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  margin: 14px 0 22px;
+}
+.insights .ins-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.insights .ins-toggle input {
+  width: 20px;
+  min-height: 20px;
+}
+
+.insights .ins-line > select.button {
+  width: auto;
+  margin-left: auto;
+  min-width: 165px;
+}
+
+.insights .panel {
+  border-radius: 22px;
+}
+.insights .button,
+.insights label select,
+.insights label input:not([type='checkbox']),
+.org-find input {
+  border-radius: 999px;
+  min-height: 44px;
+}
+.insights .ins-line > button[aria-pressed] {
+  font-weight: 600;
+}
+.insights .ins-line .button[aria-pressed='true'] {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--panel, var(--bg)));
+}
+.insights .ins-line {
+  gap: 10px;
+}
+.insights .ins-line > label {
+  flex: 1 1 160px;
+}
+.insights .ins-line > label:has(input[type='checkbox']) {
+  flex: none;
+}
+.insights :is(h2, h3) {
+  margin-block: 10px;
+}
+.insights .ins-line + .button,
+.insights .ins-line + div {
+  margin-top: 8px;
+}
+.insights .ins-fields input {
+  padding-inline: 14px;
+}
+.insights .ins-toggle input {
+  accent-color: var(--primary);
+}
+
+.quota-picker {
+  position: relative;
+  flex: 2 1 280px;
+  min-width: 0;
+}
+.quota-picker input {
+  width: 100%;
+  margin-top: 6px;
+  border-radius: 999px;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+#quota-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--cloud-shadow);
+  max-height: 240px;
+  overflow: auto;
+}
+#quota-options [role='option'] {
+  padding: 12px 16px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#quota-options [role='option']:is(:hover, [aria-selected='true']) {
+  background: var(--cloud-tint);
+  color: var(--primary);
+}
+
+.insights .report-date {display:grid;gap:6px;flex:1 1 160px;min-width:0}
+.insights .report-date .date-picker-trigger {min-height:44px;border-radius:999px}

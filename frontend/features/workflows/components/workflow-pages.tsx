@@ -498,9 +498,8 @@ export function Workflows() {
               <ArrowLeft size={18} />
             </button>
             <div className="wf-document-info">
-              <h1 title={selected.name}>{selected.name}</h1>
+              <h1 tabIndex={0} title={selected.name}>{selected.name}</h1>
               <p className="wf-document-facts">
-                <span className="mono">{selected.code}</span>
                 <span>Mẫu v{selected.template_version}</span>
                 <span>{published ? `Đang dùng v${published.version}` : 'Chưa ban hành'}</span>
                 <span>{definition.steps.length} bước</span>
@@ -509,7 +508,7 @@ export function Workflows() {
           </div>
           <div className="actions wf-document-actions">
             <div className="wf-document-status" role="group" aria-label="Trạng thái nhận đơn">
-              <Badge status={selected.status} />
+              {selected.status !== 'DRAFT' && <Badge status={selected.status} />}
               {selected.status === 'ACTIVE' && existingDraft && <button className="button" onClick={()=>open(existingDraft.id)}>Mở bản nháp</button>}
               {selected.status === 'ACTIVE' && !existingDraft && can(actor, 'WORKFLOW_UPDATE') && (
                 <button
@@ -629,17 +628,7 @@ export function Workflows() {
                 </button>
               </div>
             )}
-            {edit && (
-              <div className="wf-tool-group">
-                <button
-                  className="button wf-simulate"
-                  disabled={action.busy || empty}
-                  onClick={() => inspect('simulation')}
-                >
-                  <Play size={17} /> Mô phỏng
-                </button>
-              </div>
-            )}
+
             <div
               className="wf-tool-group wf-layout-tools"
               role="group"
@@ -856,7 +845,7 @@ export function Workflows() {
             )}
             {edit && !empty && <section className="panel panel-pad wf-simulation" data-inspector-panel="simulation"
               hidden={viewMode==='flow' && inspector!=='simulation'}>
-              <h2>Mô phỏng quy trình</h2>
+              <h2 className="sr-only">Mô phỏng quy trình</h2>
               {simulation && !simulation.valid && <div className="wf-issues" role="status">
                 <b>{simulation.steps.filter(s=>s.error).length} bước cần kiểm tra</b>
                 {simulation.steps.map((s,i)=>s.error && <button type="button" key={s.id} onClick={()=>{

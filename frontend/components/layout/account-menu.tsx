@@ -133,7 +133,7 @@ export default function AccountMenu() {
             } else if (event.key === 'Escape') close();
           }}
         >
-          <Avatar name={actor.fullName} />
+          <Avatar id={actor.userId} name={actor.fullName} />
           <TbChevronDown size={14} aria-hidden="true" />
         </button>
         <div
@@ -147,7 +147,7 @@ export default function AccountMenu() {
           onKeyDown={handleKeys}
         >
           <div className="account-menu-heading" role="presentation">
-            <Avatar name={actor.fullName} />
+            <Avatar id={actor.userId} name={actor.fullName} />
             <div className="account-menu-identity">
               <b>{actor.fullName}</b>
               <span>{actor.email}</span>

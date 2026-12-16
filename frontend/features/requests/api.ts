@@ -1,3 +1,4 @@
+import { normalizeSearchText } from '@/lib/format/search-text';
 import type { Actor } from '@/features/auth/types';
 import { toField, type ApiField, type LeaveDaysConfig } from '@/features/forms/catalog';
 import { api } from '@/lib/api/client';
@@ -57,15 +58,15 @@ type TaskResponse = {
   canApprove: boolean;
   canReject: boolean; canRequestRevision?:boolean;
 };
-type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; currentStep?:string; approvers?:string[] };
+type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; dateSummary?:string; currentStep?:string; approvers?:string[] };
 const normalizeStatus = (status: RequestRecord['status']): RequestStatus =>
   status === 'NEEDS_REVISION' ? 'RETURNED' : status;
 
 export const requestReference=(id:string)=>'YC-'+id.slice(0,8).toUpperCase();
 function ownSummary(row: OwnRow, actor: Actor): RequestSummary {
   return {
-    id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: row.templateName,
-    currentStep: row.currentStep,
+    id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: (row.templateName).toLocaleUpperCase('vi'),
+    currentStep: row.currentStep, dateSummary: row.dateSummary,
     blocked: row.status === 'PENDING' && row.approvers?.length === 0,
     requester_name: actor.fullName, requester_assignment_id: actor.assignmentId,
     unit_id: actor.unitId, unit_name: actor.unitName, approver_name: row.approvers?.join(', ') || null,
@@ -78,7 +79,7 @@ export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: Abo
   if (inbox) {
     const { data } = await api<{ data: InboxRow[] }>('approval-tasks/inbox', 'GET', undefined, { signal });
     return data.map((row): RequestSummary => ({
-      id: row.taskId, request_code: requestReference(row.requestId),currentStep:row.delegatedBy?row.stepName+' · '+row.delegatedBy+' ủy quyền':row.stepName,dueAt:row.dueAt, status: 'PENDING', form_name: row.templateName,
+      id: row.taskId, request_code: requestReference(row.requestId),currentStep:row.delegatedBy?row.stepName+' · '+row.delegatedBy+' ủy quyền':row.stepName,dueAt:row.dueAt, status: 'PENDING', form_name: (row.templateName).toLocaleUpperCase('vi'),
       requester_name: row.requesterName, requester_assignment_id: '', unit_id: '',
       unit_name: row.requesterUnitName, approver_name: actor.fullName,
       created_at: row.submittedAt, submitted_at: row.submittedAt,
@@ -90,13 +91,17 @@ export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: Abo
   return [...rows.values()].sort((left, right) => right.created_at.localeCompare(left.created_at));
 }
 
+export function displayStatus(row: Pick<RequestSummary, 'blocked' | 'status'>) {
+  return row.blocked ? 'BLOCKED' : row.status;
+}
+
 export async function loadRequestList(path: string, actor: Actor, signal?: AbortSignal): Promise<RequestListResponse> {
   const query = new URLSearchParams(path.split('?')[1]);
   const rows = await loadRequestRows(query.get('view') === 'inbox', actor, signal);
-  const term = (query.get('search') ?? '').toLocaleLowerCase('vi');
+  const term = normalizeSearchText(query.get('search') ?? '');
   const status = query.get('status');
-  const filtered = rows.filter((row) => (!status || (row.blocked ? 'BLOCKED' : row.status) === status) &&
-    [row.form_name, row.requester_name, row.unit_name, row.request_code ?? '',row.currentStep ?? ''].some((value) => value.toLocaleLowerCase('vi').includes(term)));
+  const filtered = rows.filter((row) => (!status || displayStatus(row) === status) &&
+    [row.form_name, row.dateSummary ?? '', row.requester_name, row.unit_name, row.request_code ?? '',row.currentStep ?? ''].some((value) => normalizeSearchText(value).includes(term)));
   const page = Math.max(1, Number(query.get('page')) || 1);
   const pageSize = 10;
   return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };

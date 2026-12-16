@@ -20,7 +20,7 @@ export function CatalogCardCanopy({
     <div className="catalog-card-canopy">
       <div className="catalog-card-identifiers" title={status ? (statusLabel ?? statusLabels[status] ?? status) : code}>
         {status && <Badge status={status} label={statusLabel} />}
-        <span className="catalog-card-code">{code}</span>
+        <span className="catalog-card-code">{statusLabel ?? (status && statusLabels[status]) ?? 'Biểu mẫu'}</span>
         {version != null && (
           <small>
             <span className="sr-only">Phiên bản </span>

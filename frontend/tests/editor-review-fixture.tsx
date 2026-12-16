@@ -10,6 +10,7 @@ import '../app/globals.css';
 import '../features/theme/workspace-theme.css';
 
 const scenario = new URLSearchParams(location.search).get('scenario');
+const recordTime = '2026-12-05T01:00:00Z';
 const active = ['draft-form', 'draft-form-new', 'draft-workflow', 'template-review'].includes(scenario ?? '');
 if (active) sessionStorage.clear();
 if (active && new URLSearchParams(location.search).get('theme') === 'dark')
@@ -42,22 +43,28 @@ let workflow = {
 const writes: { path: string; body: Record<string, any> }[] = [];
 const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
 let failReview = true;
-let reviewerRequests = 0;
 export async function editorReviewFetch(url: string, init?: RequestInit) {
   if (!active) return undefined;
-  if (url === '/api/forms' && (!init?.method || init.method === 'GET')) {
-    const draft = { ...template, id: 'draft', status: 'DRAFT', can_edit: false, created_by_assignment_id: actor.assignmentId };
-    return json(scenario === 'template-review' ? [serverTemplate, draft] : [serverTemplate]);
+  const record = { ...serverTemplate, code:'BM_MS_01', submittedAt:recordTime,
+    status:scenario==='template-review'?'SUBMITTED':'DRAFT',
+    fields:template.fields.map(field=>({...field,isRequired:field.is_required,fullWidth:field.full_width})),
+    printConfig:template.print_config };
+  const form = {...record,id:'form-1',status:'ACTIVE'};
+  const row = {...workflow,formTemplateId:form.id,status:'DRAFT',version:1,templateVersion:3,
+    templateRevision:{...form,template:form},steps:workflow.draft_definition.steps.map(s=>({...s,approverRules:s.assignees}))};
+  if(url==='/api/form-templates/active')return json({data:scenario==='draft-workflow'?[form]:[]});
+  if(url==='/api/form-templates/drafts')return json({data:scenario==='draft-form'?[record]:[]});
+  if(url==='/api/form-templates/review-queue')return json({data:scenario==='template-review'?[record]:[]});
+  if(url==='/api/form-templates/target-units'||url.startsWith('/api/organization/')||url==='/api/workflows/role-options'||url==='/api/employees')return json({data:[]});
+  if(url.endsWith('/review-form')&&init?.method==='GET')return json({data:record});
+  if(url==='/api/workflows?formTemplateId=form-1')return json({data:[row]});
+  if(url==='/api/workflows/workflow')return json({data:row});
+  if(url==='/api/workflows/workflow/steps/step' && init?.method==='PATCH'){
+    const body=JSON.parse(String(init.body));
+    writes.push({path:url,body});
+    workflow.draft_definition.steps[0].name=body.name;
+    return json({data:row});
   }
-  if (url === '/api/forms/reviewers') {
-    reviewerRequests++;
-    return json([{ id: 'manager', full_name: 'Người duyệt', position_name: 'Trưởng phòng', is_direct: true }]);
-  }
-  if (url.endsWith('/revisions')) return json([]);
-  if (url === '/api/organization') return json({ units: [], positions: [{ id: 'manager', name: 'Trưởng phòng', status: 'ACTIVE' }] });
-  if (url === '/api/workflows') return json([workflow]);
-  if (url === '/api/workflows/directory') return json({ assignments: [], units: [], positions: [], roles: [] });
-  if (url === '/api/workflows/workflow') return json(workflow);
   if (init?.method === 'PUT' || init?.method === 'POST') {
     const body = JSON.parse(String(init.body));
     writes.push({ path: url, body });
@@ -66,10 +73,6 @@ export async function editorReviewFetch(url: string, init?: RequestInit) {
       return new Response(JSON.stringify({ message: 'Lỗi thử nghiệm; nội dung được giữ lại.' }), { status: 500 });
     }
     if (url.endsWith('/review')) return json({ ok: true });
-    if (url.endsWith('/draft')) {
-      workflow = { ...workflow, draft_definition: body.definition, draft_revision: workflow.draft_revision + 1 };
-      return json(workflow);
-    }
     serverTemplate = { ...serverTemplate, name: body.name, version: serverTemplate.version + 1 };
     return json(serverTemplate);
   }
@@ -104,10 +107,7 @@ function input(node: HTMLInputElement | HTMLTextAreaElement, value: string) {
   Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(node, value);
   node.dispatchEvent(new Event('input', { bubbles: true }));
 }
-function select(node: HTMLSelectElement, value: string) {
-  node.value = value;
-  node.dispatchEvent(new Event('change', { bubbles: true }));
-}
+
 async function leaveAndReturn() {
   history.pushState({}, '', location.pathname + location.search + '#away');
   dispatchEvent(new PopStateEvent('popstate'));
@@ -132,9 +132,9 @@ export async function exerciseEditorReview() {
     await until(() => document.querySelector('.studio-title-button'));
     button('Xem trước').click();
     await until(() => document.querySelector('dialog[open] .document-preview-toolbar'));
-    button(newForm ? 'Lưu mẫu nháp' : 'Lưu phiên bản mới').click();
+    button('Lưu mẫu nháp').click();
     await until(() => writes.length);
-    check(writes.at(-1)!.body.version === (newForm ? undefined : 3), 'Keep the draft base version for conflict detection');
+    check(writes.at(-1)!.body.expectedVersion === (newForm ? undefined : 3), 'Keep the draft base version for conflict detection');
     await until(() => !sessionStorage.getItem(draftKey));
     return { scenario, recovered: true, originalVersion: true, clearedAfterSave: true };
   }
@@ -150,34 +150,21 @@ export async function exerciseEditorReview() {
     check(document.querySelector('.wf-save-state')?.textContent?.includes('khôi phục'), 'Mark restored workflow as dirty');
     button('Lưu nháp').click();
     await until(() => writes.length);
-    check(writes.at(-1)!.body.expectedRevision === 1, 'Keep workflow revision');
+    check(writes.at(-1)!.path.endsWith('/workflow/steps/step') && writes.at(-1)!.body.name === 'Bước chưa lưu', 'Persist recovered step on the correct workflow');
     await until(() => !sessionStorage.getItem('orva:workflow-draft:editor:workflow'));
     return { scenario, recovered: true, resumedFromLibrary: true, clearedAfterSave: true };
   }
   await until(() => document.querySelector('.form-library-card'));
-  check(reviewerRequests === 0, 'Reviewer list should wait until the proposal dialog opens');
-  button('Gửi thẩm định').click();
-  const reviewerPicker = () => document.querySelector<HTMLSelectElement>('#form-library-reviewer');
-  await until(() => reviewerPicker()?.value === 'manager');
-  check(reviewerRequests === 1, 'Opening the proposal dialog should fetch reviewers');
-  button('Quay lại').click();
-  button('Xem mẫu').click();
+  document.querySelector<HTMLButtonElement>('button[aria-label="Xem mẫu"]')!.click();
   await until(() => document.querySelector('dialog[open] .document-paper'));
-  button('Đóng xem trước').click();
+  document.querySelector<HTMLButtonElement>('dialog button[aria-label*="Đóng"]')!.click();
   await until(() => !document.querySelector('dialog[open]'));
-  check(document.querySelector('a[aria-label^="Chỉnh sửa"]')?.getAttribute('href') === '/forms/review-form', 'Library edit link matches the real route');
   button('Thẩm định mẫu').click();
   await until(() => document.querySelector('dialog[open] .document-preview-sidebar'));
-  check(document.querySelector('dialog a[href="/forms/review-form"]'), 'Review edit link matches the real route');
   button('Trả để bổ sung').click();
   await until(() => document.querySelector('#template-review-comment[aria-invalid="true"]'));
   check(writes.length === 0, 'Return requires feedback before calling API');
   input(document.querySelector<HTMLTextAreaElement>('#template-review-comment')!, 'Cần kiểm tra chi phí.');
-  await wait();
-  select(document.querySelector<HTMLSelectElement>('#template-review-approver')!, 'POSITION');
-  await until(() => document.querySelector('#template-review-position option[value="manager"]'));
-  check(button('Duyệt và lưu mẫu').disabled, 'Approval requires a position');
-  select(document.querySelector<HTMLSelectElement>('#template-review-position')!, 'manager');
   await wait();
   button('Lịch sử').click();
   await until(() => document.querySelector('.form-library-preview-history'));
@@ -211,7 +198,7 @@ export async function exerciseEditorReview() {
   check(document.querySelector<HTMLTextAreaElement>('#template-review-comment')?.value === 'Cần kiểm tra chi phí.', 'Keep feedback on API errors');
   button('Duyệt và lưu mẫu').click();
   await until(() => !document.querySelector('dialog[open]'));
-  check(writes.length === 2 && writes[1].body.version === 3 && writes[1].body.targetPositionId === 'manager', 'Approval sends reviewed version and position');
+  check(writes.length === 2 && writes[1].body.expectedVersion === 3 && writes[1].body.expectedSubmittedAt === recordTime, 'Approval sends the reviewed revision and submission time');
   button('Thẩm định mẫu').click();
   await until(() => document.querySelector('dialog[open]'));
   input(document.querySelector<HTMLTextAreaElement>('#template-review-comment')!, 'Bổ sung thông tin người đề nghị.');

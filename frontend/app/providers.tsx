@@ -11,12 +11,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 export default function Providers({ children }: { children: React.ReactNode }) {
-  const path = usePathname();
-  if (path === '/') return <>{children}</>;
-  return <SessionProviders>{children}</SessionProviders>;
-}
-
-function SessionProviders({ children }: { children: React.ReactNode }) {
   const [authNotice, setAuthNotice] = useState<AuthNotice | null>(null);
   const closeAuthNotice = useCallback(() => setAuthNotice(null), []);
   const path = usePathname(),
@@ -47,7 +41,7 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
     } catch (e: any) {
       if (e.status === 401) {
         changeSession(null);
-        if (!['/login', '/register', '/forgot-password'].includes(path)) router.replace('/login');
+        if (!['/', '/login', '/register', '/forgot-password'].includes(path)) router.replace('/login');
       } else setSessionError(e.message);
     } finally {
       setLoading(false);

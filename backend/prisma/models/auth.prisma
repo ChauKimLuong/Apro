@@ -7,6 +7,11 @@ enum UserStatus {
 }
 
 model User {
+  avatarKey String? @map("avatar_key")
+  phone String? @db.VarChar(24)
+  noticeSettings Json? @map("notice_settings")
+  feedback AiFeedback[]
+  favorites FormFavorite[]
   id                         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   employeeCode               String     @unique(map: "ux_users_employee_code") @default(dbgenerated()) @map("employee_code")
   fullName                   String     @map("full_name")
@@ -23,6 +28,8 @@ model User {
 }
 
 model AuthSession {
+  device String?
+  signedInAt DateTime @default(now()) @map("signed_in_at") @db.Timestamptz(3)
   tokenHash String   @id @map("token_hash")
   userId    String   @map("user_id") @db.Uuid
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)

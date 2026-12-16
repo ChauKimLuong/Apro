@@ -50,7 +50,7 @@ export function PrintWorkspace({
         className="studio-print-settings"
         aria-label="Thiết lập bản in của biểu mẫu"
       >
-        <h2>Thiết lập bản in</h2>
+        <h2 className="sr-only">Thiết lập bản in</h2>
         <p>
           Áp dụng cho toàn bộ tài liệu. Các trường nhập liệu được chỉnh trong tab Thiết kế biểu mẫu.
         </p>

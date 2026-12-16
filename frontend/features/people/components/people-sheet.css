@@ -1,0 +1,12 @@
+.sheet-body { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.sheet-body > :not(button),.sheet-body > button.primary,.sheet-body > button:only-child {grid-column:1/-1}
+.sheet-drop {display:grid;gap:6px;justify-items:center;border:2px dashed var(--border);border-radius:20px;padding:26px;background:var(--bg);cursor:pointer}
+.sheet-drop strong {color:var(--primary)}
+.sheet-drop:is(:hover,:focus-within){border-color:var(--primary)}
+.sheet-body p {overflow-wrap:anywhere}
+
+.people-actions:not(:empty) { display:flex; flex-wrap:wrap; gap:12px; margin-block:14px; }
+.people-actions .phone-edit {flex-basis:100%}
+.people-access { padding:12px 16px; border:1px solid var(--border); border-radius:16px; }
+.people-access summary {cursor:pointer; font-weight:600;}
+.people-access p {margin-block:12px;color:var(--muted)}

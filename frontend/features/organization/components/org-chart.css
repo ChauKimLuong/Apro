@@ -1,0 +1,147 @@
+.org-chart {
+  padding: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.org-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.org-find {
+  position: relative;
+  flex: 1;
+  min-width: 185px;
+}
+.org-find > div {
+  position: absolute;
+  top: 100%;
+  z-index: 10;
+  max-height: 300px;
+  overflow: auto;
+  background: var(--surface);
+  padding: 10px;
+  border: 1px solid var(--border);
+  width: 100%;
+}
+.org-find button {
+  display: block;
+  text-align: left;
+  background: none;
+  color: var(--text);
+  padding: 10px;
+  border: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.org-find button:hover {
+  background: var(--bg);
+}
+.org-large.panel {
+  position: fixed;
+  inset: 10px;
+  z-index: 3000;
+  background: var(--surface);
+}
+.org-area {
+  height: max(480px, calc(100dvh - 270px));
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  background: var(--bg);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.org-area aside {
+  flex: 0 0 min(340px, 40%);
+  padding: 18px;
+  background: var(--surface);
+  overflow: auto;
+  border-left: 1px solid var(--border);
+}
+.org-area aside p,
+.org-area aside h3,
+.org-area aside h4 {
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.unit-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  width: 238px;
+  border-radius: 16px;
+  box-shadow: 0 6px 12px #16479012;
+}
+.org-selected .unit-box {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.org-open,
+.org-fold {
+  cursor: pointer;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+}
+.org-open {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 16px;
+  width: 100%;
+  height: 153px;
+  gap: 6px;
+  font-size: 13px;
+}
+.org-open strong {
+  font-size: 16px;
+  line-height: 1.35;
+  overflow: hidden;
+  max-height: 44px;
+}
+.org-open small {
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--primary);
+}
+.org-fold {
+  position: absolute;
+  bottom: -15px;
+  left: calc(50% - 16px);
+  height: 32px;
+  width: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  z-index: 2;
+  font-size: 20px;
+}
+.org-chart .react-flow__controls button {
+  color: var(--text);
+  background:var(--surface);
+  width:36px;
+  height:36px;
+}
+
+.org-chart .react-flow__controls button svg {fill:currentColor}
+.org-chart .react-flow__controls button:hover {background:var(--cloud-tint)}
+.org-chart .org-open,
+.org-chart .org-fold {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.org-chart .react-flow__handle {
+  pointer-events: none;
+  opacity: 0;
+}
+.org-chart .org-fold { z-index: 6; }
+[data-theme="dark"] .org-chart .org-fold { color: var(--bg); }
+
+.org-switches {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:var(--shell-gutter,12px)}
+.org-switches .directory-tabs {margin-bottom:0}

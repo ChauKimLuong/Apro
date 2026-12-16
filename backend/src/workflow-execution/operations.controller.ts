@@ -77,15 +77,14 @@ export class OperationsController {
     );
   }
   @Post('delegations/:id/revoke')
-  revoke(
+  revoke(@Body('recall') recall:boolean,
     @Req() req: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.schedules.revoke(
       req.authUser.id,
       readActorAssignmentId(req),
-      id,
-    );
+      id, recall===true);
   }
   @Post('sla/run')
   async run(@Req() req: AuthenticatedRequest) {
@@ -135,14 +134,14 @@ export class OperationsController {
           select: {
             id: true,
             requestId: true,
-            enteredAt: true,
+            enteredAt: true,tasks:{select:{dueAt:true},take:1},
             completedAt: true,
             status: true,
             step: { select: { id: true, name: true, slaMinutes: true } },
             request: {
               select: {
                 requesterAssignmentId: true,
-                templateRevision: { select: { name: true } },
+                templateRevision: { select: { name: true, version: true } },
               },
             },
           },

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal } from '@/components/shared';
 
 export type FormInfo = { name: string; code: string; description: string; targetUnit?: string };
@@ -12,13 +12,26 @@ type Props = {
 
 export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, onClose, onSave }: Props) {
   const [value, setValue] = useState(initialValue);
+  const composing = useRef(false);
+  function updateTitle(input: HTMLInputElement) {
+    const raw = input.value;
+    const start = input.selectionStart ?? raw.length;
+    const end = input.selectionEnd ?? start;
+    const upper = (s: string) => s.normalize('NFC').toLocaleUpperCase('vi');
+    const name = composing.current ? raw : upper(raw);
+    if (name !== raw) {
+      input.value = name;
+      input.setSelectionRange(upper(raw.slice(0, start)).length, upper(raw.slice(0, end)).length);
+    }
+    setValue(previous => ({ ...previous, name }));
+  }
   return (
     <Modal title="Thông tin biểu mẫu" onClose={onClose}>
       <form
         className="studio-form-info"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({...value,name:value.name.trim()});
+          onSave({...value,name:value.name.trim().normalize('NFC').toLocaleUpperCase('vi')});
         }}
       >
         <label className="field-label">
@@ -27,18 +40,9 @@ export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, 
             id="studio-form-name"
             value={value.name}
             required pattern=".*\S.*" title="Nhập tên biểu mẫu" maxLength={120}
-            onChange={(e) => setValue({ ...value, name: e.target.value })}
-          />
-        </label>
-        <label className="field-label">
-          Mã biểu mẫu
-          <small>Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới.</small>
-          <input
-            id="studio-form-code"
-            value={value.code}
-            disabled={disableCode}
-            required maxLength={64} pattern="[A-Z][A-Z0-9_]*" title="Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới"
-            onChange={(e) => setValue({ ...value, code: e.target.value.toUpperCase() })}
+            onCompositionStart={() => { composing.current = true; }}
+            onCompositionEnd={e => { composing.current = false; updateTitle(e.currentTarget); }}
+            onChange={e => updateTitle(e.currentTarget)}
           />
         </label>
         <label className="field-label">
@@ -58,6 +62,20 @@ export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, 
             {units.map(unit=><option key={unit.id} value={unit.id}>{unit.name}</option>)}
           </select>
         </label>
+        <details>
+          <summary>Nâng cao · Mã tự sinh</summary>
+          <label className="field-label">
+            Mã biểu mẫu
+          <small>Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới.</small>
+          <input
+            id="studio-form-code"
+            value={value.code}
+            disabled={disableCode}
+            onInvalid={e => e.currentTarget.closest('details')?.setAttribute('open','')} required maxLength={64} pattern="[A-Z][A-Z0-9_]*" title="Bắt đầu bằng chữ in hoa, chỉ dùng A–Z, 0–9 và dấu gạch dưới"
+            onChange={(e) => setValue({ ...value, code: e.target.value.toUpperCase() })}
+          />
+        </label>
+        </details>
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>
             Hủy

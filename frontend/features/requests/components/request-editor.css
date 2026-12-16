@@ -328,9 +328,6 @@
     height: 100dvh;
     overflow: hidden;
   }
-  .workspace-shell:has(.request-compose) .app-footer {
-    display: none;
-  }
   .workspace-shell .main-content:has(.request-compose) {
     display: flex;
     min-height: 0;
@@ -402,3 +399,10 @@
 .compose-file-control{display:flex;align-items:center;gap:12px;position:relative;overflow-wrap:anywhere}
 .compose-file-control input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .compose-file-control:focus-within{outline:2px solid var(--primary);outline-offset:3px}
+
+.pin-wrap{position:relative;min-width:0}
+.pin-wrap .request-template-card{width:100%;height:100%}
+.pin-wrap .request-template-card-meta{padding-right:40px}
+.pin-action{position:absolute;right:10px;top:10px;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.pin-action:hover,.pin-action[aria-pressed=true]{color:var(--primary);background:var(--bg)}
+@media(min-width:900px){.request-picker-controls{grid-template-columns:1fr auto;align-items:center}}

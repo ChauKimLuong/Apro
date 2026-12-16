@@ -1,4 +1,6 @@
 'use client';
+import {PeopleSheet} from './people-sheet';
+import {EditPerson} from '@/features/settings/components/account-tools';
 import { AssignmentPicker } from './assignment-picker';
 import {
   Avatar,
@@ -132,7 +134,7 @@ export function People() {
         Mở hồ sơ nhân sự để xem vị trí công tác, quản lý trực tiếp và lịch sử phân công. Sau khi tạo
         tài khoản, thêm phân công chính thức làm phân công chính để nhận quyền gửi yêu cầu mặc định.
       </HelpPopover>
-      {can(actor, 'USER_CREATE') && (
+      {people.data&&<PeopleSheet people={people.data} options={provisioning.data??undefined} reload={people.reload}/>}{can(actor, 'USER_CREATE') && (
         <button
           type="button"
           className="button primary"
@@ -193,7 +195,7 @@ export function People() {
           <option value="INACTIVE">Chờ kích hoạt</option>
           <option value="LOCKED">Đã khóa</option>
         </FilterSelect>
-        <button type="button" className="icon-button" title="Xóa bộ lọc" aria-label="Xóa bộ lọc" disabled={!hasFilters} onClick={clearFilters}>×</button>
+        {hasFilters && <button type="button" className="button" onClick={clearFilters}>Xóa bộ lọc</button>}
         <span className="directory-count" role="status">
           {!people.loading && !people.error && `${rows.length} nhân sự`}
         </span>
@@ -256,7 +258,7 @@ export function People() {
                             type="button"
                             onClick={() => openPerson(p)}
                           >
-                            <Avatar name={p.full_name} />
+                            <Avatar id={p.user_id} name={p.full_name} />
                             <div>
                               <span className="person-name-row">
                                 <b>{p.full_name}</b>
@@ -503,7 +505,7 @@ export function People() {
         <Modal title="Hồ sơ nhân sự" wide onClose={() => setMode(null)}>
           <div className="directory-person-profile">
             <div className="profile-heading">
-              <Avatar name={selected.full_name} />
+              <Avatar id={selected.user_id} name={selected.full_name} />
               <div>
                 <div className="person-name-row">
                   <h2>{selected.full_name}</h2>
@@ -515,15 +517,21 @@ export function People() {
               </div>
               <Badge status={selected.status} />
             </div>
-            {selected.status === 'ACTIVE' && (
-              <section className="directory-account-access directory-profile-access">
-                <h3>Thông tin đăng nhập</h3>
+            <div className="people-actions">
+            {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<EditPerson person={selected} reload={people.reload}/>}
+            </div>
+            {(selected.status === 'ACTIVE' || actor.permissions.USER_UPDATE?.includes('ORGANIZATION')) && (
+              <details className="people-access">
+                <summary>Tài khoản và đăng nhập</summary>
+            {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<button className="button" disabled={action.busy} onClick={async()=>{if(await confirm('Gửi mã đặt lại mật khẩu?',selected.email))await action.run(async()=>{await api('auth/forgot-password','POST',{email:selected.email})},'Đã yêu cầu gửi mã đến email nhân viên.')}}>Gửi mã đặt lại mật khẩu</button>}
+                {selected.status === 'ACTIVE' && <>
                 <p>
                   Dùng email trong hồ sơ để đăng nhập. Mật khẩu tạm được gửi qua email khi cấp tài
                   khoản. Dùng Quên mật khẩu nếu chưa nhận được thư hoặc mật khẩu tạm đã hết hạn.
                 </p>
                 <AccountAccessLinks />
-              </section>
+                </>}
+              </details>
             )}
             <div className="section-heading">
               <h3>Lịch sử phân công</h3>

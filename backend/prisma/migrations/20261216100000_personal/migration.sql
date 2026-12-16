@@ -1,0 +1,10 @@
+ALTER TABLE users ADD COLUMN avatar_key text, ADD COLUMN phone varchar(24), ADD COLUMN notice_settings jsonb;
+ALTER TABLE auth_sessions ADD COLUMN device text, ADD COLUMN signed_in_at timestamptz(3) NOT NULL DEFAULT now();
+ALTER TYPE audit_event_type ADD VALUE 'ACCOUNT_CHANGED';
+ALTER TYPE audit_event_type ADD VALUE 'REQUEST_SUBMITTED';
+ALTER TYPE audit_event_type ADD VALUE 'REQUEST_CANCELLED';
+ALTER TYPE audit_event_type ADD VALUE 'ADMIN_CHANGE';
+ALTER TYPE audit_event_type ADD VALUE 'SESSION_EVENT';
+ALTER TYPE audit_event_type ADD VALUE 'TASK_RECALLED';
+CREATE TABLE workplace_settings(id integer PRIMARY KEY, settings jsonb NOT NULL);
+CREATE TABLE ai_feedback(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid NOT NULL REFERENCES users(id),feature text NOT NULL,action text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());

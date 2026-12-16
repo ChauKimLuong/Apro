@@ -26,6 +26,8 @@ const defaultRoles = {
       'WORKFLOW_MANAGE',
       'AUDIT_LOG_VIEW',
       'METRICS_VIEW',
+      'AI_MANAGE',
+      'FORM_STATS_VIEW',
       'SLA_OPERATE',
     ],
   },

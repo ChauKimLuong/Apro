@@ -205,7 +205,7 @@ try {
   await chiContext.close();
 
   await ha.goto(url + '/requests/new?template=' + fixture);
-  await ha.getByRole('heading', { name: fixtureName }).waitFor();
+  await ha.getByRole('heading', { name: fixtureName.toLocaleUpperCase('vi') }).waitFor();
   await date(ha, 'leave_from', 8);
   await date(ha, 'leave_until', 4);
   await ha.getByRole('button', { name: 'Gửi phê duyệt', exact: true }).click();

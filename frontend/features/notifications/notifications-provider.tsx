@@ -5,10 +5,11 @@ import { TbAlertTriangle, TbBell } from 'react-icons/tb';
 import { Toast } from '@/components/shared';
 import { api } from '@/lib/api/client';
 import { useSession } from '@/features/auth/hooks/use-session';
-import {requestReference} from '@/features/requests/api';
+import {fmtDate} from '@/lib/format';
 import type { NotificationItem } from './types';
 
 type ApiNotification = {
+  templateName?: string; requesterName?: string; dueAt?: string | null;
   canOpenTask?:boolean; delegated?:boolean;
   id: string; type: string; title: string; message: string;
   createdAt: string; readAt: string | null; requestId: string | null; approvalTaskId: string | null;
@@ -61,16 +62,26 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
         await syncInbox(result.data);
         if(lifecycle.signal.aborted)return;
         const items = result.data.map((item): NotificationItem => ({
-          id: item.id, type: item.type, title: item.title, message: item.requestId ? requestReference(item.requestId)+' · '+item.message : item.message,
+          id: item.id, type: item.type, title: item.templateName?.toLocaleUpperCase('vi') || item.title,
+          message: [item.templateName && item.title, item.requesterName, item.message,
+            item.dueAt && 'Hạn ' + fmtDate(item.dueAt, true)].filter(Boolean).join(' · '),
           created_at: item.createdAt, read_at: item.readAt, request_id: item.canOpenTask===false?null:item.requestId, approval_task_id: item.canOpenTask===false?null:item.approvalTaskId,
         }));
         const known = seen.get(assignment);
-        const fresh = known ? items.filter((item) => item.type === 'APPROVAL_REQUIRED' &&
-          item.approval_task_id && !item.read_at && !known.has(item.id)).reverse() : [];
+        const fresh = known ? items.filter(item=>!item.read_at&&!known.has(item.id+item.created_at)&&item.request_id).reverse():[];
+        if(fresh.length){
+          const {noticeSettings:p}=await api<{noticeSettings:{types:string[],desktop:boolean}|null}>('profile').catch(()=>({noticeSettings:{desktop:false,types:[] as string[]}}));
+          if(lifecycle.signal.aborted)return;
+          const selected=fresh.filter(item=>p?p.types.includes(item.type):item.type==='APPROVAL_REQUIRED');
+          if(selected.length)setQueue(previous=>[...previous,...selected]);
+          if(p?.desktop&&selected.length&&'Notification' in window&&Notification.permission==='granted'){
+            try{new Notification('Apro',{body:'Bạn có '+selected.length+' thông báo mới.',tag:'apro'})}catch{}
+          }
+        }
         const ids = known ?? new Set<string>();
-        for (const item of items) ids.add(item.id);
+        for (const item of items) ids.add(item.id+item.created_at);
         seen.set(assignment, ids);
-        if (fresh.length) setQueue((previous) => [...previous, ...fresh]);
+
         setData(items);
         setUnread(result.unreadCount);
         setError('');

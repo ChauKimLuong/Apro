@@ -43,14 +43,6 @@ const role = {
   is_active: true,
   permissions: [{ code: 'FORM_VIEW', name: 'View forms' }],
 };
-const grant = {
-  id: 'grant',
-  code: role.code,
-  name: role.name,
-  scope_type: 'ORGANIZATION',
-  valid_until: null,
-  revoked_at: null,
-};
 const session = () => ({
   actor: {
     ...actor,
@@ -61,7 +53,7 @@ const session = () => ({
 const pollers: Function[] = [];
 const originalInterval = window.setInterval.bind(window);
 window.setInterval = ((fn: any, ms: number, ...args: any[]) => {
-  if (ms === 30000) {
+  if (ms === 5000) {
     pollers.push(fn);
     return 999;
   }
@@ -120,39 +112,36 @@ window.fetch = (async (input: any, init: any) => {
   if (editorResponse) return editorResponse;
   const optimized = await optimizationFetch(url, init);
   if (optimized) return optimized;
-  if (url === '/api/auth/me') return response(session());
-  if (url === '/api/roles') return response([role]);
-  if (url === '/api/people')
-    return response([
-      {
-        id: 'u',
-        full_name: 'Reviewer',
-        assignments: [
-          {
-            id: 'a',
-            unit_name: 'Team',
-            position_name: 'Reviewer',
-            ended_at: null,
-            roles: granted ? [grant] : [],
-          },
-        ],
-      },
-    ]);
-  if (url === '/api/role-assignments' && init?.method === 'POST') {
+  if (url === '/api/auth/me') return response({ id: 'u', fullName: 'Reviewer', email: actor.email });
+  const assignment = { id:'a', organizationalUnit:{id:'team',name:'Team'},position:{id:'p',name:'Reviewer'},isPrimary:true,canAct:true };
+  if (url === '/api/employee-assignments/me') return response({data:[assignment]});
+  if (url === '/api/employee-assignments/me/access') return response({data:[{assignmentId:'a', roles:[{
+    ...role, scopeType:'GLOBAL', permissions:Object.keys(session().actor.permissions).map(code=>({code}))
+  }]}]});
+  if (url === '/api/system-roles') return response({data:[{...role,isActive:true}]});
+  if (url === '/api/employees/directory/roles') return response({data:[{
+    id:'u',fullName:'Reviewer',email:actor.email,status:'ACTIVE',employeeCode:'R1',
+    assignments:[{...assignment,endedAt:null,roleAssignments:granted?[{
+      id:'grant',systemRole:role,scopeType:'GLOBAL',validFrom:'2026-01-01',validUntil:null,revokedAt:null
+    }]:[]}]
+  }]});
+  if (url === '/api/employee-assignments/a/role-assignments' && init?.method === 'POST') {
     granted = true;
     return response({ ok: true });
   }
-  if (url === '/api/role-assignments/grant/revoke') {
+  if (url === '/api/employee-assignments/a/role-assignments/grant/revoke') {
     granted = false;
     return response({ ok: true });
   }
-  if (url === '/api/notifications/all/read') {
-    notices = notices.map((item) => ({ ...item, read_at: '2026-12-05T00:01:00Z' }));
-    return response({ ok: true });
+  if (url.startsWith('/api/notifications/') && url.endsWith('/read')) {
+    const id = url.split('/')[3];
+    const readAt = '2026-12-05T00:01:00Z';
+    notices = notices.map(item => item.id===id ? {...item, read_at:readAt} : item);
+    return response({data:{id,readAt}});
   }
   if (url === '/api/notifications') {
     notificationReads++;
-    return response(notices);
+    return response({unreadCount:notices.filter(n=>!n.read_at).length,data:notices.map(n=>({...n,createdAt:n.created_at,readAt:n.read_at}))});
   }
   if (url.endsWith('/simulate')) {
     simulationSender = JSON.parse(init.body).requesterAssignmentId;
@@ -160,10 +149,16 @@ window.fetch = (async (input: any, init: any) => {
       pendingSimulation = resolve;
     });
   }
-  if (url === '/api/workflows') return response([workflow]);
-  if (url === '/api/workflows/directory')
-    return response({ assignments, units: [], positions: [], roles: [] });
-  if (url === '/api/workflows/w') return response(workflow);
+  const form = { id:'form-1', name:'Workflow',code:'WF',version:1,fields:[],status:'ACTIVE' };
+  const row = { ...workflow,status:'DRAFT',version:1,formTemplateId:form.id,templateVersion:1,
+    templateRevision:{...form,template:form},steps:definition.steps.map(s=>({...s,approverRules:s.assignees})) };
+  if (url === '/api/form-templates/active') return response({data:[form]});
+  if (url === '/api/workflows?formTemplateId=form-1') return response({data:[row]});
+  if (url === '/api/workflows/w') return response({data:row});
+  if (url === '/api/organization/chart') return response({data:[{name:'Team',children:[],members:assignments.map(a=>({
+    employeeId:a.id,fullName:a.name,assignments:[{id:a.id,position:{name:'Reviewer'},isPrimary:true}]
+  }))}]});
+  if (url.startsWith('/api/organization/') || url==='/api/workflows/role-options' || url==='/api/employees') return response({data:[]});
   throw Error('Unexpected request ' + url);
 }) as any;
 const wait = () => new Promise((r) => setTimeout(r, 50));
@@ -239,6 +234,7 @@ async function exercise() {
     await until(() => document.querySelectorAll('.notice-row').length === 1);
     const initialReads = notificationReads;
     notices = [notification('1'), notification('2')];
+    await new Promise(resolve => setTimeout(resolve, 300));
     pollers.forEach((fn) => fn());
     await until(() => document.querySelector('.notification-menu-count')?.textContent === '2');
     await wait();
@@ -246,7 +242,7 @@ async function exercise() {
     const pageRows = document.querySelectorAll('.notice-row').length;
     const pollReads = notificationReads - initialReads;
     const markAll = document.querySelector<HTMLButtonElement>(
-      '.notifications-page .toolbar-actions > button',
+      '.notifications-page .toolbar-actions button.button:last-child',
     )!;
     markAll.click();
     await until(() => !document.querySelector('.notification-menu-count'));
@@ -293,17 +289,19 @@ async function exercise() {
     return { scenario, hiddenBefore, shownAfterGrant, hiddenAfterRevoke: !nav() };
   }
   await until(() => !!document.querySelector('.wf-simulate'));
+  document.querySelector<HTMLButtonElement>('.wf-simulate')!.click();
+  await wait();
   const panel = document.querySelector('[data-inspector-panel="simulation"]')!;
   const sender = panel.querySelector('select')!;
   select(sender, 'a');
   await wait();
-  (panel.querySelector('.wf-simulate') as HTMLButtonElement).click();
+  (panel.querySelector('.full-button') as HTMLButtonElement).click();
   await until(() => !!pendingSimulation);
   const inputEditableWhilePending = !sender.disabled;
   select(sender, 'b');
   await wait();
   pendingSimulation!(
-    response({
+    response({data:{
       valid: true,
       steps: [
         {
@@ -313,17 +311,17 @@ async function exercise() {
           assignees: [{ name: 'Alice manager' }],
         },
       ],
-    }),
+    }}),
   );
-  await until(() => !panel.querySelector<HTMLButtonElement>('.wf-simulate')!.disabled);
+  await until(() => !panel.querySelector<HTMLButtonElement>('.full-button')!.disabled);
   await wait();
   const requestedSender = simulationSender;
-  const staleResultVisible = !!panel.querySelector('.simulation-results');
+  const staleResultVisible = !!panel.querySelector('.wf-sim-result');
   pendingSimulation = null;
-  (panel.querySelector('.wf-simulate') as HTMLButtonElement).click();
+  (panel.querySelector('.full-button') as HTMLButtonElement).click();
   await until(() => !!pendingSimulation);
   pendingSimulation!(
-    response({
+    response({data:{
       valid: true,
       steps: [
         {
@@ -333,9 +331,9 @@ async function exercise() {
           assignees: [{ name: 'Bob manager' }],
         },
       ],
-    }),
+    }}),
   );
-  await until(() => !!panel.querySelector('.simulation-results'));
+  await until(() => !!panel.querySelector('.wf-sim-result'));
   return {
     scenario,
     requestedSender,
@@ -343,7 +341,7 @@ async function exercise() {
     inputEditableWhilePending,
     staleResultVisible,
     currentResultVisible: panel
-      .querySelector('.simulation-results')
+      .querySelector('.wf-sim-result')
       ?.textContent?.includes('Route for Bob'),
   };
 }

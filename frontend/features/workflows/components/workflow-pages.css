@@ -40,8 +40,14 @@
   font-size: 16px;
   line-height: 1.3;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-height: 2.6em;
 }
+.workflow-catalog-card h2:focus { display:block; overflow:visible; }
 .workflow-catalog-card:is(:hover, :focus-within) h2 { color: var(--primary); }
 .workflow-catalog-facts {
   margin-block: 0;
@@ -186,7 +192,9 @@
   font-size: 12px;
 }
 .workflow-catalog-footer {
-  display: flex;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: auto;
   padding-top: 4px;
 }
@@ -205,7 +213,7 @@
 .workspace-shell .workflow-library-page .workflow-catalog-open:not(.primary):hover:not(:disabled) {
   background: var(--cloud-accent);
 }
-.workflow-catalog-draft { align-self: flex-start; }
+.workflow-catalog-footer .button { width:100%;justify-content:center; }
 
 .workflow-catalog-pagination {
   margin-top: var(--shell-gutter, 12px);
@@ -245,9 +253,6 @@
   .main-content:has(> .workflow-editor-page[data-expanded='false']) {
     padding-inline: var(--shell-gutter);
   }
-}
-.workspace-shell:has(.workflow-editor-page) .app-footer {
-  display: none;
 }
 .workflow-editor-page[data-expanded='true'] {
   position: fixed;
@@ -1150,3 +1155,10 @@
 .wf-issues button:hover {border-color:var(--primary,#2563eb)}
 .workflow-editor-page .wf-inspector-step {padding:12px;gap:10px}
 .workflow-editor-page .wf-inspector-step .wf-step-picker {margin-bottom:10px}
+
+.workflow-editor-page .wf-flow { padding-bottom: 60px; }
+.workflow-editor-page .wf-flow > .react-flow { overflow: visible !important; }
+.workflow-editor-page .wf-flow .react-flow__controls { bottom: -50px; margin-block: 0; }
+.workflow-editor-page .wf-flow .react-flow__renderer { overflow: hidden; }
+.workflow-editor-page .wf-document-info h1:focus-visible,
+.catalog-card h2:focus-visible { display: block; white-space: normal; overflow-wrap: anywhere; }

@@ -23,6 +23,7 @@ import {
   TbPlus as Plus,
   TbUsers as Users,
 } from 'react-icons/tb';
+import {OrgChart} from './org-chart';
 import { useState } from 'react';
 const unitTypes: Record<string, string> = {
   COMPANY: 'Công ty',
@@ -40,6 +41,7 @@ export function Organization() {
   const resource = useResource<any>('organization', loadOrganization),
     { actor } = useSession(),
     action = useAction();
+  const [diagram,setDiagram]=useState(false);
   const [tree,setTree]=useState(true);
   const [tab, setTab] = useState('units'),
     [search, setSearch] = useState(''),
@@ -49,12 +51,29 @@ export function Organization() {
     [editing, setEditing] = useState<any>(null);
   const editable = can(actor, 'ORGANIZATION_MANAGE');
   const query = normalizeSearchText(search.trim());
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const hierarchical = tree && tab === 'units' && !query && !type && !status;
+  const unitsById = new Map<string, {name:string; parent_id?:string}>();
+  const parents = new Set<string>();
+  for (const unit of resource.data?.units ?? []) {
+    unitsById.set(unit.id, unit);
+    if (unit.parent_id) parents.add(unit.parent_id);
+  }
+  function hiddenByParent(id?: string) {
+    const seen = new Set<string>();
+    while (id && !seen.has(id)) {
+      if (collapsed.has(id)) return true;
+      seen.add(id);
+      id = unitsById.get(id)?.parent_id;
+    }
+    return false;
+  }
   function parentPath(parentId?:string) {
     const names:string[]=[];
     const seen=new Set<string>();
     while(parentId && !seen.has(parentId)){
       seen.add(parentId);
-      const unit=resource.data?.units.find((u:{id:string})=>u.id===parentId);
+      const unit=unitsById.get(parentId);
       if(!unit) break;
       names.unshift(unit.name);
       parentId=unit.parent_id;
@@ -63,11 +82,11 @@ export function Organization() {
   }
   const rows = (resource.data?.[tab] || []).filter(
     (r: any) =>
+      (!hierarchical || !hiddenByParent(r.parent_id)) &&
       normalizeSearchText([r.name,r.code, parentPath(r.parent_id)].join(' ')).includes(query) &&
       (!status || r.status === status) &&
       (!type || r.type === type),
   );
-  const hierarchical=tree && tab==='units' && !query && !type && !status;
   if (hierarchical) {
     const path=(unit: typeof rows[number])=>[parentPath(unit.parent_id),unit.name].filter(Boolean).join(' › ');
     rows.sort((a: typeof rows[number],b: typeof rows[number])=>path(a).localeCompare(path(b),'vi'));
@@ -119,12 +138,12 @@ export function Organization() {
     <section className="directory-page workspace-list" aria-label="Cơ cấu tổ chức">
       <h1 className="sr-only">Cơ cấu tổ chức</h1>
       <ErrorBox message={resource.error || action.error} />
-      <div className="directory-tabs" role="group" aria-label="Danh mục tổ chức">
+      <div className="org-switches"><div className="directory-tabs" role="group" aria-label="Danh mục tổ chức">
         <button
           type="button"
           aria-pressed={tab === 'units'}
           onClick={() => {
-            setTab('units');
+            setDiagram(false); setTab('units');
             setType('');
             setPage(1);
           }}
@@ -139,7 +158,7 @@ export function Organization() {
           type="button"
           aria-pressed={tab === 'positions'}
           onClick={() => {
-            setTab('positions');
+            setDiagram(false); setTab('positions');
             setType('');
             setPage(1);
           }}
@@ -150,10 +169,13 @@ export function Organization() {
             <span className="directory-tab-count">{resource.data.positions.length}</span>
           )}
         </button>
-        {tab==='units' && <button type="button" aria-pressed={hierarchical} disabled={hasFilters}
-          title={hasFilters ? 'Bỏ bộ lọc để xem phân cấp' : undefined}
-          onClick={()=>{setTree(!tree);setPage(1)}}>{hierarchical?'Xem bảng phẳng':'Xem phân cấp'}</button>}
       </div>
+      {tab==='units' && <div className="directory-tabs" role="group" aria-label="Kiểu hiển thị đơn vị">
+        <button type="button" aria-pressed={!diagram&&!hierarchical} onClick={()=>{setDiagram(false);setTree(false);setPage(1)}}>Danh sách</button>
+        <button type="button" aria-pressed={!diagram&&hierarchical} onClick={()=>{setDiagram(false);clearFilters();setTree(true);setPage(1)}}>Cây phân cấp</button>
+        <button type="button" aria-pressed={diagram} onClick={()=>{setDiagram(true);clearFilters()}}>Sơ đồ tổ chức</button>
+      </div>}</div>
+{diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
         <Search
           size="large"
@@ -262,6 +284,15 @@ export function Organization() {
                     <tr key={r.id}>
                       <td>
                         <div className="person-cell" style={hierarchical && r.parent_id ? {paddingInlineStart:Math.min(6,parentPath(r.parent_id).split(' › ').length)*20}:undefined}>
+                          {hierarchical && parents.has(r.id) && (
+                            <button type="button" className="icon-button" aria-expanded={!collapsed.has(r.id)}
+                              aria-label={(collapsed.has(r.id) ? 'Mở rộng ' : 'Thu gọn ') + r.name}
+                              onClick={() => setCollapsed(previous => {
+                                const next = new Set(previous);
+                                if (next.has(r.id)) next.delete(r.id); else next.add(r.id);
+                                return next;
+                              })}>{collapsed.has(r.id) ? '▸' : '▾'}</button>
+                          )}
                           {hierarchical && r.parent_id && <span aria-hidden="true">↳</span>}
                           <span className="table-icon">
                             {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
@@ -312,6 +343,7 @@ export function Organization() {
           </>
         )}
       </div>
+      </>}
       {editing && (
         <Modal
           title={

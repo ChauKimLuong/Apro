@@ -27,8 +27,9 @@ import './operations-pages.css';
 
 type Delegation = {
   id: string;
-  delegate_name: string;
+  delegate_name: string; delegate_id?:string;
   transferred:number;
+  handled?:number;
   starts_at: string;
   ends_at: string;
   revoked_at: string | null;
@@ -57,6 +58,7 @@ export function Delegations() {
     const timer = setInterval(() => { if (!document.hidden) reload(); }, 60000);
     return () => clearInterval(timer);
   }, [reload]);
+  const [recall,setRecall]=useState<Record<string,boolean>>({});
   const [creating, setCreating] = useState(false),
     [search, setSearch] = useState(''),
     [status, setStatus] = useState(''),
@@ -178,8 +180,8 @@ export function Delegations() {
                       <tr key={item.id}>
                         <td>
                           <div className="person-cell">
-                            <Avatar name={item.delegate_name} small />
-                            <div><b>{item.delegate_name}</b><small className="subtext">{item.transferred} nhiệm vụ đã chuyển</small></div>
+                            <Avatar id={item.delegate_id} name={item.delegate_name} small />
+                            <div><b>{item.delegate_name}</b><small className="subtext">{item.handled==null ? item.transferred+' nhiệm vụ đã chuyển' : 'Đã xử lý '+item.handled+'/'+item.transferred+' nhiệm vụ'}</small></div>
                           </div>
                         </td>
                         <td>
@@ -203,7 +205,7 @@ export function Delegations() {
                         </td>
                         <td>
                           {editable && (state === 'ACTIVE' || state === 'SCHEDULED') && (
-                            <button
+                            <><label><input type="checkbox" checked={!!recall[item.id]} onChange={e=>setRecall({...recall,[item.id]:e.target.checked})}/> Nhận lại việc đang chờ</label><button
                               type="button"
                               className="button small-button danger-outline"
                               disabled={action.busy}
@@ -212,21 +214,21 @@ export function Delegations() {
                                 if (
                                   !(await confirm(
                                     'Thu hồi lịch ủy quyền?',
-                                    'Những nhiệm vụ đã chuyển vẫn thuộc người nhận. Lịch sẽ ngừng áp dụng cho các lần chuyển tiếp theo.',
+                                    recall[item.id]?'Nhận lại các nhiệm vụ chưa xử lý. Quyết định đã ghi nhận được giữ nguyên.':'Những nhiệm vụ đã chuyển vẫn thuộc người nhận. Lịch sẽ ngừng áp dụng cho các lần chuyển tiếp theo.',
                                   ))
                                 )
                                   return;
                                 await action.run(async () => {
                                   await api(
                                     'operations/delegations/' + item.id + '/revoke',
-                                    'POST',
+                                    'POST',{recall:!!recall[item.id]},
                                   );
                                   list.reload();
                                 }, 'Đã thu hồi lịch ủy quyền.');
                               }}
                             >
                               Thu hồi
-                            </button>
+                            </button></>
                           )}
                         </td>
                       </tr>
@@ -324,6 +326,7 @@ export function Delegations() {
             <fieldset disabled={action.busy}>
               <label className="field-label">
                 Người nhận ủy quyền *
+                <small>Chọn quản lý cùng đơn vị hoặc người có quyền duyệt hay nhận ủy quyền.</small>
                 <select
                   required
                   disabled={people.loading || Boolean(people.error)}
@@ -335,7 +338,7 @@ export function Delegations() {
                   </option>
                   {people.data?.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.code} · {item.name} · {item.position} · {item.unit}
+                      {item.name} · {item.position} · {item.unit} ({item.code})
                     </option>
                   ))}
                 </select>
@@ -380,7 +383,7 @@ export function Delegations() {
               </label>
               <p className="delegation-form-hint">
                 <TbCalendarTime size={16} aria-hidden="true" />
-                Quản lý cùng đơn vị có thể nhận việc dù chưa có quyền duyệt thường trực. Mỗi lịch tối đa 90 ngày. Hệ thống kiểm tra việc đang chờ mỗi phút và bỏ qua đơn do người nhận tự lập.
+                Hệ thống kiểm tra việc đang chờ mỗi phút và bỏ qua đơn do người nhận tự lập.
               </p>
               <ErrorBox message={action.error} />
               <div className="modal-actions">

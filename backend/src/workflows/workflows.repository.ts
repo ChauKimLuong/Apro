@@ -1,3 +1,5 @@
+import {policy} from '../common/workday';
+import {readLeaveDaysConfig,countLeaveDays} from '../common/forms/leave-days';
 import type { SimulateWorkflowDto } from './dto/simulate-workflow.dto';
 import { WorkflowApproverResolver } from '../workflow-execution/workflow-approver-resolver';
 import { evaluateWorkflowConditions } from './workflow-conditions';
@@ -222,10 +224,22 @@ export class WorkflowsRepository {
     id: string,
     input: SimulateWorkflowDto,
     userId: string,
-    actor: string,
+    actor: string, preview=false,
   ) {
     return this.database.$transaction(
       async (tx) => {
+        let duplicate=false;
+        if(preview){
+          const units=await this.authorization.listAssignmentUnitAncestors(actor,tx,userId);
+          if(!(await this.authorization.findAssignmentPermissionScopes(userId,actor,'REQUEST_CREATE',tx)).length)return {kind:'forbidden'} as const;
+          const form=await tx.formTemplate.findFirst({where:{id,status:'ACTIVE',deletedAt:null,targetOrganizationalUnitId:{in:units.map(u=>u.id)}},select:{version:true}});
+          if(!form)return {kind:'not-found'} as const;
+          const scope={formTemplateId:id,templateVersion:form.version};
+          const flow=await tx.workflow.findFirst({where:{...scope,status:'ACTIVE'},select:{id:true}});
+          if(!flow)return {kind:'not-found'} as const;
+          duplicate=!!await tx.request.findFirst({where:{...scope,requesterAssignmentId:actor,status:'PENDING',formData:{path:['values'],equals:JSON.parse(JSON.stringify(input.values))}},select:{id:true}});
+          id=flow.id;
+        }
         const workflow = await tx.workflow.findUnique({
           where: { id },
           select: {
@@ -236,7 +250,7 @@ export class WorkflowsRepository {
         if (!workflow) return { kind: 'not-found' } as const;
         const unit =
           workflow.templateRevision.template.targetOrganizationalUnitId;
-        for (const permission of [
+        if(!preview)for (const permission of [
           'WORKFLOW_VIEW',
           'WORKFLOW_UPDATE',
           'ORGANIZATION_VIEW',
@@ -263,6 +277,8 @@ export class WorkflowsRepository {
           select: { id: true },
         });
         if (!requester) return { kind: 'not-found' } as const;
+        const config=readLeaveDaysConfig(workflow.templateRevision.leaveDaysConfig);
+        if(preview&&config)input.values['@leaveDays']=countLeaveDays(input.values[config.startFieldKey],input.values[config.endFieldKey],await policy(tx));
         const fields = workflowConditionFields(workflow.templateRevision);
         const steps = [];
         for (const step of workflow.steps) {
@@ -296,7 +312,7 @@ export class WorkflowsRepository {
               select: { fullName: true, employeeCode: true },
             });
             assignees = users.map((u) => ({
-              name: u.fullName + ' · ' + u.employeeCode,
+              name: preview?u.fullName:u.fullName + ' · ' + u.employeeCode,
             }));
           }
           steps.push({
@@ -310,7 +326,7 @@ export class WorkflowsRepository {
         return {
           kind: 'found',
           data: {
-            valid: steps.length > 0 && steps.every((s) => !s.error),
+            ...(preview?{duplicate}:{}),valid: steps.length > 0 && steps.every((s) => !s.error),
             steps,
           },
         } as const;

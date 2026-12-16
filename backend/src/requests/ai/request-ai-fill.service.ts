@@ -150,6 +150,7 @@ export class RequestAiFillService {
       ({ key, type }) => type === 'DATE' && Object.hasOwn(current.values, key),
     );
     const output = await this.gemini.generate(
+      { user: userId, assignment: assignmentId, feature: 'fill' },
       {
         formName: name,
         editableFields,

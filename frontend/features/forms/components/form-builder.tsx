@@ -64,7 +64,7 @@ const fieldTypes = [
   { type: 'SELECT', label: 'Danh sách chọn', icon: ListBullets },
   { type: 'CHECKBOX', label: 'Xác nhận', icon: CheckSquare },
 ];
-const defaultFormName = 'Biểu mẫu mới';
+const defaultFormName = 'BIỂU MẪU MỚI';
 const defaultFormCode = 'BM_MOI';
 const newCode = () => 'BM_' + crypto.randomUUID().slice(0,8).toUpperCase();
 const fieldLabelLimit = 120;
@@ -193,7 +193,7 @@ export function FormBuilder({ id }: { id?: string }) {
     }
     if (!id && !f) setCode(newCode());
     if (f) {
-      setName(f.name + (id ? '' : ' (bản sao)'));
+      setName(f.name + (id ? '' : ' (BẢN SAO)'));
       setCode(id ? f.code : newCode());
       setTargetUnit(id ? f.targetUnitId ?? '' : '');
       setDescription(f.description);
@@ -206,7 +206,7 @@ export function FormBuilder({ id }: { id?: string }) {
     const restored = readEditorDraft(draftKey, isFormStudioDraft);
     // An explicit clone starts a new composition instead of restoring a different new form.
     if (restored && (id || !f)) {
-      setName(restored.name);
+      setName(restored.name.toLocaleUpperCase('vi'));
       setCode(restored.code);
       setDescription(restored.description);
       setFields(restored.fields);
@@ -244,7 +244,7 @@ export function FormBuilder({ id }: { id?: string }) {
       next.fields.some((f) => f.key === selected) ? selected : (next.fields[0]?.key ?? ''),
     );
     setPrintConfig(next.printConfig);
-    setName(next.name);
+    setName(next.name.toLocaleUpperCase('vi'));
     setCode(next.code);
     setDescription(next.description);
     setTargetUnit(next.targetUnit ?? '');
@@ -297,7 +297,7 @@ export function FormBuilder({ id }: { id?: string }) {
     setSelected(next[0]?.key ?? '');
     setPreviewValues({});
     setPrintConfig(resolvePrintConfig(template.print_config));
-    if (name === defaultFormName || name === '') setName(template.name);
+    if (name === defaultFormName || name === '') setName(template.name.toLocaleUpperCase('vi'));
     setReferencesOpen(false);
     setStudioView('fields');
   }
@@ -315,7 +315,7 @@ export function FormBuilder({ id }: { id?: string }) {
         : mapped;
     });
     edit(next);
-    setName(draft.name);
+    setName(draft.name.toLocaleUpperCase('vi'));
 
     setSelected(next.some((field) => field.key === selected) ? selected : next[0]?.key ?? '');
     setPreviewValues({});
@@ -355,7 +355,7 @@ export function FormBuilder({ id }: { id?: string }) {
       return;
     }
     void action.run(async ()=>{
-      await saveForm({existing:template,name,code,description,printConfig,fields,targetUnitId:targetUnit || undefined});
+      await saveForm({existing:template && baseVersion != null ? {...template, version:baseVersion} : template,name,code,description,printConfig,fields,targetUnitId:targetUnit || undefined});
       removeEditorDraft(draftKey);
       setDirty(false);
       router.push('/forms');
@@ -409,13 +409,11 @@ export function FormBuilder({ id }: { id?: string }) {
                   <button
                     type="button"
                     className="studio-title-button"
-                    title={name || "Chỉnh sửa thông tin biểu mẫu"}
+                    title="Chỉnh sửa thông tin biểu mẫu"
                     aria-haspopup="dialog"
                     onClick={(e) => openFormInfo(e.currentTarget)}
                   >
-                    <span>{name || 'Biểu mẫu chưa đặt tên'}</span>
-                    <TbPencil size={14} aria-hidden="true" />
-                    <span className="sr-only">, chỉnh sửa thông tin biểu mẫu</span>
+                    <TbPencil size={16} aria-hidden="true" />Thông tin mẫu
                   </button>
                 </h1>
                 {template && template.request_count > 0 && (
@@ -471,7 +469,7 @@ export function FormBuilder({ id }: { id?: string }) {
               tabIndex={studioView === 'print' ? 0 : -1}
               onClick={() => setStudioView('print')}
             >
-              Thiết lập A4
+              Thiết lập bản in
             </button>
           </div>
           <div className="actions studio-header-actions">
@@ -633,28 +631,8 @@ export function FormBuilder({ id }: { id?: string }) {
                 >
                   <div className="builder-sheet-heading">
                     {printConfig.organization && <span>{printConfig.organization}</span>}
-                    <button
-                      type="button"
-                      className="studio-sheet-code"
-                      title="Sửa thông tin biểu mẫu"
-                      aria-label={`Sửa mã biểu mẫu ${code}`}
-                      aria-haspopup="dialog"
-                      onClick={(e) => openFormInfo(e.currentTarget)}
-                    >
-                      {code || 'Mã biểu mẫu'}
-                      <TbPencil size={13} aria-hidden="true" />
-                    </button>
                     <h2>
-                      <button
-                        type="button"
-                        className="studio-sheet-name"
-                        title="Sửa thông tin biểu mẫu"
-                        aria-haspopup="dialog"
-                        onClick={(e) => openFormInfo(e.currentTarget)}
-                      >
-                        {name || 'Biểu mẫu chưa đặt tên'}
-                        <TbPencil size={15} aria-hidden="true" />
-                      </button>
+                      {name || 'Biểu mẫu chưa đặt tên'}
                     </h2>
                     {description && <p>{description}</p>}
                   </div>
@@ -1068,7 +1046,7 @@ export function FormBuilder({ id }: { id?: string }) {
           onSave={(next) => {
             if (next.name !== name || next.code !== code || next.description !== description || next.targetUnit!==targetUnit) {
               rememberEdit();
-              setName(next.name);
+              setName(next.name.toLocaleUpperCase('vi'));
               setCode(next.code);
               setDescription(next.description);
               setTargetUnit(next.targetUnit ?? '');
@@ -1092,7 +1070,6 @@ export function FormBuilder({ id }: { id?: string }) {
               content: (
                 <section className="studio-preview-form" aria-label="Điền thử biểu mẫu">
                   <header>
-                    {code && <span>{code}</span>}
                     <h3>{name || 'Biểu mẫu chưa đặt tên'}</h3>
                     {description && <p>{description}</p>}
                   </header>

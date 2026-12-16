@@ -157,8 +157,8 @@ export function FormLibrary() {
   const query = normalizeSearchText(search.trim());
   const templates = (resource.data ?? []).filter(
     (template) =>
-      (filter === 'all' || template.status === filter) &&
-      normalizeSearchText(`${template.name} ${template.code}`).includes(query),
+      (filter === 'all' || template.status === filter || (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
+      normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(query),
   );
   const activePage = Math.min(page, Math.max(1, Math.ceil(templates.length / PAGE_SIZE)));
   const visibleTemplates = templates.slice((activePage - 1) * PAGE_SIZE, activePage * PAGE_SIZE);
@@ -200,7 +200,7 @@ export function FormLibrary() {
             value={search}
             onChange={changeSearch}
             size="large"
-            placeholder="Tìm theo tên hoặc mã biểu mẫu…"
+            placeholder="Tìm theo tên đơn…"
           />
           {(creator || reviewer) && (
             <FilterSelect
@@ -214,13 +214,13 @@ export function FormLibrary() {
               {creator && <option value="DRAFT">Bản nháp</option>}
               <option value="PENDING_REVIEW">Chờ thẩm định</option>
               {creator && <option value="RETURNED">Cần bổ sung</option>}
-              <option value="INACTIVE">Ngừng hoạt động</option>
+              <option value="MISSING">Chưa có quy trình</option><option value="INACTIVE">Ngừng hoạt động</option>
             </FilterSelect>
           )}
           <span className="form-library-count" role="status">
             {!resource.loading && !resource.error && `${templates.length} biểu mẫu`}
           </span>
-          <div className="toolbar-actions"><button type="button" className="button" aria-pressed={listView} onClick={()=>setListView(!listView)}>{listView?'Dạng thẻ':'Danh sách'}</button>{pageActions}</div>
+          <div className="toolbar-actions"><div className="library-mode" role="group" aria-label="Kiểu hiển thị"><button type="button" aria-pressed={!listView} onClick={()=>setListView(false)}>Thẻ</button><button type="button" aria-pressed={listView} onClick={()=>setListView(true)}>Danh sách</button></div>{pageActions}</div>
         </div>
         {resource.loading ? (
           <Loading />
@@ -230,9 +230,7 @@ export function FormLibrary() {
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
                 {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
                 <h2 title={f.name}>{f.name}</h2>
-                <button className="form-code-copy" type="button" title={f.code+' · Sao chép mã'} onClick={async()=>{
-                  if(await action.run(()=>navigator.clipboard.writeText(f.code))) setCopied(f.id);
-                }}>{listView && <span>{f.code} · v{f.version}</span>}<small>{copied===f.id?'Đã chép':'Sao chép mã'}</small></button>
+                {(listView || f.targetUnitName || f.reviewed_at) && <span className="subtext">{[f.targetUnitName, listView && 'v' + f.version, f.reviewed_at && 'Duyệt '+new Date(f.reviewed_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})].filter(Boolean).join(' · ')}</span>}
                 {f.description && <p className="form-card-description">{f.description}</p>}
                 <div className="form-card-facts">
                   {f.status !== 'ACTIVE' && <Badge status={f.status} />}
@@ -335,6 +333,9 @@ export function FormLibrary() {
                       ((can(actor, 'WORKFLOW_UPDATE') || can(actor, 'FORM_MANAGE')) &&
                         hasPublishedVersion(f))) && (
                       <FormCardActions name={f.name}>
+                        <button className="button form-card-menu-item" type="button" onClick={async () => {
+                          if (await action.run(() => navigator.clipboard.writeText(f.code), 'Đã sao chép mã biểu mẫu.')) setCopied(f.id);
+                        }}>{copied === f.id ? 'Sao chép lại mã' : 'Sao chép mã'}</button>
                         {f.can_edit && (
                           <Link
                             className="button form-card-menu-item"

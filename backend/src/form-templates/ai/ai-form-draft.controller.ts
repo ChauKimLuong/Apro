@@ -1,3 +1,5 @@
+import { Req } from '@nestjs/common';
+import { readActorAssignmentId } from '../../authorization/assignment-context';
 import {
   Body,
   Controller,
@@ -6,7 +8,6 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { AuthenticatedRequest } from '../../auth/auth-session';
 import { AuthSessionGuard } from '../../auth/guards/auth-session.guard';
 import { FormCreateGuard } from '../guards/form-assignment-permission.guard';
@@ -19,16 +20,17 @@ export class AiFormDraftController {
 
   @Post()
   @HttpCode(HttpStatus.OK)
-  @UseGuards(AuthSessionGuard, FormCreateGuard, ThrottlerGuard)
-  @Throttle({
-    default: {
-      limit: 5,
-      ttl: 60_000,
-      getTracker: (_request, context) =>
-        context.switchToHttp().getRequest<AuthenticatedRequest>().authUser.id,
-    },
-  })
-  async generate(@Body() input: GenerateAiFormDraftDto) {
-    return { data: await this.aiDrafts.generate(input) };
+  @UseGuards(AuthSessionGuard, FormCreateGuard)
+  async generate(
+    @Req() req: AuthenticatedRequest,
+    @Body() input: GenerateAiFormDraftDto,
+  ) {
+    return {
+      data: await this.aiDrafts.generate(
+        input,
+        req.authUser.id,
+        readActorAssignmentId(req),
+      ),
+    };
   }
 }
