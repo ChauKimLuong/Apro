@@ -24,6 +24,7 @@ export type FormValue =
   | Record<string, string | number | boolean | null>[];
 export type FormData = Record<string, FormValue>;
 export type RequestSummary = {
+  dateSummary?: string;
   id: string;
   request_code: string | null;
   currentStep?:string;

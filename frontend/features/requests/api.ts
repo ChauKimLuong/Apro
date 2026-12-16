@@ -58,7 +58,7 @@ type TaskResponse = {
   canApprove: boolean;
   canReject: boolean; canRequestRevision?:boolean;
 };
-type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; currentStep?:string; approvers?:string[] };
+type OwnRow = Pick<RequestRecord, 'id' | 'status' | 'createdAt' | 'submittedAt' | 'decidedAt'> & { templateName: string; dateSummary?:string; currentStep?:string; approvers?:string[] };
 const normalizeStatus = (status: RequestRecord['status']): RequestStatus =>
   status === 'NEEDS_REVISION' ? 'RETURNED' : status;
 
@@ -66,7 +66,7 @@ export const requestReference=(id:string)=>'YC-'+id.slice(0,8).toUpperCase();
 function ownSummary(row: OwnRow, actor: Actor): RequestSummary {
   return {
     id: row.id, request_code: row.status==='DRAFT' ? null : requestReference(row.id), status: normalizeStatus(row.status), form_name: (row.templateName).toLocaleUpperCase('vi'),
-    currentStep: row.currentStep,
+    currentStep: row.currentStep, dateSummary: row.dateSummary,
     blocked: row.status === 'PENDING' && row.approvers?.length === 0,
     requester_name: actor.fullName, requester_assignment_id: actor.assignmentId,
     unit_id: actor.unitId, unit_name: actor.unitName, approver_name: row.approvers?.join(', ') || null,
@@ -101,7 +101,7 @@ export async function loadRequestList(path: string, actor: Actor, signal?: Abort
   const term = normalizeSearchText(query.get('search') ?? '');
   const status = query.get('status');
   const filtered = rows.filter((row) => (!status || displayStatus(row) === status) &&
-    [row.form_name, row.requester_name, row.unit_name, row.request_code ?? '',row.currentStep ?? ''].some((value) => normalizeSearchText(value).includes(term)));
+    [row.form_name, row.dateSummary ?? '', row.requester_name, row.unit_name, row.request_code ?? '',row.currentStep ?? ''].some((value) => normalizeSearchText(value).includes(term)));
   const page = Math.max(1, Number(query.get('page')) || 1);
   const pageSize = 10;
   return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };

@@ -88,13 +88,14 @@ export function RequestTable({
                   >
                     {r.form_name}
                   </Link>
+                  {r.dateSummary && <span className="subtext">{r.dateSummary}</span>}
                   {selection?.summaries[r.id] && (
                     <span className="subtext">{selection.summaries[r.id]}</span>
                   )}
                 </td>
                 {!compact &&
                   (showApprover ? (
-                    <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : '—')}</td>
+                    <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : r.status==='DRAFT'?'Chưa gửi':r.status==='RETURNED'?'Bổ sung hồ sơ':r.status==='PENDING'?'Đang xử lý':'Đã kết thúc')}</td>
                   ) : (
                     <td>
                       <div className="person-cell">
@@ -118,7 +119,7 @@ export function RequestTable({
                       ? 'Chưa thể phân công'
                       : r.status === 'PENDING'
                         ? r.approver_name || 'Xem tiến trình'
-                        : '—'}
+                        : ['DRAFT','RETURNED'].includes(r.status) ? 'Bạn' : 'Không áp dụng'}
                   </td>
                 )}
                 {source === 'inbox' && <td>{r.dueAt ? fmtDate(r.dueAt, true) : 'Chưa đặt hạn'}</td>}
@@ -155,7 +156,7 @@ export function RequestTable({
             )}
             <Link href={detailHref(request.id)} className="request-card-link">
               <span>
-                <strong>{request.form_name}</strong>
+                <strong>{request.form_name}</strong>{request.dateSummary&&<small>{request.dateSummary}</small>}
               </span>
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
