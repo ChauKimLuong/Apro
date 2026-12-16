@@ -11,7 +11,7 @@ try {
       viewport: { width, height: width > 1500 ? 1080 : 768 },
       locale: 'vi-VN',
     });
-    p.setDefaultTimeout(6500);
+    p.setDefaultTimeout(10000);
     const btn = (name) => p.getByRole('button', { name, exact: true });
     p.on('pageerror', (e) => errors.push(e.message.slice(0, 140)));
     p.on('response', (r) => {
@@ -54,11 +54,22 @@ try {
             buffer: await p.screenshot({ clip: { x: 1, y: 1, width: 180, height: 150 } }),
           });
           await p.locator('canvas').first().waitFor();
-          await p.locator('input[type=range]').first().fill('1.5');
+          const zoom = p.locator('input[type=range]').first();
+          await zoom.fill('1.5');
+          const canvas = p.locator('.photo-editor canvas');
+          const box = await canvas.boundingBox();
+          await p.mouse.move(box.x + 70, box.y + 70);
+          await p.mouse.down();
+          await p.mouse.move(box.x + 85, box.y + 70);
+          await p.mouse.up();
+          assert.notEqual(await p.locator('.crop-row input').nth(1).inputValue(), '0');
+          await btn('Đặt lại').click();
+          assert.equal(await zoom.inputValue(), '1');
+          await zoom.fill('1.5');
           await btn('Lưu ảnh').click();
-          await p.locator('.avatar-edit img').waitFor();
+          await p.locator('.avatar-edit img').evaluate((img) => img.decode());
           await p.reload({ waitUntil: 'networkidle' });
-          await p.locator('.avatar-edit img').waitFor();
+          await p.locator('.avatar-edit img').evaluate((img) => img.decode());
           if (process.env.REMOVE_PHOTO) {
             await btn('Đổi ảnh đại diện').click();
             await btn('Gỡ ảnh').click();
@@ -71,12 +82,26 @@ try {
           await p.getByText('Đang dùng', { exact: true }).first().waitFor();
           if (account === 'an') {
             await p.locator('#settings-tab-workplace').click();
-            await btn('Lưu chính sách').waitFor();
+            const save = btn('Lưu chính sách');
+            await save.waitFor();
+            await p.locator('input[name=start]').fill('28');
+            assert(await save.isDisabled());
+            await p.locator('input[name=start]').fill('8');
+            await p.locator('input[name=end]').fill('7');
+            assert(await save.isDisabled());
+            await p.locator('input[name=end]').fill('17');
+            assert(await save.isEnabled());
+            await p.locator('#holidays').click();
+            await p.locator('.date-picker-days:visible button').first().waitFor();
+            await p.keyboard.press('Escape');
           } else assert.equal(await btn('Lưu chính sách').count(), 0);
         }
         if (route === 'notifications') {
           await p.getByText('Tùy chọn thông báo nổi').click();
           await btn('Lưu tùy chọn').waitFor();
+          await p.locator('.notice-choices input[name=type]').first().click();
+          await p.locator('.notice-choices').getByText('Hủy',{exact:true}).click();
+          await p.locator('.notice-choices').waitFor({state:'hidden'});
         }
         if (route === 'people') {
           await btn('Excel').first().click();
@@ -85,6 +110,63 @@ try {
             btn('Tải mẫu nhập và danh mục').click(),
           ]);
           assert.equal(await d.failure(), null);
+        }
+        if (route === 'organization') {
+          await p.getByText('Sơ đồ tổ chức', { exact: true }).click();
+          await p.locator('.org-open').first().click();
+          await p.locator('.org-area aside').waitFor();
+          await p.locator('.org-area aside button').first().click();
+          await p.locator('.org-fold[aria-expanded=true]').first().click();
+          await p.locator('.org-fold[aria-expanded=false]').first().click();
+        }
+        if (route === 'dashboard' && account === 'an') {
+          for (const status of ['PENDING', 'BLOCKED']) {
+            const link = p.locator('main a[href="/requests?status=' + status + '"]');
+            const total = Number(await link.locator('b').innerText());
+            await link.click();
+            const count = p.locator('.requests-count').filter({ hasText: /\d/ });
+            assert.equal(parseInt(await count.innerText()), total);
+            await p.goto('/dashboard', { waitUntil: 'networkidle' });
+          }
+        }
+        if (route === 'ai-admin') {
+          await btn('Hạn mức riêng').click();
+          const input = p.locator('#quota-term');
+          await input.fill('zzzz-khong-ton-tai');
+          await p.getByText(/Không tìm thấy đối tượng/).waitFor();
+          await input.fill('an');
+          await input.press('ArrowDown');
+          await p.locator('#quota-options [aria-selected=true]').waitFor();
+          await input.press('Enter');
+          assert(await btn('Lưu cấu hình').isEnabled());
+          await p.locator('#quota-until-0').click();
+          await p.locator('.date-picker-days:visible button').nth(20).click();
+          assert.match(await p.locator('#quota-until-0').innerText(), /\d{2}\/\d{2}\/\d{4}/);
+
+          await btn('Hủy thay đổi').click();
+        }
+        if (route === 'form-stats') {
+          await p.locator('#stats-start').click();
+          await p.locator('.date-picker-days:visible button').nth(17).click();
+          await p.locator('#stats-end').click();
+          await p.locator('.date-picker-days:visible button').nth(9).click();
+          await p.getByText(/Ngày kết thúc phải/).waitFor();
+          await btn('Đặt lại').click();
+        }
+        if (route === 'workflows') {
+          assert(
+            await p
+              .locator('.workflow-catalog-card')
+              .evaluateAll(
+                (cards) =>
+                  cards.length > 0 &&
+                  cards.every((c) =>
+                    Array.from(c.querySelectorAll('button')).every(
+                      (b) => b.getBoundingClientRect().right <= c.getBoundingClientRect().right + 1,
+                    ),
+                  ),
+              ),
+          );
         }
         if (route === 'forms') {
           const filter = p.locator('select').filter({ has: p.locator('option[value=MISSING]') });
