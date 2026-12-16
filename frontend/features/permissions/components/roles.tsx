@@ -140,6 +140,7 @@ export function Roles() {
       (!status || grantStatus(row) === status),
   );
   const activePage = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
+  const visibleRows=rows.slice((activePage-1)*10,activePage*10);
   const hasFilters = Boolean(query || roleFilter || status);
   const catalog = (roles.data || []).filter((role) =>
     normalizeSearchText(
@@ -338,13 +339,16 @@ export function Roles() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.slice((activePage - 1) * 10, activePage * 10).map((row) => {
+                      {visibleRows.map((row,index) => {
+                        const showPerson=visibleRows[index-1]?.assignment.id!==row.assignment.id;
+                        let span=1;
+                        while(showPerson && visibleRows[index+span]?.assignment.id===row.assignment.id)span++;
                         const rowStatus = grantStatus(row);
                         const ownAdmin =
                           row.assignment.id === actor.assignmentId && row.code === 'SYSTEM_ADMIN';
                         return (
                           <tr key={row.id}>
-                            <td>
+                            {showPerson && <td rowSpan={span}>
                               <div className="person-cell">
                                 <Avatar id={row.assignment.id} name={row.assignment.full_name} small />
                                 <div>
@@ -360,7 +364,7 @@ export function Roles() {
                                   <span className="subtext">{row.assignment.unit_name}</span>
                                 </div>
                               </div>
-                            </td>
+                            </td>}
                             <td>
                               <b>{row.name}</b>
                             </td>
