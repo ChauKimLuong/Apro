@@ -415,7 +415,7 @@ export function FormBuilder({ id }: { id?: string }) {
                   >
                     <span>{name || 'Biểu mẫu chưa đặt tên'}</span>
                     <TbPencil size={14} aria-hidden="true" />
-                    <span className="sr-only">, chỉnh sửa thông tin biểu mẫu</span>
+                    <small>Chỉnh sửa</small>
                   </button>
                 </h1>
                 {template && template.request_count > 0 && (

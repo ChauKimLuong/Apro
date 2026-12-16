@@ -121,7 +121,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
       <div className="studio-ai-dialog">
         <ErrorBox message={problem} />
         {clarification && <p className="studio-ai-question" role="status">{clarification.question}</p>}
-        <form className="studio-ai-composer" onSubmit={submit} aria-busy={pending}>
+        <form id={inputId+'-form'} className="studio-ai-composer" onSubmit={submit} aria-busy={pending}>
           <label className="field-label" htmlFor={inputId}>
             {clarification ? 'Thông tin bổ sung' : revision ? 'Yêu cầu chỉnh sửa' : 'Mô tả mẫu đơn'}
             <textarea
@@ -140,10 +140,8 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
             />
           </label>
           <div className="studio-ai-composer-actions">
-            <small id={inputId + '-hint'}>Chỉ mô tả cấu trúc mẫu. Tránh nhập dữ liệu cá nhân hoặc thông tin xác thực.</small>
-            <button type="submit" className={proposal ? 'button' : 'button primary'} disabled={pending || seconds > 0 || !trimmed || tooLong || Boolean(problem)}>
-              {pending ? 'Đang xử lý…' : clarification ? 'Gửi bổ sung' : revision ? 'Gửi yêu cầu sửa' : 'Tạo bản nháp'}
-            </button>
+            <small id={inputId + '-hint'}>Chỉ mô tả cấu trúc, tránh dữ liệu cá nhân. Nội dung chỉ thay đổi khi bạn áp dụng bản nháp.</small>
+
           </div>
           {pending && <span className="sr-only" role="status">AI đang xử lý yêu cầu.</span>}
         </form>
@@ -180,6 +178,9 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
         )}
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>Đóng</button>
+            <button type="submit" form={inputId+'-form'} className={proposal ? 'button' : 'button primary'} disabled={pending || seconds > 0 || !trimmed || tooLong || Boolean(problem)}>
+              {pending ? 'Đang xử lý…' : clarification ? 'Gửi bổ sung' : revision ? 'Gửi yêu cầu sửa' : 'Tạo bản nháp'}
+            </button>
           {proposal && (
             <button type="button" className="button primary" disabled={pending} onClick={() => {void recordFeedback('form','apply').catch(()=>{});onApply(proposal.draft)}}>
               Áp dụng bản nháp
