@@ -96,6 +96,13 @@ const people = [
 const email = (key) => key + '@ciood.test';
 const dir = process.env.CIOOD_PRIVATE_DIR;
 function password(key) {
+  const override = path.join(dir, 'demo-password.txt');
+  if (fs.existsSync(override)) {
+    const value = fs.readFileSync(override, 'utf8').trim();
+    if (value.length < 12 || Buffer.byteLength(value) > 72)
+      throw Error('Mật khẩu demo cần ít nhất 12 ký tự và tối đa 72 byte.');
+    return value;
+  }
   const secret = fs.readFileSync(path.join(dir, 'seed.key'));
   return 'Cd!' + createHmac('sha256', secret).update(key).digest('hex').slice(0, 12) + '7';
 }

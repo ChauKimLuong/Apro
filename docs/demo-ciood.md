@@ -38,7 +38,7 @@ Các ngưỡng trên là chính sách giả lập. Giờ làm việc từ 08 gi�
 
 ## Tái tạo dữ liệu cho lập trình viên
 
-Trong `backend`, trỏ `DATABASE_URL` vào một database PostgreSQL **trống** trên localhost có tên bắt đầu bằng `apro_ciood_`. Đặt `CIOOD_PRIVATE_DIR` là thư mục riêng ngoài kho Git. Giữ kín cả `seed.key` và `Tai-khoan-CiooD.md`.
+Trong `backend`, trỏ `DATABASE_URL` vào một database PostgreSQL **trống** trên localhost có tên bắt đầu bằng `apro_ciood_`. Đặt `CIOOD_PRIVATE_DIR` là thư mục riêng ngoài kho Git. Mặc định mỗi tài khoản có mật khẩu riêng. Nếu có tệp `demo-password.txt` trong thư mục này, bộ seed và kiểm thử sẽ dùng mật khẩu chung trong tệp cho bản demo local. Giữ kín thư mục này.
 
 Chạy lần lượt `npx prisma migrate deploy`, `npx prisma generate`, `npm run build` và `npm run seed:ciood`. Chạy `node --env-file=.env prisma/ciood/verify.cjs` để mô phỏng 25 tình huống cho 20 người. Chỉ chạy `node --env-file=.env prisma/ciood/check-flows.cjs` trên bản sao tên `apro_ciood_qa*` vì script này tạo thêm đơn và lịch ủy quyền. Các script dùng cùng thư mục riêng để đăng nhập.
 
