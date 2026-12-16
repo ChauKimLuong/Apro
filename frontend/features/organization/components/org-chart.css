@@ -137,3 +137,6 @@
 }
 .org-chart .org-fold { z-index: 6; }
 [data-theme="dark"] .org-chart .org-fold { color: var(--bg); }
+
+.org-switches {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:var(--shell-gutter,12px)}
+.org-switches .directory-tabs {margin-bottom:0}

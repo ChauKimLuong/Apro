@@ -138,10 +138,10 @@ export function Organization() {
     <section className="directory-page workspace-list" aria-label="Cơ cấu tổ chức">
       <h1 className="sr-only">Cơ cấu tổ chức</h1>
       <ErrorBox message={resource.error || action.error} />
-      <div className="directory-tabs" role="group" aria-label="Danh mục tổ chức">
+      <div className="org-switches"><div className="directory-tabs" role="group" aria-label="Danh mục tổ chức">
         <button
           type="button"
-          aria-pressed={!diagram && tab === 'units'}
+          aria-pressed={tab === 'units'}
           onClick={() => {
             setDiagram(false); setTab('units');
             setType('');
@@ -169,11 +169,12 @@ export function Organization() {
             <span className="directory-tab-count">{resource.data.positions.length}</span>
           )}
         </button>
-        <button aria-pressed={diagram} onClick={()=>{setDiagram(true);setTab('units');clearFilters()}}>Sơ đồ tổ chức</button>
-{!diagram&&tab==='units' && <button type="button" aria-pressed={hierarchical} disabled={hasFilters}
-          title={hasFilters ? 'Bỏ bộ lọc để xem phân cấp' : undefined}
-          onClick={()=>{setTree(!tree);setPage(1)}}>{hierarchical?'Xem bảng phẳng':'Xem phân cấp'}</button>}
       </div>
+      {tab==='units' && <div className="directory-tabs" role="group" aria-label="Kiểu hiển thị đơn vị">
+        <button type="button" aria-pressed={!diagram&&!hierarchical} onClick={()=>{setDiagram(false);setTree(false);setPage(1)}}>Danh sách</button>
+        <button type="button" aria-pressed={!diagram&&hierarchical} onClick={()=>{setDiagram(false);clearFilters();setTree(true);setPage(1)}}>Cây phân cấp</button>
+        <button type="button" aria-pressed={diagram} onClick={()=>{setDiagram(true);clearFilters()}}>Sơ đồ tổ chức</button>
+      </div>}</div>
 {diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
         <Search
