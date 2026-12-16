@@ -25,7 +25,7 @@ try {
     await page.getByLabel('Ẩn mật khẩu').click();
     assert.equal(await password.getAttribute('type'), 'password');
     await page.screenshot({ path: tmpdir() + '/landing-' + width + '.png' });
-    await page.getByText('Khám phá quy trình').click();
+    await page.getByText('Xem cách Apro hoạt động').click();
     await page.waitForURL('**#quy-trinh');
     const tabs = page.getByRole('tab');
     assert.equal(await tabs.count(), 5);

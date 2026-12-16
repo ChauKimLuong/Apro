@@ -48,7 +48,7 @@ export function Login({
               và gửi lại ngay trên Apro.
             </p>
             <a href="#quy-trinh">
-              Khám phá quy trình <span aria-hidden="true">↓</span>
+              Xem cách Apro hoạt động <span aria-hidden="true">↓</span>
             </a>
           </div>
         )
