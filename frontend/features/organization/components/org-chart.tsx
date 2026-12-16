@@ -80,6 +80,9 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
     nodes.push({
       id: u.id,
       type: 'unit',
+      // Provide dimensions before React Flow measures the first frame for fitView.
+      initialWidth: 238,
+      initialHeight: 155,
       position: { x, y },
       className: path.has(u.id) ? 'org-selected' : '',
       data: {
@@ -87,7 +90,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
           <>
             <button
               type="button"
-              className="org-open nodrag"
+              className="org-open nodrag nopan"
               onClick={() => {
                 setSelected(u.id);
                 fit();
@@ -108,7 +111,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
             {u.children.length > 0 && (
               <button
                 type="button"
-                className="org-fold nodrag"
+                className="org-fold nodrag nopan"
                 aria-expanded={!closed}
                 aria-label={(closed ? 'Mở rộng ' : 'Thu gọn ') + u.name}
                 onClick={() => {
@@ -217,6 +220,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
           fitViewOptions={{ maxZoom: 1, padding: 0.12 }}
           minZoom={0.05}
           maxZoom={1.6}
+          nodesFocusable={false}
           nodesDraggable={false}
           nodesConnectable={false}
           elementsSelectable={false}
