@@ -76,6 +76,7 @@ function detailValue(key:string,value:string) {
 }
 
 export function Audit() {
+  const [advanced,setAdvanced]=useState(false);
   const [page, setPage] = useState(1),
     [actor,setActor] = useState(''), [day,setDay] = useState(''),
     [event, setEvent] = useState(''),
@@ -151,15 +152,7 @@ export function Audit() {
     <section className="directory-page workspace-list activity-audit" aria-label="Nhật ký hoạt động">
       <h1 className="sr-only">Nhật ký hoạt động</h1>
       <ErrorBox message={resource.error || action.error} />
-      <details className="audit-more">
-        <summary>Lọc theo người thao tác và ngày {actor || day ? '· Đang áp dụng' : ''}</summary>
-        <div className="actions">
-          <label className="field-label">Người thao tác<input maxLength={120} type="search" value={actor} placeholder="Họ tên" onChange={e=>{setActor(e.target.value);setPage(1)}} /></label>
-          <div className="field-label"><label htmlFor="audit-day">Ngày hoạt động (giờ Việt Nam)</label>
-            <DatePicker id="audit-day" value={day} onChange={value=>{setDay(value);setPage(1)}}/>
-          </div>
-        </div>
-      </details>
+
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhật ký">
         <Search
           size="large"
@@ -183,6 +176,7 @@ export function Audit() {
             </option>
           ))}
         </FilterSelect>
+        <button className="button" type="button" aria-expanded={advanced} aria-controls="audit-options" onClick={()=>setAdvanced(!advanced)}>Người và ngày {actor || day ? '· Đang lọc' : ''}</button>
         {hasFilters && (
           <button type="button" className="button" onClick={clearFilters}>
             Xóa bộ lọc
@@ -192,6 +186,14 @@ export function Audit() {
           {!loading && !resource.error && resource.data && `${resource.data.total} hoạt động`}
         </span>
         <div className="toolbar-actions">{pageActions}</div>
+      </div>
+      <div id="audit-options" hidden={!advanced} className="audit-more panel">
+        <div className="actions">
+          <label className="field-label">Người thao tác<input maxLength={120} type="search" value={actor} placeholder="Họ tên" onChange={e=>{setActor(e.target.value);setPage(1)}} /></label>
+          <div className="field-label"><label htmlFor="audit-day">Ngày hoạt động (giờ Việt Nam)</label>
+            <DatePicker id="audit-day" value={day} onChange={value=>{setDay(value);setPage(1)}}/>
+          </div>
+        </div>
       </div>
       <div className="panel audit-results" aria-busy={loading}>
         <div className="audit-results-heading">
