@@ -47,7 +47,7 @@ try {
     await page.getByText('Quên mật khẩu?', { exact: true }).click();
     await page.waitForURL('**/forgot-password');
     await page.getByRole('button', { name: 'Gửi mã đặt lại' }).waitFor();
-    await page.getByText('Về đăng nhập').click();
+    await page.getByRole('link',{name:'Quay lại đăng nhập'}).click();
     await page.waitForURL('**/login');
     console.log(width, 'PASS', await page.evaluate(() => document.body.scrollHeight));
     if (width === 1366 && process.env.APRO_LOGIN_EMAIL && process.env.SEED_PROVISIONING_PASSWORD) {

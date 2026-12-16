@@ -42,7 +42,7 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
   return (
     <AuthSplitLayout
       formKey={temporary ? 'temporary-form' : sent ? 'reset-confirm' : 'reset-request'}
-      backHref={temporary ? '' : '/login'}
+      backHref={!temporary && done ? '/login' : ''}
       backLabel="Đăng nhập"
     >
       <div className="auth-heading">
@@ -207,7 +207,7 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
 
       {!temporary && !done && (
         <p className="auth-switch">
-          Đã nhớ mật khẩu? <Link href="/login">Về đăng nhập</Link>
+          <Link href="/login">Quay lại đăng nhập</Link>
         </p>
       )}
     </AuthSplitLayout>
