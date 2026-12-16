@@ -212,6 +212,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
       </div>
       <div className="org-area">
         <ReactFlow
+          ariaLabelConfig={{'controls.zoomIn.ariaLabel':'Phóng to','controls.zoomOut.ariaLabel':'Thu nhỏ','controls.fitView.ariaLabel':'Vừa khung'}}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}

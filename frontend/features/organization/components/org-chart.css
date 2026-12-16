@@ -123,9 +123,14 @@
   font-size: 20px;
 }
 .org-chart .react-flow__controls button {
-  color: #142c49;
+  color: var(--text);
+  background:var(--surface);
+  width:36px;
+  height:36px;
 }
 
+.org-chart .react-flow__controls button svg {fill:currentColor}
+.org-chart .react-flow__controls button:hover {background:var(--cloud-tint)}
 .org-chart .org-open,
 .org-chart .org-fold {
   pointer-events: auto;
