@@ -5,7 +5,7 @@ import { normalizeSearchText } from '@/lib/format/search-text';
 import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { TbArrowRight, TbBook, TbBuilding, TbChevronDown, TbMail, TbTools } from 'react-icons/tb';
+import { TbArrowRight, TbBuilding, TbChevronDown, TbMail, TbTools } from 'react-icons/tb';
 import { publicMediaUrl } from '@/config/public-media';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { can } from '@/features/permissions/can';
@@ -55,8 +55,8 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
   return (
     <div className="help-center">
         <section aria-labelledby="help-guides-title" className="help-section">
-          <h2 id="help-guides-title"><TbBook size={20} aria-hidden="true" /> Hướng dẫn nhanh</h2>
-          <label className="field-label">Tìm hướng dẫn
+          <h2 id="help-guides-title" className="sr-only">Hướng dẫn nhanh</h2>
+          <label className="field-label"><span className="sr-only">Tìm hướng dẫn</span>
             <input type="search" value={search} onChange={e=>setSearch(e.target.value)} style={{borderRadius: 999}} placeholder="Tìm cách tạo mẫu, phân quyền, ủy quyền…"/>
           </label>
           {!availableGroups.length && <p role="status">Chưa tìm thấy hướng dẫn. Thử từ khóa khác.</p>}
@@ -106,12 +106,12 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
               <article className="help-contact cloud-surface">
                 <span className="help-icon"><TbMail size={20} aria-hidden="true" /></span>
                 <div>
-                  <h3>Email nhóm dự án</h3>
+                  <details><summary>Email nhóm dự án</summary>
                   <ul className="help-project-contacts">
                     {projectContacts.map(({ name, email }) => (
                       <li key={email}><a className="help-action" href={`mailto:${email}`}>{name}<span>{email}</span></a></li>
                     ))}
-                  </ul>
+                  </ul></details>
                 </div>
               </article>
             )}
