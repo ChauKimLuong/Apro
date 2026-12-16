@@ -227,7 +227,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           resource.data &&
           (resource.data.items.length ? (
             <>
-              {inbox&&<Batch key={params.toString()} rows={resource.data.items} reload={resource.reload}/>}
+              {inbox && resource.data.items.length > 1 && <Batch key={params.toString()} rows={resource.data.items} reload={resource.reload}/>}
               <RequestTable
                 items={resource.data.items}
                 showApprover={!inbox}
