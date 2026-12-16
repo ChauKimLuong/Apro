@@ -1,4 +1,5 @@
 'use client';
+import './people-sheet.css';
 import { useState } from 'react';
 import { Modal, ErrorBox } from '@/components/shared';
 import { useAction } from '@/components/shared/use-action';
@@ -117,7 +118,7 @@ export function PeopleSheet({
           }}
         >
           <div
-            className="modal-body"
+            className="modal-body sheet-body"
             style={{ display: 'grid', gap: 14, maxHeight: '65vh', overflow: 'auto', padding: 20 }}
           >
             <button
@@ -136,9 +137,27 @@ export function PeopleSheet({
                 >
                   Tải mẫu nhập và danh mục
                 </button>
-                <label className="field-label">
-                  Nhập nhân sự mới · tối đa 100 dòng
+                <label
+                  className="sheet-drop"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (action.busy) return;
+                    const files = e.dataTransfer.files;
+                    if (files.length !== 1) {
+                      preview([]);
+                      action.setError('Chỉ chọn một tệp Excel.');
+                      return;
+                    }
+                    const file = files[0];
+                    void action.run(() => read(file));
+                  }}
+                >
+                  <strong>Chọn tệp Excel</strong>
+                  <span>hoặc kéo thả tệp .xlsx vào đây</span>
+                  <small>Nhập tối đa 100 nhân sự · 1 MiB</small>
                   <input
+                    className="sr-only"
                     type="file"
                     accept=".xlsx"
                     disabled={action.busy}
