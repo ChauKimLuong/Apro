@@ -129,15 +129,15 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           ? 'Các yêu cầu đang chờ bạn xử lý xuất hiện tại đây. Mở yêu cầu để xem nội dung và phê duyệt, trả lại hoặc từ chối.'
           : 'Theo dõi trạng thái các yêu cầu đã gửi và mở lại bản nháp để tiếp tục. Yêu cầu cần bổ sung có thể chỉnh sửa rồi gửi lại.'}
       </HelpPopover>
-      <button
+      {!!resource.data?.total && <button
         type="button"
         className="button"
-        disabled={action.busy || loading || Boolean(resource.error) || !resource.data?.total}
+        disabled={action.busy || loading || Boolean(resource.error)}
         onClick={exportAll}
       >
         <DownloadSimple size={18} aria-hidden="true" />
         Xuất CSV
-      </button>
+      </button>}
       {!inbox && can(actor, 'REQUEST_CREATE') && (
         <Link href="/requests/new" className="button primary">
           <Plus size={18} aria-hidden="true" />

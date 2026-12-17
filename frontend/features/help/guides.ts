@@ -152,8 +152,8 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
       {
         title: 'Lịch làm việc và lưu trữ', icon: TbSettings,
         description: 'Cấu hình lịch làm việc và rà soát dung lượng tệp.',
-        steps: ['Trong Cài đặt, chọn Lịch và lưu trữ tổ chức.', 'Kiểm tra ngày làm việc và thời gian rà soát tệp trước khi lưu.'],
-        href: '/settings', action: 'Mở cài đặt', permission: 'ORGANIZATION_MANAGE', organizationOnly: true,
+        steps: ['Trong Cơ cấu tổ chức, chọn Lịch và lưu trữ.', 'Kiểm tra ngày làm việc và thời gian rà soát tệp trước khi lưu.'],
+        href: '/organization', action: 'Mở cơ cấu tổ chức', permission: 'ORGANIZATION_MANAGE', organizationOnly: true,
       },
       {
         title: 'Thiết lập quy trình phê duyệt', icon: TbSitemap,

@@ -74,9 +74,17 @@ function grantStatus(grant: Grant) {
   return 'active';
 }
 function PermissionList({ permissions }: { permissions: Permission[] }) {
+  const names: Record<string,string> = {FORM:'Biểu mẫu',REQUEST:'Yêu cầu',WORKFLOW:'Quy trình',ROLE:'Phân quyền',EMPLOYEE:'Nhân sự',AI:'AI',AUDIT:'Nhật ký',METRICS:'Báo cáo',ORGANIZATION:'Cơ cấu tổ chức'};
+  const groups = new Map<string,Permission[]>();
+  for (const permission of permissions) {
+    const title = names[permission.code.split('_')[0]] ?? 'Quản trị khác';
+    groups.set(title,[...(groups.get(title) ?? []),permission]);
+  }
   return permissions.length ? (
+    <div>{[...groups].map(([label,items])=><section key={label}>
+    <h4>{label} · {items.length}</h4>
     <ul className="roles-permissions">
-      {permissions.map((permission) => (
+      {items.map((permission) => (
         <li key={permission.code}>
           <TbCircleCheck size={17} aria-hidden="true" />
           <div>
@@ -85,7 +93,7 @@ function PermissionList({ permissions }: { permissions: Permission[] }) {
           </div>
         </li>
       ))}
-    </ul>
+    </ul></section>)}</div>
   ) : (
     <p className="roles-note">Vai trò này chưa có quyền được cấu hình.</p>
   );
@@ -227,7 +235,7 @@ export function Roles() {
           onClick={() => setTab('assignments')}
         >
           <TbUsers size={18} aria-hidden="true" />
-          Phân quyền nhân sự
+          Lượt gán vai trò
           {people.data && <span className="directory-tab-count">{grants.length}</span>}
         </button>
         <button type="button" aria-pressed={tab === 'catalog'} onClick={() => setTab('catalog')}>

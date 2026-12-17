@@ -5,7 +5,6 @@ import { TbAlertTriangle, TbBell } from 'react-icons/tb';
 import { Toast } from '@/components/shared';
 import { api } from '@/lib/api/client';
 import { useSession } from '@/features/auth/hooks/use-session';
-import {fmtDate} from '@/lib/format';
 import type { NotificationItem } from './types';
 
 type ApiNotification = {
@@ -63,10 +62,10 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
         if(lifecycle.signal.aborted)return;
         const items = result.data.map((item): NotificationItem => ({
           id: item.id, type: item.type, title: item.templateName?.toLocaleUpperCase('vi') || item.title,
+          due_at: item.dueAt,
           message: item.templateName && ['REQUEST_APPROVED', 'REQUEST_REJECTED'].includes(item.type)
             ? item.title
-            : [item.templateName && item.title, item.requesterName, item.message,
-            item.dueAt && 'Hạn ' + fmtDate(item.dueAt, true)].filter(Boolean).join(' · '),
+            : [item.requesterName, item.message || item.title].filter(Boolean).join(' · '),
           created_at: item.createdAt, read_at: item.readAt, request_id: item.canOpenTask===false?null:item.requestId, approval_task_id: item.canOpenTask===false?null:item.approvalTaskId,
         }));
         const known = seen.get(assignment);

@@ -41,7 +41,7 @@ export function RequestTable({
           <thead>
             <tr>
               <th>Yêu cầu</th>
-              {!compact && <th>{showApprover ? 'Bước hiện tại' : 'Người gửi'}</th>}
+              {!compact && <th>{showApprover ? 'Tiến trình' : 'Người gửi'}</th>}
               <th>Trạng thái</th>
               {showApprover && <th>Người xử lý</th>}
               {source === 'inbox' && <th>Hạn xử lý</th>}
@@ -95,7 +95,7 @@ export function RequestTable({
                 </td>
                 {!compact &&
                   (showApprover ? (
-                    <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : r.status==='DRAFT'?'Chưa gửi':r.status==='RETURNED'?'Bổ sung hồ sơ':r.status==='PENDING'?'Đang xử lý':'Đã kết thúc')}</td>
+                    <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : r.status==='DRAFT'?'Chưa gửi':r.status==='RETURNED'?'Bổ sung hồ sơ':r.status==='PENDING'?'Đang xử lý':r.decidedAt ? 'Hoàn tất ' + fmtDate(r.decidedAt,true) : 'Đã kết thúc')}</td>
                   ) : (
                     <td>
                       <div className="person-cell">
@@ -119,7 +119,7 @@ export function RequestTable({
                       ? 'Chưa thể phân công'
                       : r.status === 'PENDING'
                         ? r.approver_name || 'Xem tiến trình'
-                        : ['DRAFT','RETURNED'].includes(r.status) ? 'Bạn' : 'Không áp dụng'}
+                        : ['DRAFT','RETURNED'].includes(r.status) ? 'Bạn' : r.approver_name || '—'}
                   </td>
                 )}
                 {source === 'inbox' && <td>{r.dueAt ? fmtDate(r.dueAt, true) : 'Chưa đặt hạn'}</td>}

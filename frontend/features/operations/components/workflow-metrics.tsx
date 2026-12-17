@@ -294,10 +294,13 @@ export function WorkflowMetrics() {
               </article>
               <article className={`panel cloud-surface metrics-kpi ${summary.breached > 0 ? 'is-alert' : ''}`}>
                 <div>
-                  <span>Có vi phạm hạn</span>
+                  <span>Có bước quá hạn</span>
                   <TbAlertTriangle size={20} aria-hidden="true" />
                 </div>
-                <strong>{number.format(summary.breached)}</strong>
+                <strong><button type="button" style={{font:'inherit',background:'none',border:0,padding:0,color:'inherit',cursor:'pointer',textDecoration:'underline'}} aria-label={'Xem các nhóm có bước quá hạn · ' + summary.breached} onClick={()=>{
+                  setTab('bottlenecks');setSearch('');setOverdue('breached');setPage(1);
+                  requestAnimationFrame(()=>document.querySelector('.metrics-page .metrics-bottleneck-table')?.scrollIntoView({block:'center'}));
+                }}>{number.format(summary.breached)}</button></strong>
                 <p>Gồm bước đang chờ và đã kết thúc</p>
               </article>
               <article className="panel cloud-surface metrics-kpi is-success">
@@ -367,7 +370,7 @@ export function WorkflowMetrics() {
                 }}
               >
                 <option value="">Tất cả kết quả</option>
-                <option value="breached">Có vi phạm hạn</option>
+                <option value="breached">Có bước quá hạn</option>
               </FilterSelect>
               {(query || overdue) && (
                 <button type="button" className="button" onClick={clearFilters}>
@@ -394,10 +397,7 @@ export function WorkflowMetrics() {
                             <th scope="col">Đang chờ</th>
                             <th scope="col">Yêu cầu bổ sung</th>
                             <th scope="col">Quá hạn</th>
-                            <th scope="col">Thời gian trung bình</th>
-                            <th scope="col">
-                              Thời gian xử lý (P95) <HelpPopover label="Giải thích P95">95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.</HelpPopover>
-                            </th>
+                            <th scope="col">Thời gian xử lý</th>
                             <th scope="col">Chờ lâu nhất</th>
                           </tr>
                         </thead>
@@ -416,8 +416,12 @@ export function WorkflowMetrics() {
                                 <td className={item.breached > 0 ? 'metrics-breached' : ''}>
                                   {item.breached}
                                 </td>
-                                <td>{duration(item.avg_completed_minutes)}</td>
-                                <td>{duration(item.p95_completed_minutes)}</td>
+                                <td>
+                                  {duration(item.avg_completed_minutes)} <small>trung bình</small>
+                                  <details><summary>P95</summary>
+                                    {duration(item.p95_completed_minutes)} · 95% lượt hoàn tất trong thời gian này hoặc ngắn hơn. Dấu — nghĩa là chưa có dữ liệu.
+                                  </details>
+                                </td>
                                 <td>{duration(item.longest_wait_minutes)}</td>
                               </tr>
                             ))}

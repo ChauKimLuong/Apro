@@ -1,4 +1,5 @@
 'use client';
+import { TokenChart } from '@/features/operations/components/token-chart';
 import { DatePicker } from '@/components/shared/date-picker';
 import { useState } from 'react';
 import { useResource } from '@/lib/api/use-resource';
@@ -8,8 +9,8 @@ import { normalizeSearchText } from '@/lib/format/search-text';
 import '@/features/operations/insights.css';
 
 const basic = {
-  limit: 'Lượt tối đa',
-  minutes: 'Trong số phút',
+  limit: 'Lượt tối đa mỗi kỳ',
+  minutes: 'Thời lượng mỗi kỳ (phút)',
   daily: 'Lượt / ngày',
   tokens: 'Token / ngày',
 };
@@ -250,13 +251,18 @@ export default function AI() {
   for (const g of actual) counts.set(g.userId, (counts.get(g.userId) ?? 0) + g.total);
   const daily = new Map<string, number>();
   for (const g of actual) daily.set(g.day, (daily.get(g.day) ?? 0) + g.total);
+  const fmt = (value: number) => value.toLocaleString('vi-VN');
+  const timeline = Array.from({ length: Number(days) }, (_, index) => {
+    const day = new Date(Date.parse(today) - (Number(days) - index - 1) * 86400000).toISOString().slice(0, 10);
+    return { day, count: daily.get(day) ?? 0 };
+  });
   const bars = (items: [string, number][]) =>
     items.length ? (
       items.map(([key, n]) => (
         <div className="ins-bar" key={key}>
           <span>{people.get(key) ?? key}</span>
-          <progress value={n} max={Math.max(1, ...items.map((i) => i[1]))} />
-          <b>{n}</b>
+          <progress aria-label={people.get(key) ?? key} value={n} max={Math.max(1, ...items.map((i) => i[1]))} />
+          <b>{fmt(n)}</b>
         </div>
       ))
     ) : (
@@ -313,55 +319,15 @@ export default function AI() {
       )}
       {tab === 0 && (
         <>
-          <section className="panel ins-numbers">
-            {[
-              ['Lượt gọi mô hình', calls],
-              ['Bị chặn', sum(groups, 'calls') - calls],
-              ['Token vào', sum(actual, 'input')],
-              ['Token ra', sum(actual, 'output')],
-              ['Tổng token', sum(actual, 'total')],
-              ['Tỷ lệ thành công', calls ? Math.round((100 * success) / calls) + '%' : '—'],
-              [
-                'Ước tính (USD)',
-                actual.some((x) => x.cost !== null) ? sum(actual, 'cost').toFixed(5) : '—',
-              ],
-            ].map(([title, n]) => (
-              <div key={title}>
-                {title}
-                <strong>{n}</strong>
-              </div>
-            ))}
-          </section>
-          <section className="panel">
-            <h2>
-              {data.model} · {data.settings.enabled ? 'Đang bật' : 'Đã tắt'}
-            </h2>
-            <p>
-              Tạo mẫu{' '}
-              {sum(
-                actual.filter((g) => g.feature === 'form'),
-                'calls',
-              )}{' '}
-              lượt · Điền đơn{' '}
-              {sum(
-                actual.filter((g) => g.feature === 'fill'),
-                'calls',
-              )}{' '}
-              lượt ·{' '}
-              {sum(
-                groups.filter((g) => g.status === 'LIMIT'),
-                'calls',
-              )}{' '}
-              vượt hạn mức ·{' '}
-              {sum(
-                groups.filter((g) => g.status === 'DISABLED'),
-                'calls',
-              )}{' '}
-              khi AI tắt
-            </p>
+          <section className="panel ai-model">
+            <div className="ins-line">
+              <h2>{data.model}</h2>
+              <span className="tag">{data.settings.enabled ? 'Đang bật' : 'Đã tắt'}</span>
+              <button className="button" onClick={() => setTab(1)}>Xem cấu hình</button>
+            </div>
             {data.settings.budget > 0 && data.spent !== null ? (
               <>
-                <progress max={data.settings.budget} value={data.spent} />
+                <progress aria-label="Ngân sách đã dùng trong tháng" max={data.settings.budget} value={data.spent} />
                 <p>
                   {data.spent >= (data.settings.budget * data.settings.warning) / 100
                     ? 'Cảnh báo ngân sách · '
@@ -369,14 +335,37 @@ export default function AI() {
                   Tháng này {data.spent.toFixed(5)} / {data.settings.budget} USD
                 </p>
               </>
-            ) : (
-              <p>
-                Đặt đơn giá và ngân sách trong Cấu hình để theo dõi chi phí từ thời điểm thiết lập.
-              </p>
-            )}
+            ) : null}
           </section>
-          <div className="ins-grid">
-            <section className="panel">
+          <section className="panel ins-numbers">
+            {[
+              ['Lượt gọi', fmt(calls), 'Tạo mẫu ' + sum(actual.filter(g => g.feature === 'form'),'calls') + ' · Điền đơn ' + sum(actual.filter(g => g.feature === 'fill'),'calls')],
+              ['Tổng token', fmt(sum(actual,'total')), 'Vào ' + fmt(sum(actual,'input')) + ' · Ra ' + fmt(sum(actual,'output'))],
+              ['Tỷ lệ thành công', calls ? Math.round(100 * success / calls) + '%' : '—', calls ? fmt(success) + ' / ' + fmt(calls) + ' lượt gọi' : 'Chưa có lượt gọi'],
+              ['Bị chặn', fmt(sum(groups,'calls') - calls), 'Vượt hạn mức ' + sum(groups.filter(g=>g.status==='LIMIT'),'calls') + ' · AI tắt ' + sum(groups.filter(g=>g.status==='DISABLED'),'calls')],
+            ].map(([title,n,hint]) => <div key={title}>{title}<strong>{n}</strong><small>{hint}</small></div>)}
+          </section>
+          <TokenChart timeline={timeline} input={sum(actual,'input')} output={sum(actual,'output')} calls={calls} />
+          {!!calls && (
+            <div className="ins-grid">
+              <section className="panel">
+                <details open><summary>Xem số liệu từng ngày</summary><div className="table-scroll"><table>
+                  <thead><tr><th>Ngày</th><th>Token</th></tr></thead>
+                  <tbody>{timeline.map(d=><tr key={d.day}><td>{d.day.split('-').reverse().join('/')}</td><td>{fmt(d.count)}</td></tr>)}</tbody>
+                </table></div></details>
+              </section>
+              <section className="panel">
+                <h2>Nhân viên dùng nhiều token nhất</h2>
+                {bars([...counts].sort((a,b)=>b[1]-a[1]).slice(0,10))}
+              </section>
+            </div>
+          )}
+          <section className="panel ins-line">
+            {actual.some(g=>g.cost !== null) ? <b>Chi phí ước tính trong kỳ · {sum(actual,'cost').toFixed(5)} USD</b> :
+              <span>{data.settings.inputPrice || data.settings.outputPrice ? 'Chưa có chi phí trong kỳ.' : 'Chưa thiết lập đơn giá. Chi phí được tính từ khi có đơn giá.'}</span>}
+            <button className="button" onClick={()=>setTab(1)}>Đơn giá và ngân sách</button>
+          </section>
+          {!!(calls || data.feedback?.length) && <section className="panel">
               <h2>Phản hồi trong kỳ</h2>
               {['form', 'fill'].map((k) => {
                 const count = (a: string) =>
@@ -388,21 +377,8 @@ export default function AI() {
                   </p>
                 );
               })}
-              <h2>Người dùng nhiều token nhất</h2>
-              {bars([...counts].sort((a, b) => b[1] - a[1]).slice(0, 10))}
-            </section>
-            <section className="panel">
-              <h2>Token theo ngày</h2>
-              {bars(
-                [...daily]
-                  .sort()
-                  .reverse()
-                  .map(([day, count]) => [day.split('-').reverse().join('/'), count]),
-              )}
-            </section>
-          </div>
-
-          <section className="panel">
+          </section>}
+          {!!calls && <section className="panel">
             <h2>Sử dụng hôm nay</h2>
             {todayUsage.size ? (
               <div className="table-scroll">
@@ -443,7 +419,7 @@ export default function AI() {
             ) : (
               <p>Chưa có lượt gọi hôm nay.</p>
             )}
-          </section>
+          </section>}
         </>
       )}
       {(tab === 1 || tab === 2) && (
@@ -482,7 +458,7 @@ export default function AI() {
                 </p>
                 <h2>Giới hạn theo chức năng và chi phí</h2>
                 <p>
-                  Mỗi kỳ dùng số phút ở trên. Giới hạn đầu ra tối đa 8.192 token cho tạo mẫu và
+                  Mỗi kỳ kéo dài {config.minutes || 0} phút. Giới hạn đầu ra tối đa 8.192 token cho tạo mẫu và
                   2.048 cho điền đơn.
                 </p>
                 <details>
@@ -534,6 +510,7 @@ export default function AI() {
             ) : (
               <>
                 <h2>Hạn mức theo nhân viên hoặc vai trò</h2>
+                <p><b>Mặc định</b> · {config.limit} lượt trong {config.minutes} phút · {config.daily} lượt/ngày · {fmt(config.tokens)} token/ngày</p>
                 <p>
                   Ưu tiên nhân viên, sau đó vai trò, cuối cùng là mặc định. Nếu có nhiều vai trò,
                   mọi giới hạn tương ứng đều áp dụng. Giới hạn theo chức năng vẫn có hiệu lực.
@@ -628,7 +605,7 @@ export default function AI() {
                 })}
               </>
             )}
-            <div className="ins-line">
+            {draft && <div className="ins-line ai-save">
               <button className="button primary" disabled={!draft}>
                 Lưu cấu hình
               </button>
@@ -645,7 +622,7 @@ export default function AI() {
                 Hủy thay đổi
               </button>
               {draft && <span>Chưa lưu</span>}
-            </div>
+            </div>}
           </fieldset>
         </form>
       )}
@@ -656,12 +633,12 @@ export default function AI() {
               <thead>
                 <tr>
                   {[
-                    'Thời gian',
+                    'Thời điểm',
                     'Nhân viên',
                     'Chức năng',
                     'Token vào / ra',
                     'Tổng',
-                    'Thời gian (ms)',
+                    'Thời lượng (ms)',
                     'Kết quả',
                   ].map((h) => (
                     <th key={h}>{h}</th>
@@ -693,8 +670,8 @@ export default function AI() {
               </tbody>
             </table>
           </div>
-          {!data.logs.length && <p>Chưa có lượt sử dụng.</p>}
-          <Pagination page={page} pageSize={25} total={sum(groups, 'calls')} onChange={setPage} />
+          {!data.logs.length && <p>Chưa có lượt sử dụng trong kỳ này. Hãy thử chọn khoảng thời gian khác.</p>}
+          {sum(groups,'calls') > 25 && <Pagination page={page} pageSize={25} total={sum(groups, 'calls')} onChange={setPage} />}
         </section>
       )}
     </div>

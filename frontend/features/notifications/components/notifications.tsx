@@ -268,6 +268,7 @@ export function Notifications() {
                         {!item.read_at && <span className="notice-unread-label">Chưa đọc</span>}
                       </span>
                       <span className="notice-message">{item.message}</span>
+                      {item.due_at && <span className="tag">Hạn xử lý · {fmtDate(item.due_at,true)}</span>}
                       <time dateTime={item.created_at}>{fmtDate(item.created_at, true)}</time>
                     </span>
                     {(item.request_id || item.form_template_id) && (

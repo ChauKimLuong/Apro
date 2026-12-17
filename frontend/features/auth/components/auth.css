@@ -558,3 +558,6 @@
     padding: 18px;
   }
 }
+
+.auth-skip:not(:focus) {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.auth-skip:focus {display:inline-block;background:white;color:#153769;padding:10px 14px;border-radius:12px}

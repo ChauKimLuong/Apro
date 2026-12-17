@@ -232,7 +232,8 @@ export function Workflows() {
       const w = id.startsWith('new:') && row ? await createWorkflow(row) : await loadWorkflow(id);
       if (dirty && selected) removeEditorDraft(draftPrefix + selected.id);
       load(w, true);
-      inspect('step');
+      setInspector('step');
+      setPropertiesOpen(w.status === 'DRAFT' && can(actor, 'WORKFLOW_UPDATE'));
       setSender('');
       setData({});
       clearSimulation();

@@ -151,7 +151,7 @@ export function People() {
     </>
   );
   return (
-    <section className="directory-page workspace-list" aria-label="Nhân sự và phân công">
+    <section className="directory-page workspace-list people-directory" aria-label="Nhân sự và phân công">
       <h1 className="sr-only">Nhân sự & phân công</h1>
       <ErrorBox message={people.error || directory.error || action.error} />
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhân sự">
@@ -522,7 +522,7 @@ export function People() {
             </div>
             {(selected.status === 'ACTIVE' || actor.permissions.USER_UPDATE?.includes('ORGANIZATION')) && (
               <details className="people-access">
-                <summary>Tài khoản và đăng nhập</summary>
+                <summary>Tài khoản và bảo mật</summary>
             {actor.permissions.USER_UPDATE?.includes('ORGANIZATION')&&<button className="button" disabled={action.busy} onClick={async()=>{if(await confirm('Gửi mã đặt lại mật khẩu?',selected.email))await action.run(async()=>{await api('auth/forgot-password','POST',{email:selected.email})},'Đã yêu cầu gửi mã đến email nhân viên.')}}>Gửi mã đặt lại mật khẩu</button>}
                 {selected.status === 'ACTIVE' && <>
                 <p>

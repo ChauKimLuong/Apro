@@ -186,7 +186,7 @@ export function WorkflowLibrary({
                   </CatalogCardCanopy>
                   <h2 tabIndex={0} title={item.name}>{item.name}</h2>
                   <p className="workflow-catalog-facts">
-                    Mẫu v{item.template_version} · {item.status==='DRAFT'?'Bản nháp':'Quy trình v'+item.published_version} · {steps.length} bước
+                    Mẫu v{item.template_version} · {item.status==='DRAFT'?'Bản nháp':'Quy trình v'+item.published_version} · {steps.length} bước{steps.some(s=>s.when) && ` · ${steps.filter(s=>s.when).length} bước có điều kiện`}
                   </p>
                   {steps.length ? (
                     <WorkflowStepStrip steps={steps} />

@@ -3,6 +3,7 @@ export type NotificationItem = {
   type: string;
   title: string;
   message: string;
+  due_at?: string | null;
   created_at: string;
   read_at: string | null;
   request_id: string | null;

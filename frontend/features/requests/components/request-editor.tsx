@@ -276,7 +276,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     updateValues(updates);
     closeAi();
   }
-  type Plan={duplicate:boolean,valid:boolean,steps:{id:string,name:string,error:string|null,condition:{matched:boolean},assignees:{name:string}[]}[]};
+  type Plan={duplicate:boolean,valid:boolean,steps:{id:string,name:string,error:string|null,condition:{matched:boolean,missing?:string[]},assignees:{name:string}[]}[]};
   const [routePlan,setRoutePlan]=useState<{key:string,plan?:Plan}>();
   const key=JSON.stringify({id:aiTemplateId,requesterAssignmentId:actor.assignmentId,values});
   const ready=!!aiTemplateId&&(draft?.canSubmit??selected?.canSubmitRequest??false);
@@ -567,7 +567,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
               {pendingPreview&&<p role="status">Đang kiểm tra luồng duyệt và đơn trùng…</p>}
               {plan?.duplicate&&<p role="alert">Bạn đã có một đơn cùng nội dung đang chờ duyệt.</p>}
               {ready&&routePlan?.key===key&&!plan&&<p role="status">Chưa thể tính các bước dự kiến.</p>}
-              {plan?plan.steps.map(step=><Step key={step.id} title={step.name} description={step.error ? (step.error.includes('chưa có quản lý trực tiếp') ? 'Bạn chưa có quản lý trực tiếp. Hãy lưu nháp và liên hệ nhân sự để cập nhật phân công trước khi gửi.' : step.error.replace(/^Quy tắc \d+ · /g,'')) : (!step.condition.matched?'Bỏ qua theo điều kiện':step.assignees.map(a=>a.name).join(', ')||'Chưa xác định người duyệt')}/>):!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
+              {plan?plan.steps.map(step=><Step key={step.id} title={step.name} description={step.condition.missing?.length ? 'Chờ nhập ' + step.condition.missing.map(key=>key==='@leaveDays'?'ngày nghỉ':fields.find(f=>f.key===key)?.label || 'thông tin điều kiện').join(', ') : step.error ? (step.error.includes('chưa có quản lý trực tiếp') ? 'Bạn chưa có quản lý trực tiếp. Hãy lưu nháp và liên hệ nhân sự để cập nhật phân công trước khi gửi.' : step.error.replace(/^Quy tắc \d+ · /g,'')) : (!step.condition.matched?'Bỏ qua vì không thỏa điều kiện':step.assignees.map(a=>a.name).join(', ')||'Chưa xác định người duyệt')}/>):!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
                 <Step key={i} title={step.name} description={step.conditional ? 'Có thể bỏ qua theo điều kiện' : 'Bước bắt buộc'} />
               ) : <Step title="Chờ phê duyệt" description={approver} />}
               <Step title="Nhận kết quả" />

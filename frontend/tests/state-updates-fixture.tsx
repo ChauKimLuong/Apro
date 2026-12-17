@@ -252,7 +252,7 @@ async function exercise() {
     return exerciseOptimization();
   if (scenario === 'notifications') {
     await until(() => document.querySelectorAll('.notice-row').length === 1);
-    const status = () => document.querySelector('.request-detail-status')?.textContent;
+    const status = () => document.querySelector('.detail-top-status')?.textContent;
     await until(() => !!status()?.includes('Chờ phê duyệt'));
     if (document.querySelector('.request-detail-tabs')?.textContent?.includes('Trao đổi')) throw Error('Discussion tab still visible');
     const initialReads = notificationReads;
@@ -316,8 +316,9 @@ async function exercise() {
     await wait();
     return { scenario, hiddenBefore, shownAfterGrant, hiddenAfterRevoke: !nav() };
   }
-  await until(() => !!document.querySelector('.wf-simulate'));
-  document.querySelector<HTMLButtonElement>('.wf-simulate')!.click();
+  const simulate = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Mô phỏng');
+  await until(() => !!simulate(), 'simulation tab');
+  simulate()!.click();
   await wait();
   const panel = document.querySelector('[data-inspector-panel="simulation"]')!;
   const sender = panel.querySelector('select')!;

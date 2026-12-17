@@ -65,6 +65,7 @@ function download(rows: Row[]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 export default function Stats() {
+  const [expanded, setExpanded] = useState(false);
   const [start, a] = useState(''),
     [end, b] = useState(''),
     [unit, c] = useState(''),
@@ -156,17 +157,34 @@ export default function Stats() {
               </div>
             ))}
           </section>
-          <details className="panel">
-            <summary>Lượt gửi theo tháng · tất cả mẫu trong kỳ</summary>
+          <div className="ins-grid">
+          <section className="panel">
+            <h2>Lượt gửi theo tháng</h2>
+            <p>Tất cả biểu mẫu theo thời gian và đơn vị đã chọn · Tối đa 12 tháng</p>
             {trend.map((r) => (
               <div className="ins-bar" key={r.month}>
                 <span>{r.month.split('-').reverse().join('/')}</span>
-                <progress value={r.uses} max={Math.max(...trend.map((t) => t.uses), 1)} />
+                <progress aria-label={r.month} value={r.uses} max={Math.max(...trend.map((t) => t.uses), 1)} />
                 <b>{r.uses}</b>
               </div>
             ))}
             {!trend.length && <p>Chưa có lượt gửi.</p>}
-          </details>
+          </section>
+          <section className="panel">
+            <h2>{sort === 'people' ? 'Nhiều người gửi nhất' : 'Nhiều lượt gửi nhất'}</h2>
+            <p>Theo bộ lọc của bảng kết quả bên dưới</p>
+            {top.slice(0,expanded ? 10 : 5).map(r => {
+              const count = sort === 'people' ? r.people : r.uses;
+              return <div className="ins-bar" key={r.name}>
+                <span>{r.name}</span>
+                <progress aria-label={r.name} value={count} max={Math.max(1,sort === 'people' ? top[0].people : top[0].uses)} />
+                <b>{count}</b>
+              </div>
+            })}
+            {!top.length && <p>Chưa có lượt gửi phù hợp.</p>}
+            {top.length>5 && <button type="button" className="button small-button" style={{marginTop:14}} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'Thu gọn':'Xem '+top.length+' mẫu'}</button>}
+          </section>
+          </div>
           <section className="panel">
             <h2>
               Kết quả theo biểu mẫu · {rows.length} / {report.rows.length}
@@ -242,25 +260,6 @@ export default function Stats() {
             </div>
             {!rows.length && <p>Không có biểu mẫu phù hợp.</p>}
           </section>
-          {!!rows.length && (
-            <div className="ins-grid">
-              {[
-                top.map((r) => ({ label: r.name, value: sort === 'people' ? r.people : r.uses })),
-              ].map((bars, i) => (
-                <section className="panel" key={i}>
-                  <h2>{sort === 'people' ? 'Top 10 theo số người gửi' : 'Top 10 theo lượt gửi'}</h2>
-                  {bars.map((r, j) => (
-                    <div className="ins-bar" key={j}>
-                      <span>{r.label}</span>
-                      <progress value={r.value} max={Math.max(...bars.map((b) => b.value), 1)} />
-                      <b>{r.value}</b>
-                    </div>
-                  ))}
-                  {!bars.length && <p>Chưa có lượt gửi.</p>}
-                </section>
-              ))}
-            </div>
-          )}
         </>
       )}
     </div>

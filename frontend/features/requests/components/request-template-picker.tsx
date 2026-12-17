@@ -206,7 +206,7 @@ export function RequestTemplatePicker({
                             </small>
                           )}
                           {template.description && (
-                            <span className="request-template-description">
+                            <span className="request-template-description" title={template.description}>
                               {template.description}
                             </span>
                           )}

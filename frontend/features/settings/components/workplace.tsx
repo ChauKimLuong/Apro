@@ -1,4 +1,5 @@
 'use client';
+import './account-tools.css';
 import { useState } from 'react';
 import { DatePicker } from '@/components/shared/date-picker';
 import { useSession } from '@/features/auth/hooks/use-session';
@@ -44,7 +45,7 @@ function Editor() {
   const days = calendar ?? p;
   return (
     <section className="policy-editor">
-      <h2 className="sr-only">Lịch làm việc và lưu trữ</h2>
+      <h2>Lịch làm việc và lưu trữ</h2>
       <form
         className="policy-fields"
         onSubmit={(e) => {
@@ -148,6 +149,7 @@ function Editor() {
           </label>
         ))}
         <ErrorBox message={hours || action.error} />
+        <p className="helper">Thay đổi chính sách sẽ áp dụng cho toàn công ty.</p>
         <button className="button primary" disabled={action.busy || !!hours}>
           Lưu chính sách
         </button>

@@ -143,6 +143,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <ArrowLeft size={18} aria-hidden="true" />
           {source === 'inbox' ? 'Về hộp phê duyệt' : 'Về yêu cầu của tôi'}
         </Link>
+        {!r.blocked && <span className="detail-top-status"><Badge status={r.status}/></span>}
         <PageHeader
           eyebrow={r.request_code ? undefined : 'BẢN NHÁP'}
           title={r.form_name}
@@ -237,7 +238,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               content: r.instance ? (
                 <WorkflowProgress request={r} />
               ) : r.taskId && r.tasks.length ? (
-                <div className="panel panel-pad"><h2>Vòng {r.submissionRound} · Bước {r.tasks[0].step_index}</h2>
+                <div className="panel panel-pad"><h2>Bước của bạn · Vòng {r.submissionRound} · Bước {r.tasks[0].step_index}</h2>
                   <p>{r.tasks[0].step_name} · {r.approver_name}</p>
                   {r.tasks[0].delegatedBy && <p>Theo ủy quyền của {r.tasks[0].delegatedBy}</p>}
                   <Badge status={r.tasks[0].status}/>
@@ -268,7 +269,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             },
             {
               id: 'collaboration',
-              label: 'Tệp đính kèm ('+(r.attachments?.length ?? 0)+')',
+              label: r.attachments?.length ? 'Tệp đính kèm ('+r.attachments.length+')' : 'Không có tệp',
               content: attachments.render(r, resource.reload),
             },
             {
@@ -305,11 +306,12 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">
               <h2>Thông tin yêu cầu</h2>
-              {!r.blocked && <Badge status={r.status} />}
+
             </div>
             {reviewer && r.status === 'PENDING' && (
               <div className="request-detail-decisions">
-                <h3>Xử lý yêu cầu</h3>
+                <h3>Bước của bạn</h3>
+                <p className="helper">Người gửi · {r.requester_name}</p>
                 {task.delegatedBy && <p className="info-banner">Bạn đang xử lý thay {task.delegatedBy}. Quyết định sẽ được ghi nhận dưới tên bạn.</p>}
                 <p className="helper">
                   {task.step_name}

@@ -47,6 +47,7 @@ export function Login({
               Chọn mẫu, gửi yêu cầu và theo dõi từng bước phê duyệt. Khi cần bổ sung, bạn có thể sửa
               và gửi lại ngay trên Apro.
             </p>
+            <a href="#login-email" className="auth-skip">Đến phần đăng nhập</a>
             <a href="#quy-trinh">
               Xem cách Apro hoạt động <span aria-hidden="true">↓</span>
             </a>
@@ -112,7 +113,7 @@ export function Login({
         )}
         <label className="field-label">
           Email công việc
-          <input
+          <input id="login-email"
             type="email"
             required
             value={email}
