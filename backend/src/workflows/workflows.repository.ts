@@ -282,6 +282,13 @@ export class WorkflowsRepository {
         const fields = workflowConditionFields(workflow.templateRevision);
         const steps = [];
         for (const step of workflow.steps) {
+          // Only disclose missing field keys for the sender's preview, never rule values.
+          const parsed = preview && step.conditions !== null
+            ? readWorkflowConditions(step.conditions, fields) : null;
+          const missing = parsed?.kind === 'valid'
+            ? [...new Set(parsed.conditions.map(c => c.fieldKey).filter(key =>
+                input.values[key] == null || input.values[key] === ''))]
+            : [];
           const result = evaluateWorkflowConditions(
             step.conditions,
             step.conditionMode,
@@ -320,7 +327,7 @@ export class WorkflowsRepository {
             name: step.name,
             error,
             assignees,
-            condition: { matched, conditions: [] },
+            condition: { matched, conditions: [], ...(missing.length && !matched ? { missing } : {}) },
           });
         }
         return {
