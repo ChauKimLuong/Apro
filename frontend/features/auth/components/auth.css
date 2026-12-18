@@ -117,33 +117,50 @@
 .auth-intro {
   position: relative;
   z-index: 2;
+  display: grid;
+  justify-items: start;
+  gap: 20px;
   width: 80%;
-  padding-block: 120px 80px;
+  padding-block: 104px 64px;
   color: white;
 }
 .auth-intro h2 {
   margin: 0;
-  font: 750 clamp(34px, 3.65vw, 64px)/1.2 var(--font-display);
-  letter-spacing: -0.04em;
+  font: 700 clamp(28px, 3.35vw, 58px)/1.12 var(--font-display);
+  letter-spacing: -0.035em;
   color: inherit;
 }
+.auth-intro h2 span {
+  display: block;
+  color: #c1e2ff;
+}
 .auth-intro p {
-  font-size: clamp(16px, 1.35vw, 19px);
-  line-height: 1.65;
-  max-width: 450px;
-  margin: 24px 0 30px;
+  max-width: 42ch;
+  margin: 0;
+  color: #eef6ff;
+  font-size: clamp(15px, 1.2vw, 17px);
+  line-height: 1.7;
+  text-wrap: pretty;
 }
 .auth-intro a {
   display: inline-flex;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
   min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  background: #eaf4ff;
+  color: #123861;
+  font-size: 14px;
   font-weight: 600;
-  color: white;
-  border-bottom: 1px solid #ffffff99;
+  text-decoration: none;
+  transition: background 160ms ease;
+}
+.auth-intro a svg {
+  flex-shrink: 0;
 }
 .auth-intro a:hover {
-  border-color: white;
+  background: white;
 }
 .auth-intro a:focus-visible {
   outline: 2px solid white;
@@ -164,6 +181,15 @@
 }
 @media (max-width: 680px) {
   .auth-intro {
+    align-self: end;
+    gap: 14px;
+    width: calc(100% - 40px);
+    padding-block: 70px 20px;
+  }
+  .auth-intro h2 {
+    font-size: clamp(24px, 6vw, 32px);
+  }
+  .auth-intro p {
     display: none;
   }
 }
