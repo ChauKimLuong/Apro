@@ -20,7 +20,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 import { normalizeSearchText } from '@/lib/format/search-text';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   TbAdjustmentsHorizontal,
   TbAlertTriangle,
@@ -32,7 +32,9 @@ import {
   TbFilePlus,
   TbHistory,
   TbPencil,
+  TbPlus,
   TbRefresh,
+  TbShieldLock,
   TbSparkles,
   TbTrash,
   TbUserShield,
@@ -204,6 +206,15 @@ function statusTone(status: string): 'is-online' | 'is-warning' | 'is-danger' | 
   return 'is-danger';
 }
 
+function overrideValidity(until: string, today: string, enabled: boolean) {
+  if (!enabled) return { label: 'Tắt AI', tone: 'is-danger' as const };
+  if (!until) return { label: 'Hiệu lực', tone: 'is-online' as const };
+  if (until < today) return { label: 'Hết hạn', tone: 'is-muted' as const };
+  const diff = Math.ceil((Date.parse(until) - Date.parse(today)) / 86_400_000);
+  if (diff <= 7) return { label: `Còn ${diff} ngày`, tone: 'is-warning' as const };
+  return { label: 'Hiệu lực', tone: 'is-online' as const };
+}
+
 function UnitFields<T extends Record<string, unknown>>({
   prefix,
   obj,
@@ -252,91 +263,195 @@ function UnitFields<T extends Record<string, unknown>>({
   );
 }
 
-function QuotaPicker({
-  options,
-  term,
-  setTerm,
-  label,
-  add,
+function quotaLabel(kind: Rule['kind']) {
+  return kind === 'user' ? 'Nhân viên' : 'Vai trò';
+}
+
+function QuotaEditor({
+  initial,
+  defaults,
+  users,
+  roles,
+  overrides,
+  busy,
+  error,
+  onSave,
+  onClose,
 }: {
-  options: [string, string][];
-  term: string;
-  setTerm: (value: string) => void;
-  label: string;
-  add: (id: string) => void;
+  initial: Rule | null;
+  defaults: Base;
+  users: Report['users'];
+  roles: Report['roles'];
+  overrides: Rule[];
+  busy: boolean;
+  error: string;
+  onSave: (rule: Rule) => void | Promise<void>;
+  onClose: () => void;
 }) {
-  const [open, show] = useState(false);
-  const [index, highlight] = useState(-1);
-  const close = () => {
-    show(false);
-    highlight(-1);
-  };
-  const choose = (id: string) => {
-    close();
-    add(id);
-  };
+  const { limit, minutes, daily, tokens } = defaults;
+  const [rule, setRule] = useState<Rule>(
+    () => initial ?? { kind: 'user', id: '', until: '', enabled: true, limit, minutes, daily, tokens },
+  );
+  const [term, setTerm] = useState('');
+  const [selectionRequired, setSelectionRequired] = useState(false);
+  const queryWords = normalizeSearchText(term).split(' ').filter(Boolean);
+  const targets = rule.kind === 'user'
+    ? users.map((user) => ({
+        id: user.id,
+        name: user.fullName,
+        detail: [user.employeeCode, user.unitName].filter(Boolean).join(' · '),
+      }))
+    : roles.map((role) => ({ ...role, detail: '' }));
+  const used = new Set(overrides.filter((item) => item.kind === rule.kind).map((item) => item.id));
+  const selected = targets.find(({ id }) => id === rule.id);
+  const options = targets.filter(({ id, name, detail }) => {
+    if (used.has(id)) return false;
+    const searchable = normalizeSearchText(name + ' ' + detail);
+    return queryWords.every((word) => searchable.includes(word));
+  });
+
   return (
-    <div className="quota-picker">
-      <label htmlFor="quota-term">{label}</label>
-      <input
-        id="quota-term"
-        type="search"
-        role="combobox"
-        autoComplete="off"
-        aria-expanded={open}
-        placeholder="Tìm và chọn để thêm hạn mức"
-        aria-controls="quota-options"
-        aria-autocomplete="list"
-        aria-activedescendant={open && options[index] ? 'quota-' + index : undefined}
-        value={term}
-        onFocus={() => show(true)}
-        onClick={() => show(true)}
-        onBlur={close}
-        onChange={(e) => {
-          highlight(-1);
-          setTerm(e.target.value);
-          show(true);
+    <Modal className="ai-quota-modal" title={initial ? 'Chỉnh sửa hạn mức riêng' : 'Thêm hạn mức riêng'} onClose={() => { if (!busy) onClose(); }}>
+      <form
+        className="directory-dialog-form ai-quota-editor"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!rule.id) {
+            setSelectionRequired(true);
+            return;
+          }
+          void onSave(rule);
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
-          }
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            if (open && options[index]) choose(options[index][0]);
-          }
-          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
-            e.preventDefault();
-            show(true);
-            const next =
-              index < 0
-                ? e.key === 'ArrowDown'
-                  ? 0
-                  : options.length - 1
-                : (index + options.length + (e.key === 'ArrowDown' ? 1 : -1)) % options.length;
-            highlight(next);
-            requestAnimationFrame(() =>
-              document.getElementById('quota-' + next)?.scrollIntoView({ block: 'nearest' }),
-            );
-          }
-        }}
-      />
-      <div role="listbox" aria-label={label} id="quota-options" hidden={!open || !options.length}>
-        {options.map(([id, name], i) => (
-          <div
-            key={id}
-            role="option"
-            aria-selected={index === i}
-            id={'quota-' + i}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => choose(id)}
-          >
-            {name}
+      >
+        <ErrorBox message={error} />
+        <fieldset disabled={busy} className="ai-quota-fieldset">
+        <div className="ai-quota-editor-body">
+          {initial ? (
+            <div className="ai-quota-selected">
+              {rule.kind === 'user' ? (
+                <Avatar small id={rule.id} name={selected?.name ?? rule.id} />
+              ) : (
+                <span className="usage-role-avatar" aria-hidden="true">
+                  <TbShieldLock size={16} />
+                </span>
+              )}
+              <div className="ai-quota-selected-info">
+                <strong>{selected?.name ?? 'Đối tượng không còn trong danh mục'}</strong>
+                <span>{selected?.detail || quotaLabel(rule.kind)}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="ai-quota-target">
+              <div className="ai-quota-target-bar">
+                <div className="usage-segmented ai-quota-kind" role="group" aria-label="Loại đối tượng">
+                  {(['user', 'role'] as const).map((kind) => (
+                    <button
+                      type="button"
+                      key={kind}
+                      aria-pressed={rule.kind === kind}
+                      onClick={() => {
+                        if (kind === rule.kind) return;
+                        setRule({ ...rule, kind, id: '' });
+                        setTerm('');
+                        setSelectionRequired(false);
+                      }}
+                    >
+                      {quotaLabel(kind)}
+                    </button>
+                  ))}
+                </div>
+                <Search
+                  label={rule.kind === 'user' ? 'Tìm nhân viên' : 'Tìm vai trò'}
+                  placeholder={rule.kind === 'user' ? 'Tên, mã nhân viên hoặc đơn vị…' : 'Tên vai trò…'}
+                  value={term}
+                  onChange={setTerm}
+                />
+              </div>
+              <fieldset className="ai-quota-options">
+                <legend className="sr-only">Chọn {quotaLabel(rule.kind).toLocaleLowerCase('vi')}</legend>
+                {options.slice(0, 50).map((target) => (
+                  <label className="ai-quota-option" key={target.id}>
+                    <input
+                      type="radio"
+                      name="quota-target"
+                      checked={target.id === rule.id}
+                      onChange={() => {
+                        setRule({ ...rule, id: target.id });
+                        setSelectionRequired(false);
+                      }}
+                    />
+                    <span>
+                      <strong>{target.name}</strong>
+                      {target.detail && <small>{target.detail}</small>}
+                    </span>
+                  </label>
+                ))}
+                {!options.length && (
+                  <p className="usage-inline-note">
+                    {term.trim() ? 'Không tìm thấy đối tượng có thể thêm.' : 'Không còn đối tượng có thể thêm.'}
+                  </p>
+                )}
+              </fieldset>
+              {options.length > 50 && (
+                <p className="usage-inline-note">
+                  Đang hiện 50/{numberFmt.format(options.length)} kết quả. Nhập thêm để thu hẹp danh sách.
+                </p>
+              )}
+              {selectionRequired && <ErrorBox message="Chọn một đối tượng trong danh sách." />}
+            </div>
+          )}
+
+          <div className="ai-quota-switch-row">
+            <div>
+              <strong>Cho phép sử dụng AI</strong>
+              <p className="usage-inline-note">Tắt để chặn đối tượng này gọi AI.</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-label="Cho phép sử dụng AI"
+              aria-checked={rule.enabled}
+              className="usage-switch-btn"
+              onClick={() => setRule({ ...rule, enabled: !rule.enabled })}
+            >
+              <span className="usage-switch-thumb" />
+            </button>
           </div>
-        ))}
-      </div>
-    </div>
+
+          <div className={!rule.enabled ? 'is-dimmed' : undefined}>
+            <UnitFields prefix="quota-field" obj={rule} specs={baseSpecs} update={setRule} />
+          </div>
+
+          <div className="ai-quota-expiry">
+            <div>
+              <label htmlFor="quota-expiry">Hiệu lực đến</label>
+              <p className="usage-inline-note">Để trống nếu không giới hạn thời gian.</p>
+            </div>
+            <div className="ai-quota-expiry-control">
+              <DatePicker id="quota-expiry" value={rule.until} onChange={(until) => setRule({ ...rule, until })} />
+              {rule.until && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Xóa ngày hết hạn"
+                  title="Xóa ngày hết hạn"
+                  onClick={() => setRule({ ...rule, until: '' })}
+                >
+                  <TbX size={15} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        </fieldset>
+        <div className="modal-actions">
+          <button type="button" className="button" disabled={busy} onClick={onClose}>Hủy</button>
+          <button type="submit" className="button primary" disabled={busy}>
+            {busy ? 'Đang lưu…' : 'Lưu hạn mức'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -348,7 +463,7 @@ const rangePresets = [
 ];
 
 export function AiAdmin() {
-  const { notify } = useSession();
+  const { notify, confirm } = useSession();
   const [tab, setTab] = useState(0);
   const [days, setDays] = useState('30');
   const [page, setPage] = useState(1);
@@ -376,8 +491,12 @@ export function AiAdmin() {
   const [draft, setDraft] = useState<{ settings: Policy; revision: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState<'user' | 'role'>('user');
-  const [term, setTerm] = useState('');
+  const [quotaEditor, setQuotaEditor] = useState<{ initial: Rule | null } | null>(null);
+  const [quotaError, setQuotaError] = useState('');
+  const [quotaFilter, setQuotaFilter] = useState('');
+  const [quotaKindFilter, setQuotaKindFilter] = useState<'' | 'user' | 'role'>('');
+  const [quotaPage, setQuotaPage] = useState(1);
+  const quotaTrigger = useRef<HTMLButtonElement>(null);
 
   useUnsavedNavigation(() => Boolean(draft));
 
@@ -399,7 +518,7 @@ export function AiAdmin() {
   const tabItems = [
     { label: 'Tổng quan', icon: TbChartAreaLine, dirty: false },
     { label: 'Cấu hình', icon: TbAdjustmentsHorizontal, dirty: configChanges > 0 },
-    { label: 'Hạn mức riêng', icon: TbUserShield, dirty: Boolean(draft && JSON.stringify(config?.overrides) !== JSON.stringify(saved?.overrides)) },
+    { label: 'Hạn mức riêng', icon: TbUserShield, dirty: false },
     { label: 'Nhật ký', icon: TbHistory, dirty: false },
   ];
 
@@ -503,11 +622,20 @@ export function AiAdmin() {
     'calls',
   );
 
-  const people = new Map(data.users.map((u) => [u.id, `${u.fullName} · ${u.employeeCode}`]));
-  const options = [...(kind === 'user' ? people : roles)].filter(
-    ([id, name]) => !config.overrides.some((item) => item.id === id && item.kind === kind) &&
-      normalizeSearchText(name).includes(normalizeSearchText(term)),
+  const quotaRows = saved.overrides.map((rule) => {
+    const user = rule.kind === 'user' ? userMap.get(rule.id) : undefined;
+    const name = (rule.kind === 'user' ? user?.fullName : roles.get(rule.id)) ?? 'Đối tượng không còn trong danh mục';
+    const detail = [user?.employeeCode, user?.unitName].filter(Boolean).join(' · ');
+    const key = rule.kind + ':' + rule.id;
+    return { rule, name, detail, key };
+  }).filter(({ name, detail, rule }) =>
+    (!quotaKindFilter || rule.kind === quotaKindFilter) &&
+    normalizeSearchText(name + ' ' + detail + ' ' + quotaLabel(rule.kind)).includes(normalizeSearchText(quotaFilter)),
   );
+  const quotaPageSize = 10;
+  const currentQuotaPage = Math.min(quotaPage, Math.max(1, Math.ceil(quotaRows.length / quotaPageSize)));
+  const visibleQuotaRows = quotaRows.slice((currentQuotaPage - 1) * quotaPageSize, currentQuotaPage * quotaPageSize);
+  const hasQuotaFilters = Boolean(quotaFilter.trim() || quotaKindFilter);
 
   const nowVN = new Date(Date.now() + 7 * 3600000);
   const today = nowVN.toISOString().slice(0, 10);
@@ -594,6 +722,41 @@ export function AiAdmin() {
   const budgetBarWidth = budgetPct > 0 ? Math.min(100, Math.max(budgetPct, 0.8)) : 0;
 
   const logPage = logs.data;
+
+  function closeQuotaEditor() {
+    setQuotaEditor(null);
+    setQuotaError('');
+    requestAnimationFrame(() => quotaTrigger.current?.focus());
+  }
+
+  async function persistOverrides(nextOverrides: Rule[], successMessage: string, fromModal = false) {
+    if (!data || !saved || busy) return false;
+    setBusy(true);
+    if (fromModal) setQuotaError('');
+    else setError('');
+    try {
+      const nextSaved: Policy = { ...saved, strict: Boolean(saved.strict), overrides: nextOverrides };
+      const result = await api<{ revision: number }>('usage/ai', 'POST', {
+        revision: data.revision,
+        settings: nextSaved,
+      });
+      res.setData((previous) => previous && { ...previous, settings: nextSaved, revision: result.revision });
+      setDraft((previous) =>
+        previous
+          ? { revision: result.revision, settings: { ...previous.settings, overrides: nextOverrides } }
+          : null,
+      );
+      notify(successMessage);
+      return true;
+    } catch (err) {
+      const message = (err as Error).message;
+      if (fromModal) setQuotaError(message);
+      else setError(message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function showPricing() {
     setTab(1);
@@ -1047,104 +1210,236 @@ export function AiAdmin() {
       )}
 
       {tab === 2 && (
-        <form className="insights" onSubmit={submitSettings}>
-          <fieldset className="panel usage-config-fieldset" disabled={busy}>
-            <h2>Hạn mức theo nhân viên hoặc vai trò</h2>
-            <p>
-              Ưu tiên nhân viên, sau đó vai trò, cuối cùng là mặc định. Nếu có nhiều vai trò,
-              mọi giới hạn tương ứng đều áp dụng. Giới hạn theo chức năng vẫn có hiệu lực.
-            </p>
-            <div className="ins-line">
-              <label>
-                Đối tượng
-                <select
-                  value={kind}
-                  onChange={(e) => {
-                    setKind(e.target.value as typeof kind);
-                    setTerm('');
-                  }}
-                >
-                  <option value="user">Nhân viên</option>
-                  <option value="role">Vai trò</option>
-                </select>
-              </label>
-              <QuotaPicker
-                key={kind}
-                label={kind === 'user' ? 'Tìm theo tên hoặc mã' : 'Tìm theo tên vai trò'}
-                options={options}
-                term={term}
-                setTerm={setTerm}
-                add={(id) => {
-                  setTerm('');
-                  const { limit, minutes, daily, tokens } = config;
-                  change({
-                    ...config,
-                    overrides: [
-                      { kind, id, limit, minutes, daily, tokens, enabled: true, until: '' },
-                      ...config.overrides,
-                    ],
-                  });
+        <div className="usage-config-stack">
+          <div className="directory-toolbar" role="group" aria-label="Tìm và lọc hạn mức riêng">
+            <Search
+              size="large"
+              label="Tìm hạn mức riêng"
+              placeholder="Tìm theo tên, mã nhân viên, đơn vị hoặc vai trò…"
+              value={quotaFilter}
+              onChange={(value) => {
+                setQuotaFilter(value);
+                setQuotaPage(1);
+              }}
+            />
+            <FilterSelect
+              size="large"
+              label="Loại đối tượng"
+              value={quotaKindFilter}
+              onChange={(e) => {
+                setQuotaKindFilter(e.target.value as '' | 'user' | 'role');
+                setQuotaPage(1);
+              }}
+            >
+              <option value="">Tất cả đối tượng</option>
+              <option value="user">Nhân viên</option>
+              <option value="role">Vai trò</option>
+            </FilterSelect>
+            {hasQuotaFilters && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setQuotaFilter('');
+                  setQuotaKindFilter('');
+                  setQuotaPage(1);
                 }}
-              />
-            </div>
-            {!options.length && (
-              <p role="status">
-                {term.trim()
-                  ? kind === 'user'
-                    ? 'Không tìm thấy nhân viên có thể thêm.'
-                    : 'Không tìm thấy vai trò có thể thêm.'
-                  : 'Tất cả đối tượng đã có hạn mức riêng.'}
-              </p>
+              >
+                Xóa bộ lọc
+              </button>
             )}
-            {config.overrides.map((o, i) => {
-              const update = (v: Rule) =>
-                change({
-                  ...config,
-                  overrides: config.overrides.map((x, j) => (i === j ? v : x)),
-                });
-              const used = actual.filter((g) => g.day === today && g.userId === o.id);
-              return (
-                <section key={o.kind + o.id}>
-                  <hr />
-                  <h3>
-                    {(o.kind === 'user' ? people : roles).get(o.id) ??
-                      'Đối tượng không còn hoạt động'}
-                  </h3>
-                  {o.kind === 'user' && (
-                    <p>
-                      Hôm nay {sum(used, 'calls')} lượt · {sum(used, 'total')} token
-                    </p>
-                  )}
-                  <div className="ins-line">
-                    <label className="ins-toggle"><input type="checkbox" checked={o.enabled} onChange={(e) => update({ ...o, enabled: e.target.checked })} />Cho phép AI</label>
-                    <div className="report-date">
-                      <label htmlFor={'quota-until-' + i}>Áp dụng đến hết ngày</label>
-                      <DatePicker
-                        id={'quota-until-' + i}
-                        value={o.until}
-                        onChange={(until) => update({ ...o, until })}
-                      />
-                    </div>
+            <span className="directory-count" role="status">
+              {numberFmt.format(quotaRows.length)} hạn mức
+            </span>
+            <div className="toolbar-actions">
+              <HelpPopover label="Cách đặt hạn mức riêng">
+                Bấm Thêm hạn mức để cấu hình trong cửa sổ bật lên và lưu trực tiếp.
+                Hạn mức nhân viên được ưu tiên trước vai trò và cấu hình mặc định.
+              </HelpPopover>
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || saved.overrides.length >= 500}
+                onClick={(event) => {
+                  quotaTrigger.current = event.currentTarget;
+                  setQuotaError('');
+                  setQuotaEditor({ initial: null });
+                }}
+              >
+                <TbPlus size={18} aria-hidden="true" />
+                Thêm hạn mức
+              </button>
+            </div>
+          </div>
+
+          <section className="panel cloud-surface usage-table-card ai-quota-list" aria-label="Danh sách hạn mức riêng">
+            {visibleQuotaRows.length > 0 ? (
+              <>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Đối tượng</th>
+                        <th scope="col">Loại</th>
+                        <th scope="col" className="num">Hạn mức lượt</th>
+                        <th scope="col" className="num">Trần token</th>
+                        <th scope="col">Hiệu lực đến</th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col" className="num">
+                          <span className="sr-only">Thao tác</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleQuotaRows.map(({ rule, name, detail, key }) => {
+                        const validity = overrideValidity(rule.until, today, rule.enabled);
+                        return (
+                          <tr key={key}>
+                            <td>
+                              <div className="person-cell">
+                                {rule.kind === 'user' ? (
+                                  <Avatar small id={rule.id} name={name} />
+                                ) : (
+                                  <span className="usage-role-avatar" aria-hidden="true">
+                                    <TbShieldLock size={16} />
+                                  </span>
+                                )}
+                                <div className="person-meta">
+                                  <b>{name}</b>
+                                  {detail && <span className="subtext">{detail}</span>}
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="usage-pill is-muted">{quotaLabel(rule.kind)}</span>
+                            </td>
+                            <td className="num">
+                              <strong className="ai-quota-primary-val">{numberFmt.format(rule.daily)}/ngày</strong>
+                              <span className="subtext">
+                                {numberFmt.format(rule.limit)} lượt / {numberFmt.format(rule.minutes)} phút
+                              </span>
+                            </td>
+                            <td className="num usage-emp-muted">{compactToken(rule.tokens)}/ngày</td>
+                            <td className="usage-emp-muted">
+                              {rule.until ? rule.until.split('-').reverse().join('/') : 'Không giới hạn'}
+                            </td>
+                            <td>
+                              <div className="ai-quota-status">
+                                <span className={`usage-pill ${validity.tone}`}>
+                                  <span className="usage-dot" aria-hidden="true" />
+                                  {validity.label}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="num">
+                              <div className="ai-row-actions">
+                                <button
+                                  type="button"
+                                  className="icon-button"
+                                  disabled={busy}
+                                  aria-label={`Chỉnh sửa hạn mức của ${name}`}
+                                  title="Chỉnh sửa"
+                                  onClick={(event) => {
+                                    quotaTrigger.current = event.currentTarget;
+                                    setQuotaError('');
+                                    setQuotaEditor({ initial: rule });
+                                  }}
+                                >
+                                  <TbPencil size={17} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-button ai-row-delete"
+                                  disabled={busy}
+                                  aria-label={`Bỏ hạn mức của ${name}`}
+                                  title="Bỏ hạn mức"
+                                  onClick={async () => {
+                                    const ok = await confirm(
+                                      'Bỏ hạn mức riêng?',
+                                      `${name} sẽ quay về áp dụng hạn mức mặc định của hệ thống.`,
+                                    );
+                                    if (!ok) return;
+                                    await persistOverrides(
+                                      saved.overrides.filter((item) => item !== rule),
+                                      'Đã bỏ hạn mức riêng.',
+                                    );
+                                  }}
+                                >
+                                  <TbTrash size={17} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {quotaRows.length > quotaPageSize && (
+                  <Pagination
+                    page={currentQuotaPage}
+                    pageSize={quotaPageSize}
+                    total={quotaRows.length}
+                    onChange={setQuotaPage}
+                  />
+                )}
+              </>
+            ) : (
+              <Empty
+                title={hasQuotaFilters ? 'Không tìm thấy hạn mức phù hợp' : 'Chưa có hạn mức riêng'}
+                description={
+                  hasQuotaFilters
+                    ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+                    : 'Mọi nhân viên và vai trò hiện đang áp dụng hạn mức mặc định của hệ thống.'
+                }
+                action={
+                  !hasQuotaFilters ? (
                     <button
                       type="button"
-                      className="button"
-                      onClick={() =>
-                        change({
-                          ...config,
-                          overrides: config.overrides.filter((x) => o !== x),
-                        })
-                      }
+                      className="button primary"
+                      disabled={busy}
+                      onClick={(event) => {
+                        quotaTrigger.current = event.currentTarget;
+                        setQuotaError('');
+                        setQuotaEditor({ initial: null });
+                      }}
                     >
-                      Bỏ hạn mức riêng
+                      <TbPlus size={18} aria-hidden="true" />
+                      Thêm hạn mức
                     </button>
-                  </div>
-                  <UnitFields prefix={`ov-${i}`} obj={o} specs={baseSpecs} update={update} />
-                </section>
-              );
-            })}
-            {saveControls}
-          </fieldset>
-        </form>
+                  ) : undefined
+                }
+              />
+            )}
+          </section>
+        </div>
+      )}
+
+      {tab === 2 && quotaEditor && (
+        <QuotaEditor
+          initial={quotaEditor.initial}
+          defaults={saved}
+          users={data.users}
+          roles={data.roles}
+          overrides={saved.overrides}
+          busy={busy}
+          error={quotaError}
+          onClose={closeQuotaEditor}
+          onSave={async (rule) => {
+            const existing = quotaEditor.initial;
+            const keyMatches = (item: Rule) => item.kind === rule.kind && item.id === rule.id;
+            if (!existing && saved.overrides.some(keyMatches)) return;
+            const nextOverrides = existing
+              ? saved.overrides.map((item) => (keyMatches(item) ? rule : item))
+              : [rule, ...saved.overrides];
+            const ok = await persistOverrides(
+              nextOverrides,
+              existing ? 'Đã cập nhật hạn mức riêng.' : 'Đã thêm hạn mức riêng.',
+              true,
+            );
+            if (ok) closeQuotaEditor();
+          }}
+        />
       )}
 
       {/* ==================== TAB 3: NHẬT KÝ ==================== */}

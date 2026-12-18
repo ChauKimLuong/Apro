@@ -808,6 +808,253 @@ html[data-theme='dark'] .usage-switch-btn {
   flex-shrink: 0;
 }
 
+/* ==================== OVERRIDES & QUOTA PICKER ==================== */
+.usage-role-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cloud-accent);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.ai-quota-list th,
+.usage-ai-log th {
+  padding: 10px 18px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ai-quota-list td,
+.usage-ai-log td {
+  padding: 13px 18px;
+}
+
+.ai-quota-list .person-meta,
+.usage-ai-log .person-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ai-quota-list .person-meta b,
+.usage-ai-log .person-meta b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-quota-list .person-meta .subtext,
+.usage-ai-log .person-meta .subtext,
+.ai-quota-list td .subtext,
+.usage-ai-log td .subtext {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ai-quota-primary-val {
+  display: block;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ai-quota-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ai-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.ai-row-delete:hover:not(:disabled) {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 28%, var(--border));
+  background: color-mix(in srgb, var(--red) 8%, var(--surface));
+}
+
+.modal.ai-quota-modal {
+  max-width: 560px;
+}
+
+.ai-quota-editor {
+  display: grid;
+  gap: 0;
+}
+
+.ai-quota-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.ai-quota-editor-body,
+.ai-quota-target {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ai-quota-editor-body .usage-fields-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ai-quota-editor-body .is-dimmed {
+  opacity: 0.58;
+}
+
+.ai-quota-target-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-quota-target-bar .filter-search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.ai-quota-kind {
+  flex-shrink: 0;
+}
+
+.ai-quota-options {
+  display: grid;
+  max-height: 164px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  border: 1px solid var(--cloud-border);
+  border-radius: var(--cloud-control-radius);
+  background: var(--cloud-tint);
+}
+
+.ai-quota-options > p,
+.ai-quota-option {
+  padding: 9px 12px;
+}
+
+.ai-quota-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.ai-quota-option + .ai-quota-option {
+  border-top: 1px solid var(--cloud-border);
+}
+
+.ai-quota-option:is(:hover, :focus-within, :has(input:checked)) {
+  background: var(--cloud-accent);
+}
+
+.ai-quota-option :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ai-quota-option strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-quota-option small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ai-quota-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+
+.ai-quota-selected {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--cloud-border);
+  background: var(--cloud-tint);
+  border-radius: var(--cloud-control-radius);
+}
+
+.ai-quota-selected-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ai-quota-selected-info strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-quota-selected-info span {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ai-quota-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--cloud-border);
+  border-radius: var(--cloud-control-radius);
+  background: var(--cloud-tint);
+}
+
+.ai-quota-switch-row strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-quota-expiry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ai-quota-expiry label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-quota-expiry-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ==================== FLOATING SAVE PILL (ONLY WHEN DIRTY) ==================== */
 @keyframes float-dock-up {
   from {
@@ -1312,37 +1559,3 @@ html[data-theme='dark'] .usage-switch-btn {
 
 .insights .report-date {display:grid;gap:6px;flex:1 1 160px;min-width:0}
 .insights .report-date .date-picker-trigger {min-height:44px;border-radius:999px}
-
-.quota-picker {
-  position: relative;
-  flex: 2 1 280px;
-  min-width: 0;
-}
-.quota-picker input {
-  width: 100%;
-  margin-top: 6px;
-  border-radius: 999px;
-  min-height: 44px;
-  padding-inline: 14px;
-}
-#quota-options {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 6px);
-  inset-inline: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--cloud-shadow);
-  max-height: 240px;
-  overflow: auto;
-}
-#quota-options [role='option'] {
-  padding: 12px 16px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-#quota-options [role='option']:is(:hover, [aria-selected='true']) {
-  background: var(--cloud-tint);
-  color: var(--primary);
-}
