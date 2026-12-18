@@ -39,7 +39,7 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
 }) {
   const { actor } = useSession();
   const [search,setSearch]=useState('');
-  const topic=useSearchParams().get('topic');
+  const topic = useSearchParams().get('topic')?.replace(/^\//, '').replaceAll('/', '-');
   const query=normalizeSearchText(search.trim());
   const availableGroups = guideGroups.map(({ title, guides }) => ({
     title,
@@ -64,22 +64,25 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
             <div className="help-guide-group" key={group.title}>
               <h3>{group.title}</h3>
               <div className="help-guide-list">
-                {group.guides.map((guide) => (
-                  <details className="help-guide cloud-surface" id={'guide-'+guide.href.slice(1).replaceAll('/','-')} open={topic===guide.href || undefined} key={guide.title}>
-                    <summary>
-                      <span className="help-icon"><guide.icon size={20} aria-hidden="true" /></span>
-                      <span><strong>{guide.title}</strong><span className="help-guide-description">{guide.description}</span></span>
-                      <TbChevronDown className="help-chevron" size={18} aria-hidden="true" />
-                    </summary>
-                    <div className="help-guide-body">
-                      {['/requests', '/requests/new', '/forms', '/inbox'].includes(guide.href) &&
-                        <p>Gõ tên đơn có dấu hoặc không dấu, ví dụ “nghi phep” để tìm ĐƠN XIN NGHỈ PHÉP.</p>}
-                      <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-                      {guide.illustration && <HelpIllustration {...guide.illustration} />}
-                      <Link href={guide.href} className="help-action">{guide.action} <TbArrowRight size={16} aria-hidden="true" /></Link>
-                    </div>
-                  </details>
-                ))}
+                {group.guides.map((guide) => {
+                  const id = guide.id ?? guide.href.slice(1).replaceAll('/', '-');
+                  return (
+                    <details className="help-guide cloud-surface" id={'guide-' + id} open={topic === id || undefined} key={id}>
+                      <summary>
+                        <span className="help-icon"><guide.icon size={20} aria-hidden="true" /></span>
+                        <span><strong>{guide.title}</strong><span className="help-guide-description">{guide.description}</span></span>
+                        <TbChevronDown className="help-chevron" size={18} aria-hidden="true" />
+                      </summary>
+                      <div className="help-guide-body">
+                        {['/requests', '/requests/new', '/forms', '/inbox'].includes(guide.href) &&
+                          <p>Gõ tên đơn có dấu hoặc không dấu, ví dụ “nghi phep” để tìm ĐƠN XIN NGHỈ PHÉP.</p>}
+                        <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+                        {guide.illustration && <HelpIllustration {...guide.illustration} />}
+                        <Link href={guide.href} className="help-action">{guide.action} <TbArrowRight size={16} aria-hidden="true" /></Link>
+                      </div>
+                    </details>
+                  );
+                })}
               </div>
             </div>
           ))}

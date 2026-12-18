@@ -103,6 +103,25 @@
 .directory-results table {
   min-width: 760px;
 }
+.directory-table-hint {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+.directory-table-scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.directory-table-scroll[data-sticky-actions='true'] tr > :last-child {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+  padding-inline: 10px;
+  background: var(--surface);
+  box-shadow: -1px 0 var(--border);
+}
 .directory-results th {
   position: relative;
   padding-block: 15px;

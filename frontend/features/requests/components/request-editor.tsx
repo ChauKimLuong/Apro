@@ -170,8 +170,10 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     [recentIds, setRecentIds] = useState<string[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [aiScope, setAiScope] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState<Template | null>(null);
+  const [selectionError, setSelectionError] = useState('');
   const aiTrigger = useRef<HTMLButtonElement>(null);
-  const selection = useRef(0);
+  const templateRequest = useRef<AbortController | null>(null);
   const [previewDate] = useState(() => new Date().toISOString());
   const dirty = useRef(false),
     titleRef = useRef<HTMLHeadingElement>(null);
@@ -205,8 +207,9 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
   useEffect(() => {
     restoreDraft();
   }, [draft?.id]);
+  useEffect(() => () => templateRequest.current?.abort(), []);
   const chooseLinkedTemplate = useEffectEvent(() => {
-    if (draft || !forms.data) return;
+    if (draft || selected || !forms.data) return;
     const id = new URLSearchParams(window.location.search).get('template');
     const form = forms.data.find(
       (f) => f.id === id && f.status === 'ACTIVE',
@@ -217,39 +220,52 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     chooseLinkedTemplate();
   }, [forms.data]);
   async function choose(summary: Template) {
-    const version = ++selection.current;
-    await action.run(async () => {
-    const form = await loadActiveTemplate(summary.id);
-    if (version !== selection.current) return;
-    setSelected(form);
-    setFiles([]);
-    setErrors({});
+    templateRequest.current?.abort();
+    const controller = new AbortController();
+    templateRequest.current = controller;
+    setSelecting(summary);
+    setSelectionError('');
     action.setError('');
-    setRecoveredRequestId(null);
-    const prior = readRecentTemplates(recentKey);
-    const next = [
-      form.id,
-      ...(prior.length ? prior : recentIds).filter((id) => id !== form.id),
-    ].slice(0, 8);
-    setRecentIds(next);
     try {
-      localStorage.setItem(recentKey, JSON.stringify(next));
-    } catch {}
-    let copiedValues: FormData | null = null;
-    const copyKey = 'flowpilot:copy:' + actor.assignmentId;
-    try {
-      const copied = JSON.parse(sessionStorage.getItem(copyKey) ?? 'null');
-      if (copied?.templateId === form.id && isFormData(copied.formData)) {
-        copiedValues = copied.formData;
-        sessionStorage.removeItem(copyKey);
+      const form = await loadActiveTemplate(summary.id, controller.signal);
+      if (controller.signal.aborted) return;
+      setSelected(form);
+      setFiles([]);
+      setErrors({});
+      setRecoveredRequestId(null);
+      const prior = readRecentTemplates(recentKey);
+      const next = [
+        form.id,
+        ...(prior.length ? prior : recentIds).filter((id) => id !== form.id),
+      ].slice(0, 8);
+      setRecentIds(next);
+      try {
+        localStorage.setItem(recentKey, JSON.stringify(next));
+      } catch {}
+      let copiedValues: FormData | null = null;
+      const copyKey = 'flowpilot:copy:' + actor.assignmentId;
+      try {
+        const copied = JSON.parse(sessionStorage.getItem(copyKey) ?? 'null');
+        if (copied?.templateId === form.id && isFormData(copied.formData)) {
+          copiedValues = copied.formData;
+          sessionStorage.removeItem(copyKey);
+        }
+      } catch {}
+      const saved = copiedValues === null ? readRequestDraft(templateDraftKey(form)) : null;
+      const initial = copiedValues ?? saved ?? {};
+      setLocalSaved(saved !== null);
+      setValues(withRequesterDetails(form.fields, initial, actor));
+      dirty.current = Object.keys(initial).length > 0;
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setSelectionError(error instanceof Error ? error.message : 'Không mở được biểu mẫu.');
       }
-    } catch {}
-    const saved = copiedValues === null ? readRequestDraft(templateDraftKey(form)) : null;
-    const initial = copiedValues ?? saved ?? {};
-    setLocalSaved(saved !== null);
-    setValues(withRequesterDetails(form.fields, initial, actor));
-    dirty.current = Object.keys(initial).length > 0;
-    });
+    } finally {
+      if (!controller.signal.aborted) {
+        templateRequest.current = null;
+        setSelecting(null);
+      }
+    }
   }
   const editingLocked = action.busy || saveOperation.pendingSubmit || saveOperation.creationUnknown;
   function updateValues(updates: FormData) {
@@ -350,8 +366,11 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
         )}
         recentIds={recentIds}
         loading={forms.loading}
-        error={forms.error || action.error}
+        error={forms.error}
+        selecting={selecting}
+        selectionError={selectionError || action.error}
         canCreateForm={can(actor, 'FORM_CREATE')}
+        onRetry={forms.reload}
         onChoose={choose}
       />
     );

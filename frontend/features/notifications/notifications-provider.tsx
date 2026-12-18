@@ -10,6 +10,7 @@ import type { NotificationItem } from './types';
 
 type ApiNotification = {
   templateName?: string; requesterName?: string; dueAt?: string | null;
+  formTemplateId?: string | null;
   canOpenTask?:boolean; delegated?:boolean;
   id: string; type: string; title: string; message: string;
   createdAt: string; readAt: string | null; requestId: string | null; approvalTaskId: string | null;
@@ -27,7 +28,7 @@ type Resource = {
 const NotificationsContext = createContext<Resource | null>(null);
 
 export function NotificationsProvider({ children, seen }: { children: ReactNode; seen: Map<string, Set<string>> }) {
-  const { actor, refresh:refreshSession } = useSession();
+  const { actor, notify, refresh:refreshSession } = useSession();
   const syncInbox=useEffectEvent(async (items:ApiNotification[])=>{
     if(!actor.hasDelegatedTasks && !actor.permissions.REQUEST_APPROVE?.length && items.some(n=>n.delegated && n.canOpenTask!==false))await refreshSession();
   });
@@ -66,6 +67,7 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
           message: [item.templateName && item.title, item.requesterName, item.message,
             item.dueAt && 'Hạn ' + fmtDate(item.dueAt, true)].filter(Boolean).join(' · '),
           created_at: item.createdAt, read_at: item.readAt, request_id: item.canOpenTask===false?null:item.requestId, approval_task_id: item.canOpenTask===false?null:item.approvalTaskId,
+          form_template_id: item.formTemplateId ?? null,
         }));
         const known = seen.get(assignment);
         const fresh = known ? items.filter(item=>!item.read_at&&!known.has(item.id+item.created_at)&&item.request_id).reverse():[];
@@ -122,9 +124,15 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
     window.dispatchEvent(new Event('flowpilot:notifications-changed'));
   };
   const open = async (item: NotificationItem) => {
-    await markRead(item);
-    if (item.approval_task_id && item.type.startsWith('APPROVAL_')) router.push('/inbox/' + item.approval_task_id);
-    else if (item.request_id) router.push('/requests/' + item.request_id);
+    const href = item.approval_task_id && item.type.startsWith('APPROVAL_')
+      ? '/inbox/' + item.approval_task_id
+      : item.request_id ? '/requests/' + item.request_id : null;
+    if (!href) {
+      await markRead(item);
+      return;
+    }
+    router.push(href);
+    void markRead(item).catch(() => notify('Chưa thể đánh dấu thông báo đã đọc.'));
   };
 
   const notice = queue[0];
