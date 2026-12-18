@@ -1,0 +1,1197 @@
+'use client';
+
+import {
+  Avatar,
+  Empty,
+  ErrorBox,
+  Loading,
+  Modal,
+  PageHeader,
+  Pagination,
+} from '@/components/shared';
+import { DatePicker } from '@/components/shared/date-picker';
+import { useUnsavedNavigation } from '@/components/shared/use-unsaved-navigation';
+import '@/components/shared/directory-page.css';
+import '@/components/shared/workspace-list.css';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { api } from '@/lib/api/client';
+import { useResource } from '@/lib/api/use-resource';
+import { normalizeSearchText } from '@/lib/format/search-text';
+import { useState } from 'react';
+import {
+  TbAdjustmentsHorizontal,
+  TbAlertTriangle,
+  TbArrowRight,
+  TbChartAreaLine,
+  TbChartBar,
+  TbChartLine,
+  TbFilePlus,
+  TbHistory,
+  TbPencil,
+  TbRefresh,
+  TbSparkles,
+  TbTrash,
+  TbUserShield,
+} from 'react-icons/tb';
+import '../insights.css';
+import { RingGauge } from './usage-charts';
+import { TrendPlot } from '@/features/dashboard/components/trend-chart';
+
+type Base = {
+  enabled: boolean;
+  limit: number;
+  minutes: number;
+  daily: number;
+  tokens: number;
+};
+
+type Rule = Base & {
+  kind: 'role' | 'user';
+  id: string;
+  until: string;
+};
+
+type ExtraFields = {
+  formLimit: number;
+  formDaily: number;
+  formOutput: number;
+  fillLimit: number;
+  fillDaily: number;
+  fillOutput: number;
+  timeout: number;
+  warning: number;
+  inputPrice: number;
+  outputPrice: number;
+  budget: number;
+};
+
+type Policy = Base &
+  ExtraFields & {
+    strict?: boolean;
+    overrides: Rule[];
+  };
+
+type Group = {
+  userId: string;
+  feature: string;
+  day: string;
+  status: string;
+  calls: number;
+  input: number;
+  output: number;
+  total: number;
+  cost: number | null;
+};
+
+type Log = {
+  id: string;
+  feature: string;
+  started: string;
+  model: string;
+  status: string;
+  input: number | null;
+  output: number | null;
+  total: number | null;
+  duration: number | null;
+  cost: number | null;
+  assignment: { userId: string; organizationalUnit: { name: string } };
+};
+
+type Report = {
+  feedback?: { feature: string; action: string; _count: number }[];
+  settings: Policy;
+  revision: number;
+  model: string;
+  groups: Group[];
+  logs: Log[];
+  spent: number | null;
+  roles: { id: string; name: string }[];
+  users: {
+    id: string;
+    fullName: string;
+    employeeCode: string;
+    unitName?: string | null;
+    roleIds?: string[];
+  }[];
+};
+
+const statuses: Record<string, string> = {
+  OK: 'Thành công',
+  ERROR: 'Lỗi dịch vụ',
+  INVALID: 'Phản hồi lỗi',
+  LIMIT: 'Vượt hạn mức',
+  DISABLED: 'Đã tắt',
+  PENDING: 'Đang xử lý',
+  BLOCKED: 'Bị chặn',
+  TIMEOUT: 'Quá hạn chờ',
+};
+
+const maxLimits: Record<string, number> = {
+  minutes: 1440,
+  limit: 10000,
+  formOutput: 8192,
+  fillOutput: 2048,
+  timeout: 120,
+  warning: 100,
+};
+
+type UnitFieldSpec<K extends string> = {
+  key: K;
+  label: string;
+  unit: string;
+  money?: boolean;
+};
+
+const baseSpecs: UnitFieldSpec<keyof Omit<Base, 'enabled'>>[] = [
+  { key: 'limit', label: 'Lượt tối đa', unit: 'lượt/kỳ' },
+  { key: 'minutes', label: 'Chu kỳ', unit: 'phút' },
+  { key: 'daily', label: 'Theo ngày', unit: 'lượt/ngày' },
+  { key: 'tokens', label: 'Trần token', unit: 'token/ngày' },
+];
+
+const numberFmt = new Intl.NumberFormat('vi-VN');
+const compactToken = (n: number) => {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace('.', ',')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace('.', ',').replace(/,0$/, '')}K`;
+  return numberFmt.format(Math.round(n));
+};
+const formatUsdExact = (n: number) => {
+  if (n > 0 && n < 0.000001) return '< $0,000001';
+  return '$' + n.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+};
+const formatUsd = (n: number) => {
+  if (n === 0) return '$0,00';
+  if (n < 0.0001) return '< $0,0001';
+  if (n < 0.01) return '$' + n.toLocaleString('vi-VN', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  return '$' + n.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+const formatBudgetCap = (n: number) =>
+  '$' + n.toLocaleString('vi-VN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+const formatPercent = (n: number) =>
+  n > 0 && n < 0.01 ? '< 0,01%' : n.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%';
+const formatLogTimeParts = (value: string) => {
+  const date = new Date(value);
+  return {
+    time: date.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    }),
+    date: date.toLocaleDateString('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    }),
+  };
+};
+
+function UnitFields<T extends Record<string, unknown>>({
+  prefix,
+  obj,
+  specs,
+  update,
+}: {
+  prefix: string;
+  obj: T;
+  specs: UnitFieldSpec<keyof T & string>[];
+  update: (next: T) => void;
+}) {
+  return (
+    <div className="usage-fields-grid">
+      {specs.map(({ key, label, unit, money }) => {
+        const id = `${prefix}-${key}`;
+        const raw = obj[key];
+        const value =
+          typeof raw === 'number' && Number.isFinite(raw) ? raw : raw === 0 ? 0 : '';
+        return (
+          <div className="usage-unit-field" key={key}>
+            <label htmlFor={id}>{label}</label>
+            <div className="usage-unit-control">
+              <input
+                id={id}
+                type="number"
+                required
+                min={money ? 0 : 1}
+                max={maxLimits[key] ?? 100000000}
+                step={money ? 'any' : 1}
+                value={value}
+                onChange={(e) =>
+                  update({
+                    ...obj,
+                    [key]: Number.isNaN(e.target.valueAsNumber) ? '' : e.target.valueAsNumber,
+                  })
+                }
+              />
+              <span className="usage-unit-suffix" aria-hidden="true">
+                {unit}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function QuotaPicker({
+  options,
+  term,
+  setTerm,
+  label,
+  add,
+}: {
+  options: [string, string][];
+  term: string;
+  setTerm: (value: string) => void;
+  label: string;
+  add: (id: string) => void;
+}) {
+  const [open, show] = useState(false);
+  const [index, highlight] = useState(-1);
+  const close = () => {
+    show(false);
+    highlight(-1);
+  };
+  const choose = (id: string) => {
+    close();
+    add(id);
+  };
+  return (
+    <div className="quota-picker">
+      <label htmlFor="quota-term">{label}</label>
+      <input
+        id="quota-term"
+        type="search"
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={open}
+        placeholder="Tìm và chọn để thêm hạn mức"
+        aria-controls="quota-options"
+        aria-autocomplete="list"
+        aria-activedescendant={open && options[index] ? 'quota-' + index : undefined}
+        value={term}
+        onFocus={() => show(true)}
+        onClick={() => show(true)}
+        onBlur={close}
+        onChange={(e) => {
+          highlight(-1);
+          setTerm(e.target.value);
+          show(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (open && options[index]) choose(options[index][0]);
+          }
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
+            e.preventDefault();
+            show(true);
+            const next =
+              index < 0
+                ? e.key === 'ArrowDown'
+                  ? 0
+                  : options.length - 1
+                : (index + options.length + (e.key === 'ArrowDown' ? 1 : -1)) % options.length;
+            highlight(next);
+            requestAnimationFrame(() =>
+              document.getElementById('quota-' + next)?.scrollIntoView({ block: 'nearest' }),
+            );
+          }
+        }}
+      />
+      <div role="listbox" aria-label={label} id="quota-options" hidden={!open || !options.length}>
+        {options.map(([id, name], i) => (
+          <div
+            key={id}
+            role="option"
+            aria-selected={index === i}
+            id={'quota-' + i}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => choose(id)}
+          >
+            {name}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const rangePresets = [
+  { id: '1', label: 'Hôm nay' },
+  { id: '7', label: '7 ngày' },
+  { id: '30', label: '30 ngày' },
+  { id: '90', label: '90 ngày' },
+];
+
+export function AiAdmin() {
+  const { notify } = useSession();
+  const [tab, setTab] = useState(0);
+  const [days, setDays] = useState('30');
+  const [page, setPage] = useState(1);
+  const [peoplePage, setPeoplePage] = useState(1);
+  const [chartMetric, setChartMetric] = useState<'calls' | 'tokens'>('calls');
+  const [chartMode, setChartMode] = useState<'line' | 'bar'>('line');
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
+
+  const res = useResource<Report>('usage/ai?days=' + days + '&page=' + page);
+  const [draft, setDraft] = useState<{ settings: Policy; revision: number } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState<'user' | 'role'>('user');
+  const [term, setTerm] = useState('');
+
+  useUnsavedNavigation(() => Boolean(draft));
+
+  const data = res.data;
+  const saved = data?.settings;
+  const config = draft?.settings ?? saved;
+
+  const change = (settings: Policy) => {
+    if (!data) return;
+    setDraft({ settings, revision: draft?.revision ?? data.revision });
+    setError('');
+  };
+
+  const configKeys = (Object.keys(saved ?? {}) as (keyof Policy)[]).filter((k) => k !== 'overrides');
+  const configChanges = draft && config && saved
+    ? configKeys.filter((k) => String(config[k] ?? false) !== String(saved[k] ?? false)).length
+    : 0;
+
+  const tabItems = [
+    { label: 'Tổng quan', icon: TbChartAreaLine, dirty: false },
+    { label: 'Cấu hình', icon: TbAdjustmentsHorizontal, dirty: configChanges > 0 },
+    { label: 'Hạn mức riêng', icon: TbUserShield, dirty: Boolean(draft && JSON.stringify(config?.overrides) !== JSON.stringify(saved?.overrides)) },
+    { label: 'Nhật ký', icon: TbHistory, dirty: false },
+  ];
+
+  const dock = (
+    <div className="panel cloud-surface usage-dock">
+      <div className="usage-tabs" role="group" aria-label="Phân mục AI">
+        {tabItems.map((item, i) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.label}
+              type="button"
+              aria-pressed={tab === i}
+              onClick={() => {
+                setTab(i);
+                if (i === 3) setPage(1);
+              }}
+            >
+              <Icon size={17} aria-hidden="true" />
+              {item.label}
+              {item.dirty && <span className="usage-tab-dot" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="usage-dock-right">
+        {(tab === 0 || tab === 3) && (
+          <div className="usage-segmented" role="group" aria-label="Khoảng thời gian">
+            {rangePresets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={days === preset.id}
+                onClick={() => {
+                  setDays(preset.id);
+                  setPage(1);
+                  setPeoplePage(1);
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="toolbar-actions">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Làm mới"
+            title="Làm mới"
+            disabled={Boolean(draft) || busy || res.loading}
+            onClick={res.reload}
+          >
+            <TbRefresh size={18} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (!data || !saved || !config) {
+    return (
+      <section className="directory-page workspace-list usage-page" aria-label="Quản lý AI">
+        <PageHeader hideTitle title="Quản lý AI" />
+        {dock}
+        {res.error ? <ErrorBox message={res.error} /> : <Loading />}
+      </section>
+    );
+  }
+
+  const userMap = new Map(data.users.map((u) => [u.id, u]));
+  const roles = new Map(data.roles.map((r) => [r.id, r.name]));
+
+  const sum = (rows: Group[], field: 'calls' | 'input' | 'output' | 'total' | 'cost') =>
+    rows.reduce((s, r) => s + (r[field] ?? 0), 0);
+
+  const groups = data.groups;
+  const actual = groups.filter((g) => !['LIMIT', 'DISABLED'].includes(g.status));
+  const calls = sum(actual, 'calls');
+  const blockedCalls = sum(groups, 'calls') - calls;
+  const successCalls = sum(
+    actual.filter((g) => g.status === 'OK'),
+    'calls',
+  );
+  const successPct = calls ? Math.round((1000 * successCalls) / calls) / 10 : null;
+  const tokenIn = sum(actual, 'input');
+  const tokenOut = sum(actual, 'output');
+  const tokenTotal = sum(actual, 'total');
+  const hasPrices = saved.inputPrice > 0 || saved.outputPrice > 0;
+  const hasCost = actual.some((x) => x.cost !== null);
+  const totalCost = sum(actual, 'cost');
+
+  const formCalls = sum(
+    actual.filter((g) => g.feature === 'form'),
+    'calls',
+  );
+  const fillCalls = sum(
+    actual.filter((g) => g.feature === 'fill'),
+    'calls',
+  );
+
+  const people = new Map(data.users.map((u) => [u.id, `${u.fullName} · ${u.employeeCode}`]));
+  const options = [...(kind === 'user' ? people : roles)].filter(
+    ([id, name]) => !config.overrides.some((item) => item.id === id && item.kind === kind) &&
+      normalizeSearchText(name).includes(normalizeSearchText(term)),
+  );
+
+  const nowVN = new Date(Date.now() + 7 * 3600000);
+  const today = nowVN.toISOString().slice(0, 10);
+
+  const dailyMap = new Map<string, { calls: number; tokens: number }>();
+  for (const g of actual) {
+    const prev = dailyMap.get(g.day) ?? { calls: 0, tokens: 0 };
+    dailyMap.set(g.day, { calls: prev.calls + g.calls, tokens: prev.tokens + g.total });
+  }
+  const chartDays = Number(days);
+  const chartPoints = Array.from({ length: chartDays }, (_, index) => {
+    const date = new Date(nowVN);
+    date.setUTCDate(date.getUTCDate() - (chartDays - 1 - index));
+    const day = date.toISOString().slice(0, 10);
+    const [year, month, dateOfMonth] = day.split('-');
+    const total = dailyMap.get(day);
+    return {
+      key: day,
+      label: `${dateOfMonth}/${month}`,
+      detail: `${dateOfMonth}/${month}/${year}`,
+      count: (chartMetric === 'calls' ? total?.calls : total?.tokens) ?? 0,
+    };
+  });
+
+  const fbCount = (feature: 'form' | 'fill', action: string) =>
+    data.feedback?.find((f) => f.feature === feature && f.action === action)?._count ?? 0;
+  const formPos = fbCount('form', 'positive');
+  const formNeg = fbCount('form', 'negative');
+  const formApply = fbCount('form', 'apply');
+  const fillPos = fbCount('fill', 'positive');
+  const fillNeg = fbCount('fill', 'negative');
+  const fillApply = fbCount('fill', 'apply');
+  const totalPos = formPos + fillPos;
+  const totalRated = totalPos + formNeg + fillNeg;
+  const helpfulPct = totalRated > 0 ? (100 * totalPos) / totalRated : 0;
+  const totalApplied = formApply + fillApply;
+
+  const empStats = new Map<
+    string,
+    { calls: number; tokens: number; cost: number | null }
+  >();
+  for (const g of actual) {
+    const prev = empStats.get(g.userId) ?? { calls: 0, tokens: 0, cost: null };
+    empStats.set(g.userId, {
+      calls: prev.calls + g.calls,
+      tokens: prev.tokens + g.total,
+      cost: g.cost === null ? prev.cost : (prev.cost ?? 0) + g.cost,
+    });
+  }
+  const activeOverrides = saved.overrides.filter((o) => !o.until || o.until >= today);
+  const getEffectiveQuota = (userId: string) => {
+    const personal = activeOverrides.find((o) => o.kind === 'user' && o.id === userId);
+    if (personal) {
+      return { daily: personal.daily, enabled: saved.enabled && personal.enabled, isCustom: true };
+    }
+    const u = userMap.get(userId);
+    const roleRules = u?.roleIds?.length
+      ? activeOverrides.filter((o) => o.kind === 'role' && u.roleIds!.includes(o.id))
+      : [];
+    if (roleRules.length) {
+      return {
+        daily: Math.min(...roleRules.map((r) => r.daily)),
+        enabled: saved.enabled && roleRules.every((r) => r.enabled),
+        isCustom: true,
+      };
+    }
+    return { daily: saved.daily, enabled: saved.enabled, isCustom: false };
+  };
+  const peoplePageSize = 5;
+  const rankedEmployees = [...empStats.entries()]
+    .sort((a, b) => b[1].calls - a[1].calls || b[1].tokens - a[1].tokens || a[0].localeCompare(b[0]));
+  const currentPeoplePage = Math.min(peoplePage, Math.max(1, Math.ceil(rankedEmployees.length / peoplePageSize)));
+  const visibleEmployees = rankedEmployees.slice((currentPeoplePage - 1) * peoplePageSize, currentPeoplePage * peoplePageSize);
+
+  const budgetLimit = saved.budget;
+  const monthSpent = data.spent;
+  const effectiveMonthSpent = monthSpent ?? (hasPrices ? 0 : null);
+  const budgetPct =
+    budgetLimit > 0 && effectiveMonthSpent !== null ? (effectiveMonthSpent / budgetLimit) * 100 : 0;
+  const budgetRemaining =
+    budgetLimit > 0 && effectiveMonthSpent !== null ? budgetLimit - effectiveMonthSpent : null;
+  const isNearBudget = budgetLimit > 0 && budgetPct >= saved.warning;
+  const isOverBudget = budgetLimit > 0 && budgetPct >= 100;
+  const budgetBarWidth = budgetPct > 0 ? Math.min(100, Math.max(budgetPct, 0.8)) : 0;
+
+  function showPricing() {
+    setTab(1);
+    requestAnimationFrame(() => document.getElementById('ai-cost-inputPrice')?.focus());
+  }
+
+  async function submitSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft || !config || busy) return;
+    if (
+      config.strict &&
+      (!Number(config.budget) || !Number(config.inputPrice) || !Number(config.outputPrice))
+    ) {
+      setError('Cần nhập Ngân sách tháng và cả hai đơn giá (> 0) khi bật khóa trần ngân sách.');
+      setTab(1);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const settings = { ...config, strict: Boolean(config.strict) };
+      const result = await api<{ revision: number }>('usage/ai', 'POST', {
+        revision: draft.revision,
+        settings,
+      });
+      res.setData((previous) => previous && { ...previous, settings, revision: result.revision });
+      setDraft(null);
+      notify('Đã lưu cấu hình AI.');
+      res.reload();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const saveControls = draft && (
+    <div className="usage-floating-save" role="region" aria-label="Lưu thay đổi cấu hình">
+      <span className="usage-floating-label" role="status">
+        <span className="usage-tab-dot" aria-hidden="true" />
+        {configChanges > 0 ? `${configChanges} thay đổi chưa lưu` : 'Chưa lưu'}
+      </span>
+      <div className="usage-floating-actions">
+        <button
+          type="button"
+          className="button"
+          disabled={busy}
+          onClick={() => {
+            setDraft(null);
+            setError('');
+            res.reload();
+          }}
+        >
+          Hủy thay đổi
+        </button>
+        <button type="submit" className="button primary" disabled={busy}>
+          {busy ? 'Đang lưu…' : 'Lưu cấu hình'}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <section className="directory-page workspace-list usage-page ai-admin-page" aria-label="Quản lý AI">
+      <PageHeader hideTitle title="Quản lý AI" />
+
+      {dock}
+      <ErrorBox message={error || res.error} />
+
+      {tab === 0 && (
+        <>
+          <section className="panel cloud-surface usage-skyline ai-skyline" aria-label="Chỉ số tổng quan AI">
+            <div className="usage-skyline-metrics">
+              <div className="usage-metric-cell">
+                <span className="usage-metric-label">Lượt gọi</span>
+                <strong className="usage-metric-value">{numberFmt.format(calls)}</strong>
+                {(formCalls > 0 || fillCalls > 0 || blockedCalls > 0) && (
+                  <span className="usage-metric-tags">
+                    <span>{numberFmt.format(formCalls)} mẫu</span>
+                    <span>·</span>
+                    <span>{numberFmt.format(fillCalls)} đơn</span>
+                    {blockedCalls > 0 && <span>· {numberFmt.format(blockedCalls)} chặn</span>}
+                  </span>
+                )}
+              </div>
+
+              <div className="usage-metric-cell">
+                <span className="usage-metric-label">Thành công</span>
+                <strong className="usage-metric-value">
+                  {successPct !== null ? `${String(successPct).replace('.', ',')}%` : '—'}
+                </strong>
+                {calls > 0 && (
+                  <span className="usage-metric-tags">
+                    {numberFmt.format(successCalls)}/{numberFmt.format(calls)}
+                  </span>
+                )}
+              </div>
+
+              <div className="usage-metric-cell">
+                <span className="usage-metric-label">Token</span>
+                <strong className="usage-metric-value">{compactToken(tokenTotal)}</strong>
+                {tokenTotal > 0 && (
+                  <span className="usage-metric-tags">
+                    {compactToken(tokenIn)} vào · {compactToken(tokenOut)} ra
+                  </span>
+                )}
+              </div>
+
+              <div className="usage-metric-cell">
+                <span className="usage-metric-label">
+                  Chi phí
+                  {isNearBudget && (
+                    <TbAlertTriangle size={13} style={{ color: '#f59e0b' }} aria-hidden="true" />
+                  )}
+                </span>
+                <strong
+                  className="usage-metric-value"
+                  title={hasCost ? formatUsdExact(totalCost) : undefined}
+                >
+                  {hasCost ? formatUsd(totalCost) : '—'}
+                </strong>
+                {!hasPrices ? (
+                  <button type="button" className="text-link usage-pricing-link" onClick={showPricing}>
+                    Cài đơn giá <TbArrowRight size={14} aria-hidden="true" />
+                  </button>
+                ) : budgetLimit > 0 ? (
+                  <span
+                    className="usage-metric-tags ai-budget-inline"
+                    title={
+                      effectiveMonthSpent !== null && budgetRemaining !== null
+                        ? `Tháng này: ${formatUsdExact(effectiveMonthSpent)} / ${formatUsd(budgetLimit)} · ${
+                            budgetRemaining < 0
+                              ? `Vượt ${formatUsd(Math.abs(budgetRemaining))}`
+                              : `Còn lại ${formatUsd(budgetRemaining)}`
+                          } · Cảnh báo ${saved.warning}%`
+                        : undefined
+                    }
+                  >
+                    <span className="ai-budget-mini-track" aria-hidden="true">
+                      <span
+                        className={`ai-budget-mini-fill ${isOverBudget ? 'is-danger' : isNearBudget ? 'is-warning' : ''}`}
+                        style={{ width: `${budgetBarWidth}%` }}
+                      />
+                    </span>
+                    <span>
+                      {effectiveMonthSpent !== null ? formatPercent(budgetPct) : '—'} · {formatBudgetCap(budgetLimit)}
+                    </span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-link usage-pricing-link"
+                    onClick={() => setTab(1)}
+                  >
+                    Đặt ngân sách <TbArrowRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <div className="usage-bento">
+            <section className="panel cloud-surface usage-card usage-trend usage-span-8" aria-labelledby="ai-trend-title">
+              <div className="usage-card-head">
+                <div className="usage-chart-heading">
+                  <h2 id="ai-trend-title">Hoạt động AI</h2>
+                  <span className={`usage-pill ${saved.enabled ? 'is-online' : 'is-offline'}`}>
+                    <span className="usage-dot" aria-hidden="true" />
+                    {saved.enabled ? 'AI đang bật' : 'AI đã tắt'}
+                  </span>
+                  <span className="usage-model">{data.model}</span>
+                </div>
+                <div className="usage-chart-controls">
+                  <div className="usage-segmented" role="group" aria-label="Chỉ số biểu đồ">
+                    <button
+                      type="button"
+                      aria-pressed={chartMetric === 'calls'}
+                      onClick={() => setChartMetric('calls')}
+                    >
+                      Lượt
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={chartMetric === 'tokens'}
+                      onClick={() => setChartMetric('tokens')}
+                    >
+                      Token
+                    </button>
+                  </div>
+                  <div className="usage-segmented" role="group" aria-label="Dạng biểu đồ">
+                    <button
+                      type="button"
+                      aria-label="Biểu đồ đường"
+                      aria-pressed={chartMode === 'line'}
+                      onClick={() => setChartMode('line')}
+                    >
+                      <TbChartLine size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Biểu đồ cột"
+                      aria-pressed={chartMode === 'bar'}
+                      onClick={() => setChartMode('bar')}
+                    >
+                      <TbChartBar size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <TrendPlot
+                buckets={chartPoints}
+                unit={chartMetric === 'calls' ? 'lượt gọi' : 'token'}
+                mode={chartMode}
+              />
+            </section>
+            <section className="panel cloud-surface usage-card usage-span-4 usage-feedback-card">
+              <div className="usage-card-head">
+                <h2>Phản hồi AI</h2>
+              </div>
+              <div className="usage-feedback-body">
+                <RingGauge
+                  percent={helpfulPct}
+                  size={70}
+                  strokeWidth={6.5}
+                  label={totalRated ? formatPercent(helpfulPct) : '—'}
+                />
+                <div>
+                  <strong>{totalRated ? `${numberFmt.format(totalPos)}/${numberFmt.format(totalRated)} đánh giá hữu ích` : 'Chưa có đánh giá'}</strong>
+                  {totalRated > 0 && (
+                    <span className="subtext">{numberFmt.format(totalRated - totalPos)} đánh giá chưa hữu ích</span>
+                  )}
+                </div>
+              </div>
+              <div className="usage-feedback-bars">
+                <h3>Lượt áp dụng đề xuất</h3>
+                {([{ label: 'Tạo mẫu', count: formApply }, { label: 'Điền đơn', count: fillApply }]).map(({ label, count }) => (
+                  <div className="usage-progress-row" key={label}>
+                    <div className="usage-progress-label">
+                      <span>{label}</span>
+                      <strong>{numberFmt.format(count)}</strong>
+                    </div>
+                    <div className="usage-progress-track" aria-hidden="true">
+                      <div className="usage-progress-fill" style={{ width: `${totalApplied ? (100 * count) / totalApplied : 0}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {rankedEmployees.length > 0 && (
+            <section
+              className="panel cloud-surface usage-table-card usage-employee-table"
+              aria-label="Nhân sự đã dùng AI"
+            >
+              <div className="usage-table-toolbar">
+                <div className="usage-card-head">
+                  <h2>Nhân sự đã dùng AI</h2>
+                </div>
+                <span className="usage-summary-text">
+                  {rankedEmployees.length <= peoplePageSize
+                    ? `Top ${rankedEmployees.length}`
+                    : `${numberFmt.format(rankedEmployees.length)} nhân sự`}
+                </span>
+              </div>
+
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Nhân viên</th>
+                      <th scope="col" className="num">
+                        Lượt gọi
+                      </th>
+                      <th scope="col" className="num">
+                        Hạn mức
+                      </th>
+                      <th scope="col" className="num">
+                        Token
+                      </th>
+                      <th scope="col" className="num">
+                        Chi phí
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleEmployees.map(([userId, stat]) => {
+                      const u = userMap.get(userId);
+                      const quota = getEffectiveQuota(userId);
+
+                      return (
+                        <tr key={userId}>
+                          <td>
+                            <div className="person-cell">
+                              <Avatar small id={userId} name={u?.fullName ?? userId} />
+                              <div className="person-meta">
+                                <div className="person-name-row">
+                                  <b>{u?.fullName ?? userId}</b>
+                                  {quota.isCustom && <span className="usage-pill is-info">Riêng</span>}
+                                </div>
+                                {(u?.unitName || u?.employeeCode) && (
+                                  <span className="subtext">{u.unitName || u.employeeCode}</span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="num usage-emp-strong">{numberFmt.format(stat.calls)}</td>
+                          <td className="num usage-emp-muted">
+                            {quota.enabled ? `${numberFmt.format(quota.daily)}/ngày` : 'Đã tắt'}
+                          </td>
+                          <td className="num usage-emp-muted">{compactToken(stat.tokens)}</td>
+                          <td
+                            className="num usage-emp-strong"
+                            title={stat.cost !== null ? formatUsdExact(stat.cost) : undefined}
+                          >
+                            {stat.cost === null ? '—' : formatUsd(stat.cost)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {rankedEmployees.length > peoplePageSize && (
+                <Pagination
+                  page={currentPeoplePage}
+                  pageSize={peoplePageSize}
+                  total={rankedEmployees.length}
+                  onChange={setPeoplePage}
+                />
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {/* ==================== TAB 1 & TAB 2: CẤU HÌNH + HẠN MỨC RIÊNG ==================== */}
+      {tab === 1 && (
+        <form className="usage-config-stack" onSubmit={submitSettings}>
+          <fieldset disabled={busy} className="usage-config-fieldset">
+            <section className="panel cloud-surface usage-card">
+              <div className="usage-card-head">
+                <h2>Hạn mức mặc định</h2>
+                <div className={`usage-switch-pill ${!config.enabled ? 'is-off' : ''}`}>
+                  <span>AI toàn hệ thống</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="AI toàn hệ thống"
+                    aria-checked={config.enabled}
+                    className="usage-switch-btn"
+                    onClick={() => {
+                      if (config.enabled) setConfirmDisableOpen(true);
+                      else change({ ...config, enabled: true });
+                    }}
+                  >
+                    <span className="usage-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+
+              <UnitFields prefix="ai-cfg" obj={config} specs={baseSpecs} update={change} />
+            </section>
+
+            <div className="usage-bento">
+              <section
+                className={`panel cloud-surface usage-card usage-span-6 ${
+                  !config.enabled ? 'is-dimmed' : ''
+                }`}
+              >
+                <div className="usage-card-head">
+                  <h2>
+                    <TbFilePlus size={17} aria-hidden="true" />
+                    Tạo mẫu
+                  </h2>
+                </div>
+                <UnitFields
+                  prefix="ai-form"
+                  obj={config}
+                  specs={[
+                    { key: 'formLimit', label: 'Theo kỳ', unit: 'lượt' },
+                    { key: 'formDaily', label: 'Theo ngày', unit: 'lượt/ngày' },
+                    { key: 'formOutput', label: 'Đầu ra', unit: 'token' },
+                  ]}
+                  update={change}
+                />
+              </section>
+
+              <section
+                className={`panel cloud-surface usage-card usage-span-6 ${
+                  !config.enabled ? 'is-dimmed' : ''
+                }`}
+              >
+                <div className="usage-card-head">
+                  <h2>
+                    <TbSparkles size={17} aria-hidden="true" />
+                    Điền đơn
+                  </h2>
+                </div>
+                <UnitFields
+                  prefix="ai-fill"
+                  obj={config}
+                  specs={[
+                    { key: 'fillLimit', label: 'Theo kỳ', unit: 'lượt' },
+                    { key: 'fillDaily', label: 'Theo ngày', unit: 'lượt/ngày' },
+                    { key: 'fillOutput', label: 'Đầu ra', unit: 'token' },
+                  ]}
+                  update={change}
+                />
+              </section>
+            </div>
+
+            <section className="panel cloud-surface usage-card">
+              <div className="usage-card-head">
+                <h2>Ngân sách & Đơn giá</h2>
+                <div className="usage-switch-pill">
+                  <span>Khóa khi chạm trần</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Khóa khi chạm trần ngân sách"
+                    aria-checked={Boolean(config.strict)}
+                    className="usage-switch-btn"
+                    onClick={() => change({ ...config, strict: !config.strict })}
+                  >
+                    <span className="usage-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+
+              <UnitFields
+                prefix="ai-cost"
+                obj={config}
+                specs={[
+                  { key: 'budget', label: 'Ngân sách tháng', unit: 'USD', money: true },
+                  { key: 'warning', label: 'Cảnh báo', unit: '%' },
+                  { key: 'timeout', label: 'Chờ tối đa', unit: 'giây' },
+                  { key: 'inputPrice', label: 'Đơn giá đầu vào', unit: 'USD/1M token', money: true },
+                  { key: 'outputPrice', label: 'Đơn giá đầu ra', unit: 'USD/1M token', money: true },
+                ]}
+                update={change}
+              />
+              <p className="usage-inline-note">
+                Nhập đơn giá của model {data.model}. Chi phí và số đã dùng trong ngân sách được
+                ghi theo đơn giá tại thời điểm gọi AI. Lượt đã chạy khi chưa có đơn giá không được tính lại.
+              </p>
+            </section>
+          </fieldset>
+          {saveControls}
+        </form>
+      )}
+
+      {tab === 2 && (
+        <form className="insights" onSubmit={submitSettings}>
+          <fieldset className="panel usage-config-fieldset" disabled={busy}>
+            <h2>Hạn mức theo nhân viên hoặc vai trò</h2>
+            <p>
+              Ưu tiên nhân viên, sau đó vai trò, cuối cùng là mặc định. Nếu có nhiều vai trò,
+              mọi giới hạn tương ứng đều áp dụng. Giới hạn theo chức năng vẫn có hiệu lực.
+            </p>
+            <div className="ins-line">
+              <label>
+                Đối tượng
+                <select
+                  value={kind}
+                  onChange={(e) => {
+                    setKind(e.target.value as typeof kind);
+                    setTerm('');
+                  }}
+                >
+                  <option value="user">Nhân viên</option>
+                  <option value="role">Vai trò</option>
+                </select>
+              </label>
+              <QuotaPicker
+                key={kind}
+                label={kind === 'user' ? 'Tìm theo tên hoặc mã' : 'Tìm theo tên vai trò'}
+                options={options}
+                term={term}
+                setTerm={setTerm}
+                add={(id) => {
+                  setTerm('');
+                  const { limit, minutes, daily, tokens } = config;
+                  change({
+                    ...config,
+                    overrides: [
+                      { kind, id, limit, minutes, daily, tokens, enabled: true, until: '' },
+                      ...config.overrides,
+                    ],
+                  });
+                }}
+              />
+            </div>
+            {!options.length && (
+              <p role="status">
+                {term.trim()
+                  ? kind === 'user'
+                    ? 'Không tìm thấy nhân viên có thể thêm.'
+                    : 'Không tìm thấy vai trò có thể thêm.'
+                  : 'Tất cả đối tượng đã có hạn mức riêng.'}
+              </p>
+            )}
+            {config.overrides.map((o, i) => {
+              const update = (v: Rule) =>
+                change({
+                  ...config,
+                  overrides: config.overrides.map((x, j) => (i === j ? v : x)),
+                });
+              const used = actual.filter((g) => g.day === today && g.userId === o.id);
+              return (
+                <section key={o.kind + o.id}>
+                  <hr />
+                  <h3>
+                    {(o.kind === 'user' ? people : roles).get(o.id) ??
+                      'Đối tượng không còn hoạt động'}
+                  </h3>
+                  {o.kind === 'user' && (
+                    <p>
+                      Hôm nay {sum(used, 'calls')} lượt · {sum(used, 'total')} token
+                    </p>
+                  )}
+                  <div className="ins-line">
+                    <label className="ins-toggle"><input type="checkbox" checked={o.enabled} onChange={(e) => update({ ...o, enabled: e.target.checked })} />Cho phép AI</label>
+                    <div className="report-date">
+                      <label htmlFor={'quota-until-' + i}>Áp dụng đến hết ngày</label>
+                      <DatePicker
+                        id={'quota-until-' + i}
+                        value={o.until}
+                        onChange={(until) => update({ ...o, until })}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() =>
+                        change({
+                          ...config,
+                          overrides: config.overrides.filter((x) => o !== x),
+                        })
+                      }
+                    >
+                      Bỏ hạn mức riêng
+                    </button>
+                  </div>
+                  <UnitFields prefix={`ov-${i}`} obj={o} specs={baseSpecs} update={update} />
+                </section>
+              );
+            })}
+            {saveControls}
+          </fieldset>
+        </form>
+      )}
+
+      {tab === 3 && (
+        <section className="panel cloud-surface usage-table-card" aria-label="Nhật ký AI">
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    'Thời gian',
+                    'Nhân viên',
+                    'Chức năng',
+                    'Token vào / ra',
+                    'Tổng',
+                    'Thời gian (ms)',
+                    'Kết quả',
+                  ].map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.logs.map((l) => (
+                  <tr key={l.id}>
+                    <td>{new Date(l.started).toLocaleString('vi-VN')}</td>
+                    <td>
+                      {people.get(l.assignment.userId)}
+                      <br />
+                      {l.assignment.organizationalUnit.name}
+                    </td>
+                    <td>
+                      {l.feature === 'form' ? 'Tạo mẫu' : 'Điền đơn'}
+                      <br />
+                      {l.model}
+                    </td>
+                    <td>
+                      {l.input ?? '—'} / {l.output ?? '—'}
+                    </td>
+                    <td>{l.total ?? '—'}</td>
+                    <td>{l.duration ?? '—'}</td>
+                    <td>{statuses[l.status]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!data.logs.length && <p>Chưa có lượt sử dụng.</p>}
+          <Pagination page={page} pageSize={25} total={sum(groups, 'calls')} onChange={setPage} />
+        </section>
+      )}
+      {/* Modal: Tắt AI */}
+      {confirmDisableOpen && (
+        <Modal title="Tắt AI toàn hệ thống?" onClose={() => setConfirmDisableOpen(false)}>
+          <div className="usage-log-modal">
+            <div className="usage-confirm-warn">
+              <TbAlertTriangle size={20} aria-hidden="true" />
+              <span>Tạo mẫu và Điền đơn sẽ tạm dừng sau khi bấm Lưu cấu hình.</span>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => setConfirmDisableOpen(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                onClick={() => {
+                  setConfirmDisableOpen(false);
+                  change({ ...config, enabled: false });
+                }}
+              >
+                Tắt AI
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+    </section>
+  );
+}

@@ -9,6 +9,7 @@ await build({
  stdin:{contents:`
  export {Delegations} from './features/operations/components/delegations';
  export {WorkflowMetrics} from './features/operations/components/workflow-metrics';
+ export {AiAdmin} from './features/operations/components/ai-admin';
  export {Dashboard} from './features/dashboard/components/dashboard';
  export {Comments} from './features/requests/components/comments';
  export {SessionContext} from './features/auth/hooks/use-session';
@@ -18,11 +19,13 @@ await build({
  outfile:'test-results/operations-render/index.cjs',
  loader:{'.css':'empty','.module.css':'local-css'},
  plugins:[{name:'fixture',setup(b){
+ b.onResolve({filter:/^next\/navigation$/},()=>({path:'next-nav',namespace:'fixture'}));
+ b.onLoad({filter:/^next-nav$/,namespace:'fixture'},()=>({contents:'export function useRouter(){return {push(){},replace(){},back(){}}} export function usePathname(){return "/ai-admin"}'}));
  b.onResolve({filter:/use-resource$/},()=>({path:'resource',namespace:'fixture'}));
- b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:"export const fixtures={}; export function useResource(path){return {data:path ? fixtures[path.split('?')[0]] : null,loading:false,error:'',reload(){}}}"}));
+ b.onLoad({filter:/^resource$/,namespace:'fixture'},()=>({contents:"export const fixtures={}; export function useResource(path){return {data:path ? fixtures[path.split('?')[0]] : null,loading:false,error:'',reload(){}}}"}));
  }}]
 });
-const {Delegations,WorkflowMetrics,Dashboard,Comments,SessionContext,fixtures}=createRequire(import.meta.url)('../test-results/operations-render/index.cjs');
+const {Delegations,WorkflowMetrics,AiAdmin,Dashboard,Comments,SessionContext,fixtures}=createRequire(import.meta.url)('../test-results/operations-render/index.cjs');
 const permissions={REQUEST_APPROVE:['ORGANIZATION'],TASK_DELEGATE:['ORGANIZATION'],METRICS_VIEW:['ORGANIZATION'],SLA_OPERATE:['ORGANIZATION']};
 function render(Component,props={}){
  return renderToStaticMarkup(h(SessionContext.Provider,{value:{actor:{assignmentId:'a',permissions,unitId:'unit'}}},h(Component,props)));
@@ -44,4 +47,15 @@ fixtures.dashboard.completedSamples=0;
 assert.doesNotMatch(render(Dashboard),/30 phút/);
 fixtures['requests/r/comments']=[{id:'note',body:'Trao đổi <riêng>',author:{user:{fullName:'Hà'}},createdAt:'2026-12-12'}];
 assert.match(render(Comments,{id:'r'}),/Trao đổi &lt;riêng&gt;/);
-console.log('Operations rendering passed: delegation, metrics, dashboard and comments.');
+const todayVN = new Date(Date.now() + 7 * 3600000);
+const yesterdayVN = new Date(+todayVN - 86_400_000);
+const reportDay = date => date.toISOString().slice(0, 10);
+const chartDate = date => reportDay(date).split('-').reverse().join('/');
+fixtures['usage/ai']={revision:2,model:'gemini-2.5-flash',spent:12.5,settings:{enabled:true,strict:false,limit:5,minutes:1,daily:50,tokens:50000,formLimit:3,formDaily:20,formOutput:8192,fillLimit:5,fillDaily:50,fillOutput:2048,timeout:30,warning:80,inputPrice:0.15,outputPrice:0.6,budget:100,overrides:[]},feedback:[{feature:'form',action:'positive',_count:6}],groups:[{userId:'u1',feature:'form',day:reportDay(todayVN),status:'OK',calls:3,input:900,output:500,total:1400,cost:0.0004}],logs:[],roles:[],users:[{id:'u1',fullName:'Nguyễn Minh An',employeeCode:'261201A'}]};
+const aiMarkup=render(AiAdmin);
+assert.match(aiMarkup,/AI đang bật/);
+assert.match(aiMarkup,/title="Tháng này: [^"]*Còn lại/);
+assert.match(aiMarkup,/Nguyễn Minh An/);
+assert.ok(aiMarkup.includes(`aria-label="${chartDate(todayVN)}: 3 lượt gọi"`));
+assert.ok(aiMarkup.includes(`aria-label="${chartDate(yesterdayVN)}: 0 lượt gọi"`));
+console.log('Operations rendering passed: delegation, metrics, ai-admin, dashboard and comments.');
