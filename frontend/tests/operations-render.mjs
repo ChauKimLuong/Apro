@@ -10,6 +10,7 @@ await build({
  export {Delegations} from './features/operations/components/delegations';
  export {WorkflowMetrics} from './features/operations/components/workflow-metrics';
  export {AiAdmin} from './features/operations/components/ai-admin';
+ export {FormStats} from './features/operations/components/form-stats';
  export {Dashboard} from './features/dashboard/components/dashboard';
  export {Comments} from './features/requests/components/comments';
  export {SessionContext} from './features/auth/hooks/use-session';
@@ -25,7 +26,7 @@ await build({
  b.onLoad({filter:/^resource$/,namespace:'fixture'},()=>({contents:"export const fixtures={}; export function useResource(path){return {data:path ? fixtures[path.split('?')[0]] : null,loading:false,error:'',reload(){}}}"}));
  }}]
 });
-const {Delegations,WorkflowMetrics,AiAdmin,Dashboard,Comments,SessionContext,fixtures}=createRequire(import.meta.url)('../test-results/operations-render/index.cjs');
+const {Delegations,WorkflowMetrics,AiAdmin,FormStats,Dashboard,Comments,SessionContext,fixtures}=createRequire(import.meta.url)('../test-results/operations-render/index.cjs');
 const permissions={REQUEST_APPROVE:['ORGANIZATION'],TASK_DELEGATE:['ORGANIZATION'],METRICS_VIEW:['ORGANIZATION'],SLA_OPERATE:['ORGANIZATION']};
 function render(Component,props={}){
  return renderToStaticMarkup(h(SessionContext.Provider,{value:{actor:{assignmentId:'a',permissions,unitId:'unit'}}},h(Component,props)));
@@ -58,4 +59,13 @@ assert.match(aiMarkup,/title="Tháng này: [^"]*Còn lại/);
 assert.match(aiMarkup,/Nguyễn Minh An/);
 assert.ok(aiMarkup.includes(`aria-label="${chartDate(todayVN)}: 3 lượt gọi"`));
 assert.ok(aiMarkup.includes(`aria-label="${chartDate(yesterdayVN)}: 0 lượt gọi"`));
-console.log('Operations rendering passed: delegation, metrics, ai-admin, dashboard and comments.');
+const monthVN = reportDay(todayVN).slice(0, 7);
+fixtures['usage/forms']={units:[{id:'u',name:'Phòng Nhân sự'}],report:{people:4,rows:[{id:'f1',name:'ĐƠN XIN NGHỈ PHÉP',status:'ACTIVE',uses:10,people:4,rate:90,hours:3.5,last:'2026-12-16T10:00:00Z'}],trend:[{month:monthVN,uses:10}],versions:[{id:'f1',version:2,uses:10}]}};
+const statsMarkup=render(FormStats);
+assert.match(statsMarkup,/ĐƠN XIN NGHỈ PHÉP/);
+assert.match(statsMarkup,/Xuất CSV/);
+assert.match(statsMarkup,/Biểu mẫu phổ biến/);
+assert.ok(statsMarkup.includes(`aria-label="Tháng ${monthVN.split('-').reverse().join('/')}: 10 lượt gửi"`));
+assert.match(statsMarkup,/aria-pressed="true">30 ngày<\/button>/);
+assert.match(statsMarkup,/Toàn bộ/);
+console.log('Operations rendering passed: delegation, metrics, ai-admin, form-stats, dashboard and comments.');
