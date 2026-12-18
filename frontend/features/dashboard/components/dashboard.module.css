@@ -421,7 +421,7 @@
 }
 
 .plot {
-  --plot-height: 220px;
+  --plot-height: var(--trend-plot-height, 220px);
   position: relative;
   min-width: 0;
   padding-block: 24px 29px;
@@ -580,6 +580,9 @@
 }
 .metricScope { margin-top: 10px; }
 
+.plot:has(.compactScale) .chartGrid span { width: 36px; }
+.plot:has(.compactScale) .interactivePlot { margin-left: 44px; }
+
 @media (max-width: 1120px) {
   .openRequest > span { display: none; }
 }
@@ -628,7 +631,7 @@
   .intro .create svg { width: 15px; }
   .stats dt svg { display: none; }
   .stats dd { font-size: 20px; }
-  .plot { --plot-height: 175px; }
+  .plot { --plot-height: var(--trend-plot-height, 175px); }
   .chartGrid span { width: 19px; }
   .interactivePlot { margin-left: 27px; }
   .pointValue,
@@ -642,6 +645,11 @@
   .ledger td { padding-inline: 6px; }
   .ledger th:nth-child(3) { width: 89px; }
   .ledger :global(.badge) { font-size: 12px; padding-inline: 5px; white-space: normal; }
+  .chartTooltip {
+    width: max-content;
+    max-width: min(152px, 100%);
+    white-space: normal;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
