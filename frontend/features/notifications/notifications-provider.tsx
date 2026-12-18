@@ -10,6 +10,7 @@ import type { NotificationItem } from './types';
 
 type ApiNotification = {
   templateName?: string; requesterName?: string; dueAt?: string | null;
+  formTemplateId?: string | null;
   canOpenTask?:boolean; delegated?:boolean;
   id: string; type: string; title: string; message: string;
   createdAt: string; readAt: string | null; requestId: string | null; approvalTaskId: string | null;
@@ -66,6 +67,7 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
           message: [item.templateName && item.title, item.requesterName, item.message,
             item.dueAt && 'Hạn ' + fmtDate(item.dueAt, true)].filter(Boolean).join(' · '),
           created_at: item.createdAt, read_at: item.readAt, request_id: item.canOpenTask===false?null:item.requestId, approval_task_id: item.canOpenTask===false?null:item.approvalTaskId,
+          form_template_id: item.formTemplateId ?? null,
         }));
         const known = seen.get(assignment);
         const fresh = known ? items.filter(item=>!item.read_at&&!known.has(item.id+item.created_at)&&item.request_id).reverse():[];
