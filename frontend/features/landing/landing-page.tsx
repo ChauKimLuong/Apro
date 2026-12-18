@@ -55,7 +55,7 @@ export default function LandingPage() {
           ))}
         </ol>
       </section>
-      <section aria-labelledby="tour-title">
+      <section id="tinh-nang" aria-labelledby="tour-title" tabIndex={-1}>
         <h2 id="tour-title">Khám phá Apro</h2>
         <div role="tablist" aria-label="Tính năng">
           {features.map(([id, title], index) => (
@@ -98,7 +98,7 @@ export default function LandingPage() {
           />
         </div>
       </section>
-      <section id="ho-tro">
+      <section id="ho-tro" tabIndex={-1}>
         <h2>Hỗ trợ sử dụng</h2>
         {questions.map(([question, answer]) => (
           <details key={question}>
@@ -107,11 +107,21 @@ export default function LandingPage() {
           </details>
         ))}
       </section>
-      <footer>
-        <strong>© Apro</strong>
-        <a href="#dang-nhap">
-          Về đăng nhập <TbArrowUp aria-hidden="true" />
-        </a>
+      <footer className="apro-tour-footer">
+        <div className="apro-tour-footer-inner">
+          <div className="apro-tour-footer-brand">
+            <strong>© Apro</strong>
+            <p>Hệ thống phê duyệt nội bộ</p>
+          </div>
+          <nav aria-label="Điều hướng phần hướng dẫn">
+            <a href="#quy-trinh">Quy trình</a>
+            <a href="#tinh-nang">Tính năng</a>
+            <a href="#ho-tro">Hỗ trợ</a>
+          </nav>
+          <a className="apro-tour-login-link" href="#auth-title">
+            Về đăng nhập <TbArrowUp size={17} aria-hidden="true" />
+          </a>
+        </div>
       </footer>
     </div>
   );
