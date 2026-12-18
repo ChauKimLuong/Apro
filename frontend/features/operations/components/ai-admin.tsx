@@ -11,6 +11,13 @@ import {
   Search,
 } from '@/components/shared';
 import { DatePicker } from '@/components/shared/date-picker';
+import {
+  offsetReportDate,
+  recentReportPeriod,
+  ReportDateFilter,
+  reportDayCount,
+  vietnamToday,
+} from '@/components/shared/report-date-filter';
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useUnsavedNavigation } from '@/components/shared/use-unsaved-navigation';
@@ -455,17 +462,10 @@ function QuotaEditor({
   );
 }
 
-const rangePresets = [
-  { id: '1', label: 'Hôm nay' },
-  { id: '7', label: '7 ngày' },
-  { id: '30', label: '30 ngày' },
-  { id: '90', label: '90 ngày' },
-];
-
 export function AiAdmin() {
   const { notify, confirm } = useSession();
   const [tab, setTab] = useState(0);
-  const [days, setDays] = useState('30');
+  const [period, setPeriod] = useState(recentReportPeriod);
   const [page, setPage] = useState(1);
   const [peoplePage, setPeoplePage] = useState(1);
   const [chartMetric, setChartMetric] = useState<'calls' | 'tokens'>('calls');
@@ -484,10 +484,11 @@ export function AiAdmin() {
 
   const logPending = logSearch.trim() !== logQuery;
   const logParams = new URLSearchParams({
-    days, page: String(page), feature: logFeature, status: logStatus, q: logQuery,
+    start: period.from, end: period.to, page: String(page), feature: logFeature, status: logStatus, q: logQuery,
   });
   const logs = useResource<LogPage>(tab === 3 && !logPending ? 'usage/ai/logs?' + logParams : null);
-  const res = useResource<Report>('usage/ai?summary=1&days=' + days);
+  const reportParams = new URLSearchParams({ start: period.from, end: period.to, summary: '1' });
+  const res = useResource<Report>('usage/ai?' + reportParams);
   const [draft, setDraft] = useState<{ settings: Policy; revision: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -522,6 +523,21 @@ export function AiAdmin() {
     { label: 'Nhật ký', icon: TbHistory, dirty: false },
   ];
 
+  const refreshAction = (
+    <div className="toolbar-actions ai-report-refresh">
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Làm mới"
+        title="Làm mới"
+        disabled={Boolean(draft) || busy || res.loading || logs.loading}
+        onClick={tab === 3 ? logs.reload : res.reload}
+      >
+        <TbRefresh size={18} aria-hidden="true" />
+      </button>
+    </div>
+  );
+
   const dock = (
     <div className="panel cloud-surface usage-dock">
       <div className="usage-tabs" role="group" aria-label="Phân mục AI">
@@ -545,39 +561,19 @@ export function AiAdmin() {
         })}
       </div>
 
-      <div className="usage-dock-right">
-        {(tab === 0 || tab === 3) && (
-          <div className="usage-segmented" role="group" aria-label="Khoảng thời gian">
-            {rangePresets.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                aria-pressed={days === preset.id}
-                onClick={() => {
-                  setDays(preset.id);
-                  setPage(1);
-                  setPeoplePage(1);
-                }}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="toolbar-actions">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Làm mới"
-            title="Làm mới"
-            disabled={Boolean(draft) || busy || res.loading || logs.loading}
-            onClick={tab === 3 ? logs.reload : res.reload}
-          >
-            <TbRefresh size={18} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+      {tab === 0 || tab === 3 ? (
+        <ReportDateFilter
+          period={period}
+          maxDays={366}
+          disabled={busy}
+          actions={refreshAction}
+          onChange={(next) => {
+            setPeriod(next);
+            setPage(1);
+            setPeoplePage(1);
+          }}
+        />
+      ) : refreshAction}
     </div>
   );
 
@@ -637,19 +633,15 @@ export function AiAdmin() {
   const visibleQuotaRows = quotaRows.slice((currentQuotaPage - 1) * quotaPageSize, currentQuotaPage * quotaPageSize);
   const hasQuotaFilters = Boolean(quotaFilter.trim() || quotaKindFilter);
 
-  const nowVN = new Date(Date.now() + 7 * 3600000);
-  const today = nowVN.toISOString().slice(0, 10);
+  const today = vietnamToday();
 
   const dailyMap = new Map<string, { calls: number; tokens: number }>();
   for (const g of actual) {
     const prev = dailyMap.get(g.day) ?? { calls: 0, tokens: 0 };
     dailyMap.set(g.day, { calls: prev.calls + g.calls, tokens: prev.tokens + g.total });
   }
-  const chartDays = Number(days);
-  const chartPoints = Array.from({ length: chartDays }, (_, index) => {
-    const date = new Date(nowVN);
-    date.setUTCDate(date.getUTCDate() - (chartDays - 1 - index));
-    const day = date.toISOString().slice(0, 10);
+  const chartPoints = Array.from({ length: reportDayCount(period) }, (_, index) => {
+    const day = offsetReportDate(period.from, index);
     const [year, month, dateOfMonth] = day.split('-');
     const total = dailyMap.get(day);
     return {
