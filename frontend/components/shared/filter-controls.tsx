@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import type { ComponentPropsWithoutRef } from 'react';
+import type { IconType } from 'react-icons';
 import { TbChevronDown, TbFilter, TbSearch, TbX } from 'react-icons/tb';
 import './filter-controls.css';
 
@@ -54,17 +55,19 @@ export function Search({
 
 export function FilterSelect({
   label,
+  icon: Icon = TbFilter,
   size = 'default',
   className = '',
   children,
   ...props
 }: Omit<ComponentPropsWithoutRef<'select'>, 'size'> & {
   label: string;
+  icon?: IconType;
   size?: ControlSize;
 }) {
   return (
     <div className={`filter-select ${className}`} data-size={size}>
-      <TbFilter size={17} className="filter-select-leading" aria-hidden="true" />
+      <Icon size={17} className="filter-select-leading" aria-hidden="true" />
       <select {...props} aria-label={label}>
         {children}
       </select>
