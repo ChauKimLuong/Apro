@@ -45,7 +45,7 @@
 .request-picker-toolbar .toolbar-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex: none;
 }
 .request-picker-toolbar .help-popover-trigger {
   width: 38px;
@@ -61,7 +61,7 @@
   gap: 8px;
 }
 .request-recent h2,
-.request-results-heading h2 {
+.request-template-results > h2 {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -90,6 +90,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  min-height: 44px;
   padding: 10px 14px;
   border-radius: 16px;
   color: var(--text);
@@ -105,12 +106,8 @@
   transform: translateY(-1px);
 }
 .request-recent-item > span {
-  display: grid;
-  gap: 2px;
   min-width: 0;
   flex: 1;
-}
-.request-recent-item b {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -131,16 +128,6 @@
 .request-template-results {
   display: grid;
   gap: 10px;
-}
-.request-results-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-.request-results-heading > span {
-  color: var(--muted);
-  font-size: 12px;
 }
 .request-template-card {
   position: relative;
@@ -183,7 +170,7 @@
 }
 .request-template-title {
   margin: 0;
-  min-height: 2.6em;
+  min-height: 2.7em;
   font-weight: 700;
   font-size: 15.5px;
   line-height: 1.35;
@@ -253,6 +240,10 @@
   inset: 0;
   border-radius: var(--cloud-radius);
   content: '';
+}
+.request-template-choose:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .request-template-choose svg {
   transition: transform 160ms ease;
@@ -656,12 +647,29 @@ html[data-theme='dark'] .request-ai-missing {
   background: var(--cloud-panel);
 }
 @media (max-width: 700px) {
-  .request-picker-toolbar .filter-search,
-  .request-picker-toolbar .filter-select {
-    flex: 1 1 100%;
+  .request-picker-toolbar .filter-search {
+    flex: 1 1 calc(100% - 50px);
     max-width: none;
+  }
+  .request-picker-toolbar .filter-select {
+    flex: 1 1 126px;
+    min-width: 0;
   }
   .request-picker-count {
     margin-inline-start: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .request-recent-item,
+  .request-recent-item > svg:last-child,
+  .request-template-title,
+  .request-template-choose svg,
+  .request-template-card > .pin-action {
+    transition: none;
+  }
+  .request-recent-item:hover,
+  .request-recent-item:hover > svg:last-child,
+  .request-template-choose:hover svg {
+    transform: none;
   }
 }

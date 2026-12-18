@@ -9,6 +9,7 @@ import type { Template } from '@/features/forms/types';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
+import type { IconType } from 'react-icons';
 import { TbPin, TbPinnedFilled } from 'react-icons/tb';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -39,6 +40,40 @@ function categoryFor(template: Template) {
     return categories[1];
   if (/\b(cong tac|business travel|travel|bm-ct)\b/.test(key)) return categories[2];
   return categories[3];
+}
+
+function QuickPickList({
+  title,
+  icon: Icon,
+  templates,
+  onChoose,
+}: {
+  title: string;
+  icon: IconType;
+  templates: Template[];
+  onChoose: (template: Template) => void;
+}) {
+  if (!templates.length) return null;
+
+  return (
+    <section className="request-recent" aria-label={title}>
+      <h2><Icon size={19} aria-hidden="true" /> {title}</h2>
+      <div className="request-recent-list">
+        {templates.map((template) => (
+          <button
+            key={template.id}
+            className="button request-recent-item"
+            type="button"
+            onClick={() => onChoose(template)}
+          >
+            <TbFileDescription size={19} aria-hidden="true" />
+            <span title={template.name}>{template.name}</span>
+            <TbArrowRight size={17} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export function RequestTemplatePicker({
@@ -98,6 +133,7 @@ export function RequestTemplatePicker({
   const recent = recentIds
     .flatMap((id) => usableTemplates.find((template) => template.id === id) ?? [])
     .slice(0, 3);
+  const pinnedTemplates = matches.filter((template) => pinned.has(template.id));
   const hasFilters = Boolean(query);
   const totalPages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -157,57 +193,17 @@ export function RequestTemplatePicker({
         <Loading />
       ) : (
         <>
-          {!hasFilters && pinned.size > 0 && (
-            <section className="request-recent">
-              <h2>
-                <TbPinnedFilled /> Đã ghim
-              </h2>
-              <div className="request-recent-list">
-                {matches
-                  .filter((t) => pinned.has(t.id))
-                  .map((t) => (
-                    <button
-                      className="button request-recent-item"
-                      key={t.id}
-                      onClick={() => onChoose(t)}
-                    >
-                      <TbFileDescription />
-                      <span>{t.name}</span>
-                      <TbArrowRight />
-                    </button>
-                  ))}
-              </div>
-            </section>
-          )}
-          {!hasFilters && recent.length > 0 && (
-            <section className="request-recent" aria-labelledby="request-recent-title">
-              <h2 id="request-recent-title">
-                <TbHistory size={19} aria-hidden="true" /> Dùng gần đây
-              </h2>
-              <div className="request-recent-list">
-                {recent.map((template) => (
-                  <button
-                    key={template.id}
-                    className="button request-recent-item"
-                    type="button"
-                    onClick={() => onChoose(template)}
-                  >
-                    <TbFileDescription size={19} aria-hidden="true" />
-                    <span>{template.name}</span>
-                    <TbArrowRight size={17} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </section>
+          {!hasFilters && (
+            <>
+              <QuickPickList title="Đã ghim" icon={TbPinnedFilled} templates={pinnedTemplates} onChoose={onChoose} />
+              <QuickPickList title="Dùng gần đây" icon={TbHistory} templates={recent} onChoose={onChoose} />
+            </>
           )}
           {(matches.length > 0 || !error) && (
             <section className="request-template-results" aria-labelledby="request-templates-title">
-              <div className="request-results-heading">
-                <h2 id="request-templates-title">
-                  {hasFilters ? 'Kết quả tìm mẫu' : 'Biểu mẫu sẵn dùng'}
-                </h2>
-                <span role="status">{matches.length} biểu mẫu</span>
-              </div>
+              <h2 id="request-templates-title">
+                {hasFilters ? 'Kết quả tìm mẫu' : 'Biểu mẫu sẵn dùng'}
+              </h2>
               {matches.length > 0 ? (
                 <div className="request-template-grid catalog-grid">
                   {visibleTemplates.map((template) => {
