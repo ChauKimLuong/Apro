@@ -345,18 +345,12 @@ export class AiMeter {
       },
     });
   }
-  async report(days: number, page: number) {
-    const since = new Date(+midnight() - (days - 1) * 86400000);
-    const policy = await this.policy(this.db);
-    const groups = await this.db.$queryRaw`
- SELECT to_char(l.started AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD') AS day,l.feature,l.status,a.user_id AS "userId",
- count(*)::int AS calls,sum(coalesce(input,0))::float AS input,sum(coalesce(output,0))::float AS output,sum(coalesce(total,0))::float AS total,sum(cost) AS cost
- FROM ai_usage_logs l JOIN employee_assignments a ON a.id=l.assignment_id WHERE started>=${since} GROUP BY 1,2,3,4`;
-    const logs = await this.db.aiUsage.findMany({
-      where: { started: { gte: since } },
-      orderBy: [{ started: 'desc' }, { id: 'desc' }],
-      take: 25,
-      skip: (page - 1) * 25,
+  private logPage(where: Prisma.AiUsageWhereInput, page: number, pageSize: number) {
+    return {
+      where,
+      orderBy: [{ started: 'desc' }, { id: 'desc' }] as Prisma.AiUsageOrderByWithRelationInput[],
+      take: pageSize,
+      skip: (page - 1) * pageSize,
       include: {
         assignment: {
           select: {
@@ -365,7 +359,44 @@ export class AiMeter {
           },
         },
       },
-    });
+    } as const;
+  }
+
+  async logs(days: number, page: number, feature: string, status: string, search: string) {
+    const pageSize = 10;
+    const contains = search.replace(/[\\%_]/g, '\\$&');
+    const match = { contains, mode: 'insensitive' as const };
+    const where: Prisma.AiUsageWhereInput = {
+      started: { gte: new Date(+midnight() - (days - 1) * 86400000) },
+      feature: feature || undefined,
+      status: status || undefined,
+      OR: search
+        ? [
+            { assignment: { user: { fullName: match } } },
+            { assignment: { user: { employeeCode: match } } },
+            { assignment: { organizationalUnit: { name: match } } },
+            { model: match },
+          ]
+        : undefined,
+    };
+    return this.db.$transaction(async (tx) => {
+      const total = await tx.aiUsage.count({ where });
+      const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
+      const logs = await tx.aiUsage.findMany(this.logPage(where, currentPage, pageSize));
+      return { logs, total, page: currentPage, pageSize };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async report(days: number, page: number, includeLogs = true) {
+    const since = new Date(+midnight() - (days - 1) * 86400000);
+    const policy = await this.policy(this.db);
+    const groups = await this.db.$queryRaw`
+ SELECT to_char(l.started AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD') AS day,l.feature,l.status,a.user_id AS "userId",
+ count(*)::int AS calls,sum(coalesce(input,0))::float AS input,sum(coalesce(output,0))::float AS output,sum(coalesce(total,0))::float AS total,sum(cost) AS cost
+ FROM ai_usage_logs l JOIN employee_assignments a ON a.id=l.assignment_id WHERE started>=${since} GROUP BY 1,2,3,4`;
+    const logs = includeLogs
+      ? await this.db.aiUsage.findMany(this.logPage({ started: { gte: since } }, page, 25))
+      : undefined;
     const users = await this.db.user.findMany({
       select: { id: true, fullName: true, employeeCode: true },
       orderBy: { fullName: 'asc' },

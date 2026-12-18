@@ -142,6 +142,7 @@ export class UsageController {
     @Req() r: AuthenticatedRequest,
     @Query('days') days = '30',
     @Query('page') page = '1',
+    @Query('summary') summary = '',
   ) {
     await this.admin(r, 'AI_MANAGE');
     if (
@@ -150,7 +151,27 @@ export class UsageController {
       +page < 1
     )
       throw new BadRequestException();
-    return this.meter.report(+days, +page);
+    return this.meter.report(+days, +page, summary !== '1');
+  }
+
+  @Get('ai/logs')
+  async aiLogs(
+    @Req() r: AuthenticatedRequest,
+    @Query('days') days = '30',
+    @Query('page') page = '1',
+    @Query('feature') feature = '',
+    @Query('status') status = '',
+    @Query('q') q = '',
+  ) {
+    await this.admin(r, 'AI_MANAGE');
+    if (
+      !['1', '7', '30', '90'].includes(days) ||
+      !/^\d{1,6}$/.test(page) || +page < 1 ||
+      !['', 'form', 'fill'].includes(feature) ||
+      !['', 'OK', 'ERROR', 'INVALID', 'LIMIT', 'DISABLED', 'PENDING', 'BLOCKED', 'TIMEOUT'].includes(status) ||
+      typeof q !== 'string' || q.length > 120
+    ) throw new BadRequestException();
+    return this.meter.logs(+days, +page, feature, status, q.trim());
   }
   @Post('ai')
   async save(@Req() r: AuthenticatedRequest, @Body() body: unknown) {

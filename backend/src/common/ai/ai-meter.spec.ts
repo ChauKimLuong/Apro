@@ -6,7 +6,9 @@ import { AiMeter, type Caller } from './ai-meter';
 jest.mock('../../database/database.service', () => ({
   DatabaseService: class {},
 }));
-jest.mock('../../generated/prisma/client', () => ({ Prisma: {} }));
+jest.mock('../../generated/prisma/client', () => ({
+  Prisma: { TransactionIsolationLevel: { RepeatableRead: 'RepeatableRead' } },
+}));
 const caller: Caller = {
   assignment: 'assignment',
   user: 'user',
@@ -30,6 +32,7 @@ function setup(
     },
     aiUsage: {
       aggregate: jest.fn().mockResolvedValue({ _sum: { cost: 0 } }),
+      count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue(entries),
       create,
       update,
@@ -127,5 +130,27 @@ describe('AI metering', () => {
       total: 115,
       cost: 130 / 1e6,
     });
+  });
+  it('filters the log count and rows together before paging', async () => {
+    const { tx, meter } = setup();
+    tx.aiUsage.count.mockResolvedValue(12);
+
+    const result = await meter.logs(7, 4, 'form', 'OK', 'NV_01');
+
+    expect(result).toEqual({ logs: [], total: 12, page: 2, pageSize: 10 });
+    const [filter] = tx.aiUsage.count.mock.calls[0];
+    expect(filter.where).toMatchObject({
+      feature: 'form',
+      status: 'OK',
+      started: { gte: new Date('2026-12-09T17:00:00Z') },
+      OR: expect.arrayContaining([
+        { assignment: { user: { employeeCode: { contains: 'NV\\_01', mode: 'insensitive' } } } },
+      ]),
+    });
+    expect(tx.aiUsage.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: filter.where,
+      skip: 10,
+      take: 10,
+    }));
   });
 });
