@@ -391,11 +391,11 @@ export function People() {
             <ErrorBox message={provisioning.error} />
             <ErrorBox message={action.error} />
             <div className="modal-actions">
-              <button className="button" type="button" onClick={() => setMode(null)}>
+              <button className="button" type="button" disabled={action.busy} onClick={() => setMode(null)}>
                 Hủy
               </button>
               <button className="button primary" disabled={action.busy}>
-                Tạo và phân công <ArrowRight size={18} />
+                {action.busy ? 'Đang tạo…' : 'Thêm nhân sự'}
               </button>
             </div>
           </form>
@@ -415,8 +415,8 @@ export function People() {
             <AccountAccessLinks />
           </div>
           <div className="modal-actions">
-            <button type="button" className="button" onClick={() => setCreatedAccount(null)}>
-              Xong
+            <button type="button" className="button primary" onClick={() => setCreatedAccount(null)}>
+              Đóng
             </button>
           </div>
         </Modal>
@@ -491,11 +491,11 @@ export function People() {
             </label>
             <ErrorBox message={action.error} />
             <div className="modal-actions">
-              <button type="button" className="button" onClick={() => setMode(null)}>
+              <button type="button" className="button" disabled={action.busy} onClick={() => setMode(null)}>
                 Hủy
               </button>
               <button className="button primary" disabled={action.busy}>
-                Lưu phân công
+                {action.busy ? 'Đang lưu…' : 'Lưu phân công'}
               </button>
             </div>
           </form>

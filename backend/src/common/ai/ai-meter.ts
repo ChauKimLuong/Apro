@@ -52,6 +52,17 @@ export type Usage = {
   thoughtsTokenCount?: number;
 };
 
+export type AiReportPeriod = number | { from: Date; to: Date };
+
+function reportBounds(period: AiReportPeriod) {
+  if (typeof period !== 'number') return period;
+  const today = +midnight();
+  return {
+    from: new Date(today - (period - 1) * 86_400_000),
+    to: new Date(today + 86_400_000),
+  };
+}
+
 function validate(value: unknown): Policy {
   const fail = () => {
     throw new BadRequestException(
@@ -345,18 +356,12 @@ export class AiMeter {
       },
     });
   }
-  async report(days: number, page: number) {
-    const since = new Date(+midnight() - (days - 1) * 86400000);
-    const policy = await this.policy(this.db);
-    const groups = await this.db.$queryRaw`
- SELECT to_char(l.started AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD') AS day,l.feature,l.status,a.user_id AS "userId",
- count(*)::int AS calls,sum(coalesce(input,0))::float AS input,sum(coalesce(output,0))::float AS output,sum(coalesce(total,0))::float AS total,sum(cost) AS cost
- FROM ai_usage_logs l JOIN employee_assignments a ON a.id=l.assignment_id WHERE started>=${since} GROUP BY 1,2,3,4`;
-    const logs = await this.db.aiUsage.findMany({
-      where: { started: { gte: since } },
-      orderBy: [{ started: 'desc' }, { id: 'desc' }],
-      take: 25,
-      skip: (page - 1) * 25,
+  private logPage(where: Prisma.AiUsageWhereInput, page: number, pageSize: number) {
+    return {
+      where,
+      orderBy: [{ started: 'desc' }, { id: 'desc' }] as Prisma.AiUsageOrderByWithRelationInput[],
+      take: pageSize,
+      skip: (page - 1) * pageSize,
       include: {
         assignment: {
           select: {
@@ -365,11 +370,87 @@ export class AiMeter {
           },
         },
       },
-    });
-    const users = await this.db.user.findMany({
-      select: { id: true, fullName: true, employeeCode: true },
+    } as const;
+  }
+
+  async logs(period: AiReportPeriod, page: number, feature: string, status: string, search: string) {
+    const pageSize = 10;
+    const { from, to } = reportBounds(period);
+    const contains = search.replace(/[\\%_]/g, '\\$&');
+    const match = { contains, mode: 'insensitive' as const };
+    const where: Prisma.AiUsageWhereInput = {
+      started: { gte: from, lt: to },
+      feature: feature || undefined,
+      status: status || undefined,
+      OR: search
+        ? [
+            { assignment: { user: { fullName: match } } },
+            { assignment: { user: { employeeCode: match } } },
+            { assignment: { organizationalUnit: { name: match } } },
+            { model: match },
+          ]
+        : undefined,
+    };
+    return this.db.$transaction(async (tx) => {
+      const total = await tx.aiUsage.count({ where });
+      const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
+      const logs = await tx.aiUsage.findMany(this.logPage(where, currentPage, pageSize));
+      return { logs, total, page: currentPage, pageSize };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async report(period: AiReportPeriod, page: number, includeLogs = true) {
+    const { from, to } = reportBounds(period);
+    const policy = await this.policy(this.db);
+    const groups = await this.db.$queryRaw`
+ SELECT to_char(l.started AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD') AS day,l.feature,l.status,a.user_id AS "userId",
+ count(*)::int AS calls,sum(coalesce(input,0))::float AS input,sum(coalesce(output,0))::float AS output,sum(coalesce(total,0))::float AS total,sum(cost) AS cost
+ FROM ai_usage_logs l JOIN employee_assignments a ON a.id=l.assignment_id
+ WHERE started>=${from} AND started<${to} GROUP BY 1,2,3,4`;
+    const logs = includeLogs
+      ? await this.db.aiUsage.findMany(this.logPage({ started: { gte: from, lt: to } }, page, 25))
+      : undefined;
+    const now = new Date();
+    const rawUsers = await this.db.user.findMany({
+      select: {
+        id: true,
+        fullName: true,
+        employeeCode: true,
+        assignments: {
+          where: {
+            startedAt: { lte: now },
+            OR: [{ endedAt: null }, { endedAt: { gt: now } }],
+          },
+          orderBy: [{ isPrimary: 'desc' }, { startedAt: 'desc' }],
+          select: {
+            organizationalUnit: { select: { name: true } },
+            roleAssignments: {
+              where: {
+                revokedAt: null,
+                validFrom: { lte: now },
+                OR: [{ validUntil: null }, { validUntil: { gt: now } }],
+                systemRole: { isActive: true },
+              },
+              select: { systemRoleId: true },
+            },
+          },
+        },
+      },
       orderBy: { fullName: 'asc' },
     });
+    const users = rawUsers.map((u) => ({
+      id: u.id,
+      fullName: u.fullName,
+      employeeCode: u.employeeCode,
+      unitName: u.assignments[0]?.organizationalUnit.name ?? null,
+      roleIds: [
+        ...new Set(
+          u.assignments.flatMap((a) =>
+            a.roleAssignments.map((ra) => ra.systemRoleId),
+          ),
+        ),
+      ],
+    }));
     const roles = await this.db.systemRole.findMany({
       select: { id: true, name: true },
       where: { isActive: true },
@@ -383,7 +464,7 @@ export class AiMeter {
     return {
       feedback: await this.db.aiFeedback.groupBy({
         by: ['feature', 'action'],
-        where: { createdAt: { gte: since } },
+        where: { createdAt: { gte: from, lt: to } },
         _count: true,
       }),
       ...policy,

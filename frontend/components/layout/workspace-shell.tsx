@@ -159,9 +159,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
           <div className="sidebar-heading">
             <Link href="/dashboard" className="brand" aria-label="Apro · Tổng quan" title="Apro">
               <AproLogo className="brand-mark" />
-              <span className="sidebar-label brand-type">
-                <span className="brand-name">Apro</span>
-              </span>
+              <span className="sidebar-label brand-name">Apro</span>
             </Link>
             <button
               ref={mobileClose}

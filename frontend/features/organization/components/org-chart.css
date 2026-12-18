@@ -120,7 +120,10 @@
   background: var(--primary);
   color: white;
   z-index: 2;
-  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
 .org-chart .react-flow__controls button {
   color: var(--text);
@@ -145,3 +148,16 @@
 
 .org-switches {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:var(--shell-gutter,12px)}
 .org-switches .directory-tabs {margin-bottom:0}
+.org-tree-toggle {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+.org-tree-branch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}

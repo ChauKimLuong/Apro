@@ -2,7 +2,7 @@
 
 import { DatePicker } from '@/components/shared/date-picker';
 import { useState } from 'react';
-import { TbChevronRight, TbCircleCheck, TbPlus, TbShieldCheck, TbUsers } from 'react-icons/tb';
+import { TbChevronRight, TbCircleCheck, TbPlus, TbShieldCheck, TbUsers, TbX } from 'react-icons/tb';
 import {
   Avatar,
   Empty,
@@ -187,11 +187,20 @@ export function Roles() {
 
   const pageActions = (
     <>
-      {tab === 'catalog' && <button type="button" className="button" onClick={() => {
-        action.setError('');
-        setPermissionSearch('');
-        setRoleEditor({ code: '', name: '', description: '', permissions: [] });
-      }}>Tạo vai trò</button>}
+      {tab === 'catalog' && (
+        <button
+          type="button"
+          className="button primary"
+          onClick={() => {
+            action.setError('');
+            setPermissionSearch('');
+            setRoleEditor({ code: '', name: '', description: '', permissions: [] });
+          }}
+        >
+          <TbPlus size={18} aria-hidden="true" />
+          Tạo vai trò
+        </button>
+      )}
       <HelpPopover label="Cách quản lý vai trò và quyền">
         Vai trò tập hợp các quyền sử dụng hệ thống. Cấp vai trò cho phân công đang hoạt động, với
         phạm vi và thời hạn cụ thể. Thu hồi vai trò để ngừng các quyền được cấp từ vai trò đó.
@@ -563,18 +572,47 @@ export function Roles() {
               await refresh();
             }, 'Đã lưu vai trò.');
           }}>
-            {!roleEditor.id && <label className="field-label">Mã vai trò
-              <input required value={roleEditor.code} minLength={2} maxLength={40} pattern="[A-Z][A-Z0-9]*(_[A-Z0-9]+)*" onChange={(event) => setRoleEditor({ ...roleEditor, code: event.target.value.toUpperCase() })} />
-            </label>}
-            <label className="field-label">Tên vai trò
-              <input required minLength={2} maxLength={100} value={roleEditor.name} onChange={(event) => setRoleEditor({ ...roleEditor, name: event.target.value })} />
+            {!roleEditor.id && (
+              <label className="field-label">
+                Mã vai trò *
+                <input
+                  required
+                  value={roleEditor.code}
+                  minLength={2}
+                  maxLength={40}
+                  pattern="[A-Z][A-Z0-9]*(_[A-Z0-9]+)*"
+                  placeholder="VD: QUAN_LY_DU_AN"
+                  onChange={(event) => setRoleEditor({ ...roleEditor, code: event.target.value.toUpperCase() })}
+                />
+              </label>
+            )}
+            <label className="field-label">
+              Tên vai trò *
+              <input
+                required
+                minLength={2}
+                maxLength={100}
+                value={roleEditor.name}
+                onChange={(event) => setRoleEditor({ ...roleEditor, name: event.target.value })}
+              />
             </label>
-            <label className="field-label">Mô tả
-              <textarea maxLength={500} value={roleEditor.description} onChange={(event) => setRoleEditor({ ...roleEditor, description: event.target.value })} />
+            <label className="field-label">
+              Mô tả
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={roleEditor.description}
+                onChange={(event) => setRoleEditor({ ...roleEditor, description: event.target.value })}
+              />
             </label>
             <fieldset disabled={action.busy || permissionCatalog.loading}>
               <legend>Quyền có thể cấp · Đã chọn {roleEditor.permissions.length}</legend>
-              <input aria-label="Tìm quyền" type="search" placeholder="Tên hoặc mã quyền" value={permissionSearch} onChange={e=>setPermissionSearch(e.target.value)}/>
+              <Search
+                label="Tìm quyền"
+                placeholder="Tìm tên hoặc mã quyền…"
+                value={permissionSearch}
+                onChange={setPermissionSearch}
+              />
               <div className="role-permission-options">
               {Object.entries(Object.groupBy((permissionCatalog.data ?? []).filter(item=>item.assignable &&
                 (item.name+' '+item.code).toLowerCase().includes(permissionSearch.trim().toLowerCase())),item=>{
@@ -593,8 +631,12 @@ export function Roles() {
             </fieldset>
             <ErrorBox message={action.error || permissionCatalog.error} />
             <div className="modal-actions">
-              <button type="button" className="button" onClick={() => setRoleEditor(null)}>Quay lại</button>
-              <button className="button primary" disabled={action.busy || !roleEditor.permissions.length}>Lưu vai trò</button>
+              <button type="button" className="button" disabled={action.busy} onClick={() => setRoleEditor(null)}>
+                Hủy
+              </button>
+              <button className="button primary" disabled={action.busy || !roleEditor.permissions.length}>
+                {action.busy ? 'Đang lưu…' : roleEditor.id ? 'Lưu thay đổi' : 'Tạo vai trò'}
+              </button>
             </div>
           </form>
         </Modal>
@@ -682,10 +724,25 @@ export function Roles() {
                 </label>
                 <div className="field-label">
                   <label htmlFor="grant-expiry">Ngày hết hiệu lực</label>
-                  <DatePicker id="grant-expiry" value={form.validUntil}
-                    onChange={value=>setForm({...form,validUntil:value})}/>
-                  {form.validUntil && <button className="button" type="button" onClick={()=>setForm({...form,validUntil:''})}>Xóa ngày</button>}
-                  <small>{form.validUntil && form.validUntil<minDate ? 'Chọn từ ngày mai trở đi.' : 'Để trống nếu cấp không thời hạn.'}</small>
+                  <div className="roles-expiry-control">
+                    <DatePicker
+                      id="grant-expiry"
+                      value={form.validUntil}
+                      onChange={(value) => setForm({ ...form, validUntil: value })}
+                    />
+                    {form.validUntil && (
+                      <button
+                        className="icon-button"
+                        type="button"
+                        aria-label="Xóa ngày hết hiệu lực"
+                        title="Xóa ngày"
+                        onClick={() => setForm({ ...form, validUntil: '' })}
+                      >
+                        <TbX size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <small>{form.validUntil && form.validUntil < minDate ? 'Chọn từ ngày mai trở đi.' : 'Để trống nếu cấp không thời hạn.'}</small>
                 </div>
               </div>
             </fieldset>
