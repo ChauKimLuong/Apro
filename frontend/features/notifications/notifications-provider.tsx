@@ -27,7 +27,7 @@ type Resource = {
 const NotificationsContext = createContext<Resource | null>(null);
 
 export function NotificationsProvider({ children, seen }: { children: ReactNode; seen: Map<string, Set<string>> }) {
-  const { actor, refresh:refreshSession } = useSession();
+  const { actor, notify, refresh:refreshSession } = useSession();
   const syncInbox=useEffectEvent(async (items:ApiNotification[])=>{
     if(!actor.hasDelegatedTasks && !actor.permissions.REQUEST_APPROVE?.length && items.some(n=>n.delegated && n.canOpenTask!==false))await refreshSession();
   });
@@ -122,9 +122,15 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
     window.dispatchEvent(new Event('flowpilot:notifications-changed'));
   };
   const open = async (item: NotificationItem) => {
-    await markRead(item);
-    if (item.approval_task_id && item.type.startsWith('APPROVAL_')) router.push('/inbox/' + item.approval_task_id);
-    else if (item.request_id) router.push('/requests/' + item.request_id);
+    const href = item.approval_task_id && item.type.startsWith('APPROVAL_')
+      ? '/inbox/' + item.approval_task_id
+      : item.request_id ? '/requests/' + item.request_id : null;
+    if (!href) {
+      await markRead(item);
+      return;
+    }
+    router.push(href);
+    void markRead(item).catch(() => notify('Chưa thể đánh dấu thông báo đã đọc.'));
   };
 
   const notice = queue[0];
