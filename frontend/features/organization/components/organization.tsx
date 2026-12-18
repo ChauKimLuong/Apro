@@ -19,6 +19,9 @@ import { useResource } from '@/lib/api/use-resource';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
   TbBuildings as Buildings,
+  TbChevronDown as ChevronDown,
+  TbChevronRight as ChevronRight,
+  TbCornerDownRight as CornerDownRight,
   TbPencil as PencilSimple,
   TbPlus as Plus,
   TbUsers as Users,
@@ -285,15 +288,32 @@ export function Organization() {
                       <td>
                         <div className="person-cell" style={hierarchical && r.parent_id ? {paddingInlineStart:Math.min(6,parentPath(r.parent_id).split(' › ').length)*20}:undefined}>
                           {hierarchical && parents.has(r.id) && (
-                            <button type="button" className="icon-button" aria-expanded={!collapsed.has(r.id)}
+                            <button
+                              type="button"
+                              className="icon-button org-tree-toggle"
+                              aria-expanded={!collapsed.has(r.id)}
                               aria-label={(collapsed.has(r.id) ? 'Mở rộng ' : 'Thu gọn ') + r.name}
-                              onClick={() => setCollapsed(previous => {
-                                const next = new Set(previous);
-                                if (next.has(r.id)) next.delete(r.id); else next.add(r.id);
-                                return next;
-                              })}>{collapsed.has(r.id) ? '▸' : '▾'}</button>
+                              onClick={() =>
+                                setCollapsed((previous) => {
+                                  const next = new Set(previous);
+                                  if (next.has(r.id)) next.delete(r.id);
+                                  else next.add(r.id);
+                                  return next;
+                                })
+                              }
+                            >
+                              {collapsed.has(r.id) ? (
+                                <ChevronRight size={18} aria-hidden="true" />
+                              ) : (
+                                <ChevronDown size={18} aria-hidden="true" />
+                              )}
+                            </button>
                           )}
-                          {hierarchical && r.parent_id && <span aria-hidden="true">↳</span>}
+                          {hierarchical && r.parent_id && (
+                            <span className="org-tree-branch" aria-hidden="true">
+                              <CornerDownRight size={16} />
+                            </span>
+                          )}
                           <span className="table-icon">
                             {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
                           </span>
@@ -460,11 +480,17 @@ export function Organization() {
             </label>
             <ErrorBox message={action.error} />
             <div className="modal-actions">
-              <button type="button" className="button" onClick={() => setEditing(null)}>
+              <button type="button" className="button" disabled={action.busy} onClick={() => setEditing(null)}>
                 Hủy
               </button>
               <button className="button primary" disabled={action.busy}>
-                Lưu thay đổi
+                {action.busy
+                  ? 'Đang lưu…'
+                  : editing.id
+                    ? 'Lưu thay đổi'
+                    : editing.kind === 'units'
+                      ? 'Thêm đơn vị'
+                      : 'Thêm chức danh'}
               </button>
             </div>
           </form>

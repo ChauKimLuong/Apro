@@ -18,6 +18,7 @@ import {useSession} from '@/features/auth/hooks/use-session';
 import {useAction} from '@/components/shared/use-action';
 import type { Chart } from '../api';
 import { normalizeSearchText } from '@/lib/format/search-text';
+import { TbMinus, TbPlus } from 'react-icons/tb';
 import './org-chart.css';
 
 const types: Record<string, string> = {
@@ -119,7 +120,11 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
                   fit();
                 }}
               >
-                {closed ? '+' : '−'}
+                {closed ? (
+                  <TbPlus size={16} aria-hidden="true" />
+                ) : (
+                  <TbMinus size={16} aria-hidden="true" />
+                )}
               </button>
             )}
           </>

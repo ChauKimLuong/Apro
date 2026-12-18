@@ -1,4 +1,4 @@
-jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
+jest.mock('@nestjs/config', () => ({ ConfigService: class { get = jest.fn(); } }));
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../../database/database.service';
 import { AiMeter, type Caller } from './ai-meter';
@@ -6,7 +6,9 @@ import { AiMeter, type Caller } from './ai-meter';
 jest.mock('../../database/database.service', () => ({
   DatabaseService: class {},
 }));
-jest.mock('../../generated/prisma/client', () => ({ Prisma: {} }));
+jest.mock('../../generated/prisma/client', () => ({
+  Prisma: { TransactionIsolationLevel: { RepeatableRead: 'RepeatableRead' } },
+}));
 const caller: Caller = {
   assignment: 'assignment',
   user: 'user',
@@ -24,12 +26,18 @@ function setup(
   const update = jest.fn();
   const tx = {
     $executeRaw: jest.fn(),
-    aiPolicy: { findUnique: jest.fn().mockResolvedValue(null) },
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    aiPolicy: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
+    user: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([]) },
+    systemRole: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([]) },
+    auditLog: { create: jest.fn() },
+    aiFeedback: { groupBy: jest.fn().mockResolvedValue([]) },
     employeeAssignment: {
       findFirst: jest.fn().mockResolvedValue({ roleAssignments: [] }),
     },
     aiUsage: {
       aggregate: jest.fn().mockResolvedValue({ _sum: { cost: 0 } }),
+      count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue(entries),
       create,
       update,
@@ -127,5 +135,66 @@ describe('AI metering', () => {
       total: 115,
       cost: 130 / 1e6,
     });
+  });
+  it('filters the log count and rows together before paging', async () => {
+    const { tx, meter } = setup();
+    tx.aiUsage.count.mockResolvedValue(12);
+
+    const result = await meter.logs(7, 4, 'form', 'OK', 'NV_01');
+
+    expect(result).toEqual({ logs: [], total: 12, page: 2, pageSize: 10 });
+    const [filter] = tx.aiUsage.count.mock.calls[0];
+    expect(filter.where).toMatchObject({
+      feature: 'form',
+      status: 'OK',
+      started: { gte: new Date('2026-12-09T17:00:00Z'), lt: new Date('2026-12-16T17:00:00Z') },
+      OR: expect.arrayContaining([
+        { assignment: { user: { employeeCode: { contains: 'NV\\_01', mode: 'insensitive' } } } },
+      ]),
+    });
+    expect(tx.aiUsage.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: filter.where,
+      skip: 10,
+      take: 10,
+    }));
+  });
+  it('uses the same custom limits for AI usage, feedback and logs while keeping the monthly budget', async () => {
+    const { tx, meter } = setup();
+    const from = new Date('2026-11-29T17:00:00Z');
+    const to = new Date('2026-12-02T17:00:00Z');
+    await meter.report({ from, to }, 1);
+    await meter.logs({ from, to }, 1, '', '', '');
+    const [, lowerBound, upperBound] = tx.$queryRaw.mock.calls[0];
+    expect([lowerBound, upperBound]).toEqual([from, to]);
+    expect(tx.aiUsage.count).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ started: { gte: from, lt: to } }),
+    }));
+    expect(tx.aiFeedback.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      where: { createdAt: { gte: from, lt: to } },
+    }));
+    expect(tx.aiUsage.aggregate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { started: { gte: new Date('2026-11-30T17:00:00Z') } },
+    }));
+  });
+  it('saves overrides for both employees and roles through the policy endpoint', async () => {
+    const { tx, meter } = setup();
+    const current = await meter['policy'](tx as never);
+    const limits = { enabled: true, limit: 4, minutes: 1, daily: 20, tokens: 1000, until: '' };
+    const overrides = [
+      { ...limits, kind: 'user', id: '5b11dbbb-da1e-49fa-8a6f-77b172d6b0b9' },
+      { ...limits, kind: 'role', id: '72f7cdb6-0718-4bb3-9b37-458b40f14171' },
+    ];
+
+    await expect(meter.save(caller.assignment, {
+      revision: current.revision,
+      settings: { ...current.settings, overrides },
+    })).resolves.toEqual({ revision: 1 });
+
+    expect(tx.aiPolicy.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: expect.objectContaining({ settings: expect.objectContaining({ overrides }) }),
+    }));
+    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ eventType: 'AI_SETTINGS_CHANGED' }),
+    }));
   });
 });

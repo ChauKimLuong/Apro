@@ -5,6 +5,7 @@ import {Feedback,recordFeedback} from '@/components/shared/ai-feedback';
 import { useAiLimit } from '@/lib/api/use-ai-limit';
 import { ApiError } from '@/lib/api/errors';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { TbCheck, TbSparkles } from 'react-icons/tb';
 import { generateAiFormDraft, type AiFormDraft } from '../api';
 import { persistedFormFieldTypes } from '../catalog';
 import './ai-form-draft-dialog.css';
@@ -147,7 +148,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
         </form>
         <ErrorBox message={seconds ? "Tạm giới hạn AI. Thử lại sau " + seconds + " giây." : feedback} />
         {proposal && (
-          <section className="studio-ai-result" aria-label="Bản nháp đề xuất"><Feedback feature="form"/>
+          <section className="studio-ai-result" aria-label="Bản nháp đề xuất">
             <header>
               <span role="status">Bản nháp đề xuất · {proposal.draft.fields.length} trường</span>
               <h3>{proposal.draft.name}</h3>
@@ -174,15 +175,31 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
                 <ul>{proposal.notes.map((note, index) => <li key={index}>{note}</li>)}</ul>
               </div>
             )}
+            <Feedback feature="form" />
           </section>
         )}
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>Đóng</button>
-            <button type="submit" form={inputId+'-form'} className={proposal ? 'button' : 'button primary'} disabled={pending || seconds > 0 || !trimmed || tooLong || Boolean(problem)}>
-              {pending ? 'Đang xử lý…' : clarification ? 'Gửi bổ sung' : revision ? 'Gửi yêu cầu sửa' : 'Tạo bản nháp'}
-            </button>
+          <button
+            type="submit"
+            form={inputId + '-form'}
+            className={proposal ? 'button' : 'button primary'}
+            disabled={pending || seconds > 0 || !trimmed || tooLong || Boolean(problem)}
+          >
+            <TbSparkles size={17} aria-hidden="true" />
+            {pending ? 'Đang xử lý…' : clarification ? 'Gửi bổ sung' : revision ? 'Gửi yêu cầu sửa' : 'Tạo bản nháp'}
+          </button>
           {proposal && (
-            <button type="button" className="button primary" disabled={pending} onClick={() => {void recordFeedback('form','apply').catch(()=>{});onApply(proposal.draft)}}>
+            <button
+              type="button"
+              className="button primary"
+              disabled={pending}
+              onClick={() => {
+                void recordFeedback('form', 'apply').catch(() => {});
+                onApply(proposal.draft);
+              }}
+            >
+              <TbCheck size={17} aria-hidden="true" />
               Áp dụng bản nháp
             </button>
           )}
