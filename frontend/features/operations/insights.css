@@ -996,6 +996,63 @@ html[data-theme='dark'] .usage-switch-btn {
   color: var(--muted);
 }
 
+.usage-log-stack {
+  display: grid;
+  gap: var(--shell-gutter, 12px);
+}
+
+.usage-ai-log table {
+  min-width: 785px;
+}
+
+.usage-ai-log .table-scroll {
+  position: relative;
+}
+
+.usage-log-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-log-time time {
+  display: grid;
+  gap: 2px;
+}
+
+.usage-log-time strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.usage-log-task {
+  display: grid;
+  gap: 2px;
+}
+
+.usage-log-task b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.usage-log-pagination {
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--cloud-border);
+  padding: 5px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.usage-log-pagination .pagination-footer {
+  flex: 1 1 240px;
+  border: 0;
+  padding: 0;
+}
+
 .usage-token-split-bar {
   display: flex;
   height: 7px;

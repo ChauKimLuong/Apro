@@ -8,8 +8,11 @@ import {
   Modal,
   PageHeader,
   Pagination,
+  Search,
 } from '@/components/shared';
 import { DatePicker } from '@/components/shared/date-picker';
+import { FilterSelect } from '@/components/shared/filter-controls';
+import { HelpPopover } from '@/components/shared/help-popover';
 import { useUnsavedNavigation } from '@/components/shared/use-unsaved-navigation';
 import '@/components/shared/directory-page.css';
 import '@/components/shared/workspace-list.css';
@@ -17,7 +20,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 import { normalizeSearchText } from '@/lib/format/search-text';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   TbAdjustmentsHorizontal,
   TbAlertTriangle,
@@ -25,6 +28,7 @@ import {
   TbChartAreaLine,
   TbChartBar,
   TbChartLine,
+  TbEye,
   TbFilePlus,
   TbHistory,
   TbPencil,
@@ -32,6 +36,7 @@ import {
   TbSparkles,
   TbTrash,
   TbUserShield,
+  TbX,
 } from 'react-icons/tb';
 import '../insights.css';
 import { RingGauge } from './usage-charts';
@@ -103,7 +108,6 @@ type Report = {
   revision: number;
   model: string;
   groups: Group[];
-  logs: Log[];
   spent: number | null;
   roles: { id: string; name: string }[];
   users: {
@@ -114,6 +118,8 @@ type Report = {
     roleIds?: string[];
   }[];
 };
+
+type LogPage = { logs: Log[]; page: number; pageSize: number; total: number };
 
 const statuses: Record<string, string> = {
   OK: 'Thành công',
@@ -169,6 +175,8 @@ const formatBudgetCap = (n: number) =>
   '$' + n.toLocaleString('vi-VN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const formatPercent = (n: number) =>
   n > 0 && n < 0.01 ? '< 0,01%' : n.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%';
+const formatLogTime = (value: string) =>
+  new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const formatLogTimeParts = (value: string) => {
   const date = new Date(value);
   return {
@@ -186,6 +194,15 @@ const formatLogTimeParts = (value: string) => {
     }),
   };
 };
+const formatDuration = (ms: number | null) =>
+  ms === null ? '—' : ms < 1000 ? `${numberFmt.format(ms)} ms` : `${numberFmt.format(ms / 1000)} s`;
+
+function statusTone(status: string): 'is-online' | 'is-warning' | 'is-danger' | 'is-muted' {
+  if (status === 'OK') return 'is-online';
+  if (status === 'LIMIT' || status === 'PENDING') return 'is-warning';
+  if (status === 'DISABLED') return 'is-muted';
+  return 'is-danger';
+}
 
 function UnitFields<T extends Record<string, unknown>>({
   prefix,
@@ -338,9 +355,24 @@ export function AiAdmin() {
   const [peoplePage, setPeoplePage] = useState(1);
   const [chartMetric, setChartMetric] = useState<'calls' | 'tokens'>('calls');
   const [chartMode, setChartMode] = useState<'line' | 'bar'>('line');
+  const [logFeature, setLogFeature] = useState('');
+  const [logStatus, setLogStatus] = useState('');
+  const [logSearch, setLogSearch] = useState('');
+  const [logQuery, setLogQuery] = useState('');
+  const [selectedLog, setSelectedLog] = useState<Log | null>(null);
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
 
-  const res = useResource<Report>('usage/ai?days=' + days + '&page=' + page);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLogQuery(logSearch.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [logSearch]);
+
+  const logPending = logSearch.trim() !== logQuery;
+  const logParams = new URLSearchParams({
+    days, page: String(page), feature: logFeature, status: logStatus, q: logQuery,
+  });
+  const logs = useResource<LogPage>(tab === 3 && !logPending ? 'usage/ai/logs?' + logParams : null);
+  const res = useResource<Report>('usage/ai?summary=1&days=' + days);
   const [draft, setDraft] = useState<{ settings: Policy; revision: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -420,8 +452,8 @@ export function AiAdmin() {
             className="icon-button"
             aria-label="Làm mới"
             title="Làm mới"
-            disabled={Boolean(draft) || busy || res.loading}
-            onClick={res.reload}
+            disabled={Boolean(draft) || busy || res.loading || logs.loading}
+            onClick={tab === 3 ? logs.reload : res.reload}
           >
             <TbRefresh size={18} aria-hidden="true" />
           </button>
@@ -560,6 +592,8 @@ export function AiAdmin() {
   const isNearBudget = budgetLimit > 0 && budgetPct >= saved.warning;
   const isOverBudget = budgetLimit > 0 && budgetPct >= 100;
   const budgetBarWidth = budgetPct > 0 ? Math.min(100, Math.max(budgetPct, 0.8)) : 0;
+
+  const logPage = logs.data;
 
   function showPricing() {
     setTab(1);
@@ -1113,54 +1147,186 @@ export function AiAdmin() {
         </form>
       )}
 
+      {/* ==================== TAB 3: NHẬT KÝ ==================== */}
       {tab === 3 && (
-        <section className="panel cloud-surface usage-table-card" aria-label="Nhật ký AI">
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  {[
-                    'Thời gian',
-                    'Nhân viên',
-                    'Chức năng',
-                    'Token vào / ra',
-                    'Tổng',
-                    'Thời gian (ms)',
-                    'Kết quả',
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.logs.map((l) => (
-                  <tr key={l.id}>
-                    <td>{new Date(l.started).toLocaleString('vi-VN')}</td>
-                    <td>
-                      {people.get(l.assignment.userId)}
-                      <br />
-                      {l.assignment.organizationalUnit.name}
-                    </td>
-                    <td>
-                      {l.feature === 'form' ? 'Tạo mẫu' : 'Điền đơn'}
-                      <br />
-                      {l.model}
-                    </td>
-                    <td>
-                      {l.input ?? '—'} / {l.output ?? '—'}
-                    </td>
-                    <td>{l.total ?? '—'}</td>
-                    <td>{l.duration ?? '—'}</td>
-                    <td>{statuses[l.status]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="usage-log-stack">
+          <div className="directory-toolbar" role="group" aria-label="Tìm và lọc nhật ký AI">
+            <Search
+              size="large"
+              label="Tìm nhật ký AI"
+              placeholder="Tên, mã nhân viên, đơn vị hoặc model…"
+              value={logSearch}
+              onChange={(value) => {
+                setLogSearch(value.slice(0, 120));
+                setPage(1);
+              }}
+            />
+            <FilterSelect
+              size="large"
+              label="Chức năng"
+              value={logFeature}
+              onChange={(e) => {
+                setLogFeature(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Mọi tác vụ</option>
+              <option value="form">Tạo mẫu</option>
+              <option value="fill">Điền đơn</option>
+            </FilterSelect>
+
+            <FilterSelect
+              size="large"
+              label="Kết quả"
+              value={logStatus}
+              onChange={(e) => {
+                setLogStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Mọi trạng thái</option>
+              {Object.entries(statuses).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </FilterSelect>
+
+            {(logFeature || logStatus || logSearch) && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setLogFeature('');
+                  setLogStatus('');
+                  setLogSearch('');
+                  setLogQuery('');
+                  setPage(1);
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            )}
+
+            <span className="directory-count" role="status">
+              {logPage ? `${numberFmt.format(logPage.total)} lượt gọi` : ''}
+            </span>
           </div>
-          {!data.logs.length && <p>Chưa có lượt sử dụng.</p>}
-          <Pagination page={page} pageSize={25} total={sum(groups, 'calls')} onChange={setPage} />
-        </section>
+
+          <section className="panel cloud-surface usage-table-card usage-ai-log" aria-label="Nhật ký AI">
+            {logPending || (logs.loading && !logPage) ? (
+              <Loading />
+            ) : logs.error ? (
+              <ErrorBox message={logs.error} />
+            ) : logPage?.logs.length ? (
+              <>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Thời điểm</th>
+                        <th scope="col">Nhân sự</th>
+                        <th scope="col">Tác vụ</th>
+                        <th scope="col" className="num">
+                          Token (vào → ra)
+                        </th>
+                        <th scope="col" className="num">
+                          Thời lượng
+                        </th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col" className="num">
+                          <span className="sr-only">Chi tiết</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {logPage.logs.map((l) => {
+                        const u = userMap.get(l.assignment.userId);
+                        const ts = formatLogTimeParts(l.started);
+                        return (
+                          <tr key={l.id}>
+                            <td className="usage-log-time">
+                              <time dateTime={l.started}>
+                                <strong>{ts.time}</strong>
+                                <span className="subtext">{ts.date}</span>
+                              </time>
+                            </td>
+                            <td>
+                              <div className="person-cell">
+                                <Avatar
+                                  small
+                                  id={l.assignment.userId}
+                                  name={u?.fullName ?? l.assignment.userId}
+                                />
+                                <div className="person-meta">
+                                  <b>{u?.fullName ?? l.assignment.userId}</b>
+                                  <span className="subtext">
+                                    {l.assignment.organizationalUnit.name}
+                                  </span>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="usage-log-task">
+                                <b>{l.feature === 'form' ? 'Tạo mẫu' : 'Điền đơn'}</b>
+                                <span className="subtext">{l.model}</span>
+                              </div>
+                            </td>
+                            <td className="num">
+                              {l.input != null || l.output != null ? (
+                                <span className="usage-token-flow">
+                                  <span>{l.input != null ? numberFmt.format(l.input) : '—'}</span>
+                                  <span aria-hidden="true">→</span>
+                                  <strong>
+                                    {l.output != null ? numberFmt.format(l.output) : '—'}
+                                  </strong>
+                                </span>
+                              ) : (
+                                <span className="usage-emp-muted">—</span>
+                              )}
+                            </td>
+                            <td className="num usage-emp-muted">
+                              {formatDuration(l.duration)}
+                            </td>
+                            <td>
+                              <span className={`usage-pill ${statusTone(l.status)}`}>
+                                <span className="usage-dot" aria-hidden="true" />
+                                {statuses[l.status] ?? l.status}
+                              </span>
+                            </td>
+                            <td className="num">
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label="Xem chi tiết lượt gọi"
+                                title="Chi tiết"
+                                onClick={() => setSelectedLog(l)}
+                              >
+                                <TbEye size={17} aria-hidden="true" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {logPage.total > logPage.pageSize && (
+                  <Pagination
+                    page={logPage.page}
+                    pageSize={logPage.pageSize}
+                    total={logPage.total}
+                    onChange={setPage}
+                  />
+                )}
+              </>
+            ) : (
+              <Empty title="Chưa có nhật ký" description="Không có lượt gọi AI trong bộ lọc này." />
+            )}
+          </section>
+        </div>
       )}
+
       {/* Modal: Tắt AI */}
       {confirmDisableOpen && (
         <Modal title="Tắt AI toàn hệ thống?" onClose={() => setConfirmDisableOpen(false)}>
@@ -1192,6 +1358,92 @@ export function AiAdmin() {
         </Modal>
       )}
 
+      {/* Modal: Chi tiết lượt gọi */}
+      {selectedLog && (
+        <Modal title="Chi tiết lượt gọi" onClose={() => setSelectedLog(null)}>
+          {(() => {
+            const u = userMap.get(selectedLog.assignment.userId);
+            const inTok = selectedLog.input ?? 0;
+            const outTok = selectedLog.output ?? 0;
+            const sumTok = inTok + outTok;
+            const inPct = sumTok > 0 ? Math.round((inTok / sumTok) * 100) : 0;
+
+            return (
+              <div className="usage-log-modal">
+                <div className="usage-log-modal-head">
+                  <div className="person-cell">
+                    <Avatar
+                      small
+                      id={selectedLog.assignment.userId}
+                      name={u?.fullName ?? selectedLog.assignment.userId}
+                    />
+                    <div>
+                      <b>{u?.fullName ?? selectedLog.assignment.userId}</b>
+                      <span className="subtext">
+                        {selectedLog.assignment.organizationalUnit.name}
+                      </span>
+                    </div>
+                  </div>
+                  <span className={`usage-pill ${statusTone(selectedLog.status)}`}>
+                    <span className="usage-dot" aria-hidden="true" />
+                    {statuses[selectedLog.status] ?? selectedLog.status}
+                  </span>
+                </div>
+
+                <div className="usage-log-meta-grid">
+                  <div className="usage-log-meta-box">
+                    <span>Tác vụ</span>
+                    <strong>{selectedLog.feature === 'form' ? 'Tạo mẫu' : 'Điền đơn'}</strong>
+                  </div>
+                  <div className="usage-log-meta-box">
+                    <span>Mô hình</span>
+                    <strong>{selectedLog.model}</strong>
+                  </div>
+                  <div className="usage-log-meta-box">
+                    <span>Thời điểm</span>
+                    <strong>{formatLogTime(selectedLog.started)}</strong>
+                  </div>
+                  <div className="usage-log-meta-box">
+                    <span>Thời lượng</span>
+                    <strong>{formatDuration(selectedLog.duration)}</strong>
+                  </div>
+                  <div className="usage-log-meta-box">
+                    <span>Chi phí ghi nhận</span>
+                    <strong>{selectedLog.cost == null ? 'Chưa ghi nhận' : formatUsdExact(selectedLog.cost)}</strong>
+                  </div>
+                </div>
+
+                <div className="usage-log-meta-box">
+                  <div className="usage-progress-label">
+                    <span>Token vào / ra</span>
+                    <strong>
+                      {numberFmt.format(inTok)} / {numberFmt.format(outTok)} (
+                      {numberFmt.format(selectedLog.total ?? sumTok)})
+                    </strong>
+                  </div>
+                  <div className="usage-token-split-bar" aria-hidden="true">
+                    <div className="usage-token-in" style={{ width: `${inPct}%` }} />
+                    <div
+                      className="usage-token-out"
+                      style={{ width: `${sumTok > 0 ? 100 - inPct : 0}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => setSelectedLog(null)}
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+      )}
     </section>
   );
 }
