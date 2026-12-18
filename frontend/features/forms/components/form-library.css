@@ -25,6 +25,9 @@
   margin-bottom: var(--shell-gutter, 12px);
   padding: 12px;
 }
+.form-library-retry {
+  margin-bottom: var(--shell-gutter, 12px);
+}
 .form-library-toolbar :is(.filter-search, .filter-select) {
   --filter-radius: 999px;
 }
