@@ -1,6 +1,7 @@
 'use client';
 
 import { Empty, ErrorBox, Loading, PageHeader, Search } from '@/components/shared';
+import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import type { Template } from '@/features/forms/types';
 import { normalizeSearchText } from '@/lib/format/search-text';
@@ -95,24 +96,24 @@ export function RequestTemplatePicker({
   const hasFilters = Boolean(query);
 
   return (
-    <div className="request-picker">
-      <Link href="/requests" className="back-link">
-        <TbArrowLeft size={16} aria-hidden="true" /> Quay lại yêu cầu
-      </Link>
-      <PageHeader
-        title="Chọn biểu mẫu"
-        actions={
-          <HelpPopover label="Cách tạo yêu cầu từ biểu mẫu">
-            Chọn mẫu phù hợp, điền thông tin rồi lưu nháp hoặc gửi phê duyệt. Nếu cần thiết kế mẫu
-            mới, hãy mở Thư viện biểu mẫu.
-          </HelpPopover>
-        }
-      />
-      <div className="request-picker-controls cloud-surface">
+    <section className="request-picker" aria-label="Chọn biểu mẫu tạo yêu cầu">
+      <PageHeader hideTitle title="Chọn biểu mẫu" />
+
+      <div className="request-picker-toolbar cloud-surface" role="group" aria-label="Tìm và sắp xếp biểu mẫu">
+        <Link
+          href="/requests"
+          className="icon-button request-picker-back"
+          aria-label="Quay lại danh sách yêu cầu"
+          title="Quay lại yêu cầu"
+        >
+          <TbArrowLeft size={18} aria-hidden="true" />
+        </Link>
+
         <Search value={search} onChange={setSearch} size="large" placeholder="Tìm theo tên đơn…" />
-        <select
-          className="button"
-          aria-label="Sắp xếp biểu mẫu"
+
+        <FilterSelect
+          size="large"
+          label="Sắp xếp biểu mẫu"
           value={sort}
           onChange={(e) => setSort(e.target.value)}
         >
@@ -120,7 +121,20 @@ export function RequestTemplatePicker({
           <option value="updated">Mới cập nhật</option>
           <option value="asc">Tên A → Z</option>
           <option value="desc">Tên Z → A</option>
-        </select>
+        </FilterSelect>
+
+        {!loading && !error && (
+          <span className="request-picker-count" role="status">
+            {matches.length} biểu mẫu
+          </span>
+        )}
+
+        <div className="toolbar-actions">
+          <HelpPopover label="Cách tạo yêu cầu từ biểu mẫu">
+            Chỉ hiển thị các biểu mẫu đã ban hành và có quy trình phê duyệt đang hoạt động. Chọn
+            mẫu để điền thông tin và gửi yêu cầu.
+          </HelpPopover>
+        </div>
       </div>
       <ErrorBox message={error || order.error || pinError} />
       {loading ? (
@@ -272,6 +286,6 @@ export function RequestTemplatePicker({
           )}
         </>
       )}
-    </div>
+    </section>
   );
 }
