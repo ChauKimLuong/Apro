@@ -81,6 +81,8 @@ export function RequestTemplatePicker({
   recentIds,
   loading,
   error,
+  selecting,
+  selectionError,
   canCreateForm,
   onChoose,
 }: {
@@ -88,6 +90,8 @@ export function RequestTemplatePicker({
   recentIds: string[];
   loading: boolean;
   error: string;
+  selecting: Template | null;
+  selectionError: string;
   canCreateForm: boolean;
   onChoose: (template: Template) => void;
 }) {
@@ -188,7 +192,8 @@ export function RequestTemplatePicker({
           </HelpPopover>
         </div>
       </div>
-      <ErrorBox message={error || order.error || pinError} />
+      <ErrorBox message={loading ? undefined : error || selectionError || order.error || pinError} />
+      {selecting && <p role="status">Đang mở {selecting.name}…</p>}
       {loading ? (
         <Loading />
       ) : (
