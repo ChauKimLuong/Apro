@@ -388,6 +388,17 @@
   background: #edf2f8;
   border-color: #cfd9e6;
 }
+.auth-reset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.auth-reset-actions .auth-secondary-action {
+  flex: 1 1 132px;
+  width: auto;
+  margin: 0;
+}
 .auth-done {
   display: grid;
   gap: 6px;
