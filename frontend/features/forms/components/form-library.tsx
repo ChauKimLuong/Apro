@@ -147,6 +147,7 @@ export function FormLibrary() {
   const creator = can(actor, 'FORM_CREATE'),
     reviewer = can(actor, 'FORM_REVIEW'),
     publisher = can(actor, 'FORM_REVIEW');
+  const updating = action.busy || resource.refreshing;
   const proposalLabel = publisher ? 'Thẩm định / Ban hành' : 'Gửi thẩm định';
   const canPropose = (template: Template) =>
     creator && template.can_edit &&
@@ -218,14 +219,21 @@ export function FormLibrary() {
             </FilterSelect>
           )}
           <span className="form-library-count" role="status">
-            {!resource.loading && !resource.error && `${templates.length} biểu mẫu`}
+            {resource.refreshing
+              ? 'Đang cập nhật…'
+              : !resource.loading && !resource.error && `${templates.length} biểu mẫu`}
           </span>
           <div className="toolbar-actions"><div className="library-mode" role="group" aria-label="Kiểu hiển thị"><button type="button" aria-pressed={!listView} onClick={()=>setListView(false)}>Thẻ</button><button type="button" aria-pressed={listView} onClick={()=>setListView(true)}>Danh sách</button></div>{pageActions}</div>
         </div>
-        {resource.loading ? (
+        {resource.error && !resource.loading && (
+          <button type="button" className="button form-library-retry" onClick={resource.reload}>
+            Thử tải lại biểu mẫu
+          </button>
+        )}
+        {resource.initialLoading ? (
           <Loading />
         ) : visibleTemplates.length ? (
-          <div className={'form-library-grid catalog-grid'+(listView?' form-list-mode':'')}>
+          <div className={'form-library-grid catalog-grid'+(listView?' form-list-mode':'')} aria-busy={resource.refreshing}>
             {visibleTemplates.map((f) => (
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
                 {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
@@ -285,7 +293,7 @@ export function FormLibrary() {
                           className="button form-card-draft-action"
                           aria-label={`${proposalLabel} bản chỉnh sửa`}
                           title={`${proposalLabel} bản chỉnh sửa`}
-                          disabled={action.busy}
+                          disabled={updating}
                           onClick={() => setProposal(f)}
                         >
                           <TbSend size={17} aria-hidden="true" />
@@ -298,7 +306,7 @@ export function FormLibrary() {
                     <button
                       type="button"
                       className="button small-button primary"
-                      disabled={action.busy}
+                      disabled={updating}
                       onClick={() => setProposal(f)}
                     >
                       {proposalLabel}{' '}
@@ -376,7 +384,7 @@ export function FormLibrary() {
                               'button form-card-menu-item' +
                               (f.status === 'ACTIVE' ? ' danger-outline' : '')
                             }
-                            disabled={action.busy}
+                            disabled={updating}
                             onClick={async () => {
                               const next = f.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
                               if (
@@ -439,7 +447,7 @@ export function FormLibrary() {
             </div>
           )
         )}
-        {!resource.loading && templates.length > PAGE_SIZE && (
+        {templates.length > PAGE_SIZE && (
           <Pagination
             page={activePage}
             pageSize={PAGE_SIZE}

@@ -197,12 +197,14 @@ export function People() {
         </FilterSelect>
         {hasFilters && <button type="button" className="button" onClick={clearFilters}>Xóa bộ lọc</button>}
         <span className="directory-count" role="status">
-          {!people.loading && !people.error && `${rows.length} nhân sự`}
+          {people.refreshing
+            ? 'Đang cập nhật…'
+            : !people.loading && !people.error && `${rows.length} nhân sự`}
         </span>
         <div className="toolbar-actions">{pageActions}</div>
       </div>
       <div className="panel directory-results" aria-busy={people.loading}>
-        {people.loading ? (
+        {people.initialLoading ? (
           <Loading />
         ) : people.error ? (
           <div className="directory-retry">

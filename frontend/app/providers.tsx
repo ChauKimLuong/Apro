@@ -1,12 +1,13 @@
 'use client';
 import { ErrorBox, Modal, Toast, resolveToastAppearance } from '@/components/shared';
-import { AppLoading } from '@/components/shared/loading-state';
+import { AppLoading, AppStatus } from '@/components/shared/loading-state';
 import { UnsavedChangesProvider } from '@/components/shared/unsaved-changes-provider';
 import { SessionContext } from '@/features/auth/hooks/use-session';
 import { Actor, Session } from '@/features/auth/types';
 import { applySession, getSession } from '@/features/auth/api';
 import { PasswordForm } from '@/features/auth/components/password-form';
 import { AuthToast, type AuthNotice } from '@/features/auth/components/auth-toast';
+import { ApiError } from '@/lib/api/errors';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
@@ -16,8 +17,10 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   const path = usePathname(),
     router = useRouter();
   const toastSeq = useRef(0);
+  const connectionPending = useRef(false);
   const [session, setSession] = useState<Session | null>(null),
     [loading, setLoading] = useState(true),
+    [reconnecting, setReconnecting] = useState(false),
     [sessionError, setSessionError] = useState(''),
     [toast, setToast] = useState<{ id: number; message: string } | null>(null),
     [confirmation, setConfirmation] = useState<{
@@ -32,23 +35,36 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   const changeSession = useCallback((value: Session | null) => {
     applySession(value);
     setSession(value);
+    setSessionError('');
     setToast(null);
   }, []);
   async function refresh() {
     try {
       changeSession(await getSession());
-      setSessionError('');
-    } catch (e: any) {
-      if (e.status === 401) {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
         changeSession(null);
         if (!['/', '/login', '/register', '/forgot-password'].includes(path)) router.replace('/login');
-      } else setSessionError(e.message);
+      } else {
+        setSessionError(error instanceof Error ? error.message : 'Không kết nối được với Apro.');
+      }
     } finally {
       setLoading(false);
     }
   }
+  async function connect() {
+    if (connectionPending.current) return;
+    connectionPending.current = true;
+    setReconnecting(true);
+    try {
+      await refresh();
+    } finally {
+      connectionPending.current = false;
+      setReconnecting(false);
+    }
+  }
   const refreshOnMount = useEffectEvent(() => {
-    void refresh();
+    void connect();
   });
   useEffect(() => {
     refreshOnMount();
@@ -64,12 +80,16 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   if (loading) return <AppLoading />;
   if (sessionError)
     return (
-      <main className="page-loading">
-        <ErrorBox message={sessionError} />
-        <button className="button primary" onClick={refresh}>
-          Kết nối lại
-        </button>
-      </main>
+      <AppStatus>
+        <div className="app-connection-error">
+          <h1>Kết nối bị gián đoạn</h1>
+          <ErrorBox message={sessionError} />
+          <button type="button" className="button primary" onClick={connect} disabled={reconnecting}>
+            {reconnecting ? 'Đang kết nối lại…' : 'Kết nối lại'}
+          </button>
+          <span className="sr-only" role="status">{reconnecting ? 'Đang kết nối lại…' : ''}</span>
+        </div>
+      </AppStatus>
     );
   return (
     <SessionContext.Provider
