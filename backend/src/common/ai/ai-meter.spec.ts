@@ -26,7 +26,10 @@ function setup(
   const update = jest.fn();
   const tx = {
     $executeRaw: jest.fn(),
-    aiPolicy: { findUnique: jest.fn().mockResolvedValue(null) },
+    aiPolicy: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
+    user: { count: jest.fn().mockResolvedValue(1) },
+    systemRole: { count: jest.fn().mockResolvedValue(1) },
+    auditLog: { create: jest.fn() },
     employeeAssignment: {
       findFirst: jest.fn().mockResolvedValue({ roleAssignments: [] }),
     },
@@ -151,6 +154,27 @@ describe('AI metering', () => {
       where: filter.where,
       skip: 10,
       take: 10,
+    }));
+  });
+  it('saves overrides for both employees and roles through the policy endpoint', async () => {
+    const { tx, meter } = setup();
+    const current = await meter['policy'](tx as never);
+    const limits = { enabled: true, limit: 4, minutes: 1, daily: 20, tokens: 1000, until: '' };
+    const overrides = [
+      { ...limits, kind: 'user', id: '5b11dbbb-da1e-49fa-8a6f-77b172d6b0b9' },
+      { ...limits, kind: 'role', id: '72f7cdb6-0718-4bb3-9b37-458b40f14171' },
+    ];
+
+    await expect(meter.save(caller.assignment, {
+      revision: current.revision,
+      settings: { ...current.settings, overrides },
+    })).resolves.toEqual({ revision: 1 });
+
+    expect(tx.aiPolicy.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: expect.objectContaining({ settings: expect.objectContaining({ overrides }) }),
+    }));
+    expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ eventType: 'AI_SETTINGS_CHANGED' }),
     }));
   });
 });

@@ -397,10 +397,47 @@ export class AiMeter {
     const logs = includeLogs
       ? await this.db.aiUsage.findMany(this.logPage({ started: { gte: since } }, page, 25))
       : undefined;
-    const users = await this.db.user.findMany({
-      select: { id: true, fullName: true, employeeCode: true },
+    const now = new Date();
+    const rawUsers = await this.db.user.findMany({
+      select: {
+        id: true,
+        fullName: true,
+        employeeCode: true,
+        assignments: {
+          where: {
+            startedAt: { lte: now },
+            OR: [{ endedAt: null }, { endedAt: { gt: now } }],
+          },
+          orderBy: [{ isPrimary: 'desc' }, { startedAt: 'desc' }],
+          select: {
+            organizationalUnit: { select: { name: true } },
+            roleAssignments: {
+              where: {
+                revokedAt: null,
+                validFrom: { lte: now },
+                OR: [{ validUntil: null }, { validUntil: { gt: now } }],
+                systemRole: { isActive: true },
+              },
+              select: { systemRoleId: true },
+            },
+          },
+        },
+      },
       orderBy: { fullName: 'asc' },
     });
+    const users = rawUsers.map((u) => ({
+      id: u.id,
+      fullName: u.fullName,
+      employeeCode: u.employeeCode,
+      unitName: u.assignments[0]?.organizationalUnit.name ?? null,
+      roleIds: [
+        ...new Set(
+          u.assignments.flatMap((a) =>
+            a.roleAssignments.map((ra) => ra.systemRoleId),
+          ),
+        ),
+      ],
+    }));
     const roles = await this.db.systemRole.findMany({
       select: { id: true, name: true },
       where: { isActive: true },
