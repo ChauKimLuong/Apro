@@ -4,6 +4,7 @@ import { Empty, ErrorBox, Loading, PageHeader, Search } from '@/components/share
 import { CatalogCardCanopy } from '@/components/shared/catalog-card-canopy';
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
+import { Pagination } from '@/components/shared/pagination';
 import type { Template } from '@/features/forms/types';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import { api } from '@/lib/api/client';
@@ -20,6 +21,8 @@ import {
   TbHistory,
   TbShoppingCart,
 } from 'react-icons/tb';
+
+const PAGE_SIZE = 9;
 
 const categories = [
   { label: 'Nghỉ phép', icon: TbCalendarOff },
@@ -56,6 +59,7 @@ export function RequestTemplatePicker({
   const [search, setSearch] = useState('');
   const order = useResource<{ id: string; pinned: boolean }[]>('usage/order');
   const [sort, setSort] = useState('popular');
+  const [page, setPage] = useState(1);
   const [pinning, setPinning] = useState('');
   const [pinError, setPinError] = useState('');
   const rank = new Map(order.data?.map((r, i) => [r.id, i]));
@@ -95,6 +99,14 @@ export function RequestTemplatePicker({
     .flatMap((id) => usableTemplates.find((template) => template.id === id) ?? [])
     .slice(0, 3);
   const hasFilters = Boolean(query);
+  const totalPages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const visibleTemplates = matches.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  function changeSearch(value: string) {
+    setSearch(value);
+    setPage(1);
+  }
 
   return (
     <section className="request-picker" aria-label="Chọn biểu mẫu tạo yêu cầu">
@@ -110,13 +122,16 @@ export function RequestTemplatePicker({
           <TbArrowLeft size={18} aria-hidden="true" />
         </Link>
 
-        <Search value={search} onChange={setSearch} size="large" placeholder="Tìm theo tên đơn…" />
+        <Search value={search} onChange={changeSearch} size="large" placeholder="Tìm theo tên đơn…" />
 
         <FilterSelect
           size="large"
           label="Sắp xếp biểu mẫu"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={(e) => {
+            setSort(e.target.value);
+            setPage(1);
+          }}
         >
           <option value="popular">Sử dụng nhiều nhất</option>
           <option value="updated">Mới cập nhật</option>
@@ -195,7 +210,7 @@ export function RequestTemplatePicker({
               </div>
               {matches.length > 0 ? (
                 <div className="request-template-grid catalog-grid">
-                  {matches.map((template) => {
+                  {visibleTemplates.map((template) => {
                     const { label, icon: Icon } = categoryFor(template);
                     const duplicateName = (nameCounts.get(normalizeSearchText(template.name)) ?? 0) > 1;
                     const isPinned = pinned.has(template.id);
@@ -261,9 +276,7 @@ export function RequestTemplatePicker({
                         <button
                           type="button"
                           className="button"
-                          onClick={() => {
-                            setSearch('');
-                          }}
+                          onClick={() => changeSearch('')}
                         >
                           Xóa từ khóa
                         </button>
@@ -278,6 +291,7 @@ export function RequestTemplatePicker({
                   />
                 </div>
               )}
+              <Pagination totalPages={totalPages} currentPage={currentPage} onPageChange={setPage} />
             </section>
           )}
         </>
