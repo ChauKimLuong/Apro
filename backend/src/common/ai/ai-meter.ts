@@ -52,6 +52,17 @@ export type Usage = {
   thoughtsTokenCount?: number;
 };
 
+export type AiReportPeriod = number | { from: Date; to: Date };
+
+function reportBounds(period: AiReportPeriod) {
+  if (typeof period !== 'number') return period;
+  const today = +midnight();
+  return {
+    from: new Date(today - (period - 1) * 86_400_000),
+    to: new Date(today + 86_400_000),
+  };
+}
+
 function validate(value: unknown): Policy {
   const fail = () => {
     throw new BadRequestException(
@@ -362,12 +373,13 @@ export class AiMeter {
     } as const;
   }
 
-  async logs(days: number, page: number, feature: string, status: string, search: string) {
+  async logs(period: AiReportPeriod, page: number, feature: string, status: string, search: string) {
     const pageSize = 10;
+    const { from, to } = reportBounds(period);
     const contains = search.replace(/[\\%_]/g, '\\$&');
     const match = { contains, mode: 'insensitive' as const };
     const where: Prisma.AiUsageWhereInput = {
-      started: { gte: new Date(+midnight() - (days - 1) * 86400000) },
+      started: { gte: from, lt: to },
       feature: feature || undefined,
       status: status || undefined,
       OR: search
@@ -387,15 +399,16 @@ export class AiMeter {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
-  async report(days: number, page: number, includeLogs = true) {
-    const since = new Date(+midnight() - (days - 1) * 86400000);
+  async report(period: AiReportPeriod, page: number, includeLogs = true) {
+    const { from, to } = reportBounds(period);
     const policy = await this.policy(this.db);
     const groups = await this.db.$queryRaw`
  SELECT to_char(l.started AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD') AS day,l.feature,l.status,a.user_id AS "userId",
  count(*)::int AS calls,sum(coalesce(input,0))::float AS input,sum(coalesce(output,0))::float AS output,sum(coalesce(total,0))::float AS total,sum(cost) AS cost
- FROM ai_usage_logs l JOIN employee_assignments a ON a.id=l.assignment_id WHERE started>=${since} GROUP BY 1,2,3,4`;
+ FROM ai_usage_logs l JOIN employee_assignments a ON a.id=l.assignment_id
+ WHERE started>=${from} AND started<${to} GROUP BY 1,2,3,4`;
     const logs = includeLogs
-      ? await this.db.aiUsage.findMany(this.logPage({ started: { gte: since } }, page, 25))
+      ? await this.db.aiUsage.findMany(this.logPage({ started: { gte: from, lt: to } }, page, 25))
       : undefined;
     const now = new Date();
     const rawUsers = await this.db.user.findMany({
@@ -451,7 +464,7 @@ export class AiMeter {
     return {
       feedback: await this.db.aiFeedback.groupBy({
         by: ['feature', 'action'],
-        where: { createdAt: { gte: since } },
+        where: { createdAt: { gte: from, lt: to } },
         _count: true,
       }),
       ...policy,
