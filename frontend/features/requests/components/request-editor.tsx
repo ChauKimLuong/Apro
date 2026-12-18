@@ -370,6 +370,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
         selecting={selecting}
         selectionError={selectionError || action.error}
         canCreateForm={can(actor, 'FORM_CREATE')}
+        onRetry={forms.reload}
         onChoose={choose}
       />
     );

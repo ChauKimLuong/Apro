@@ -84,6 +84,7 @@ export function RequestTemplatePicker({
   selecting,
   selectionError,
   canCreateForm,
+  onRetry,
   onChoose,
 }: {
   templates: Template[];
@@ -93,6 +94,7 @@ export function RequestTemplatePicker({
   selecting: Template | null;
   selectionError: string;
   canCreateForm: boolean;
+  onRetry: () => void;
   onChoose: (template: Template) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -193,6 +195,11 @@ export function RequestTemplatePicker({
         </div>
       </div>
       <ErrorBox message={loading ? undefined : error || selectionError || order.error || pinError} />
+      {!loading && error && (
+        <div>
+          <button type="button" className="button" onClick={onRetry}>Thử lại</button>
+        </div>
+      )}
       {selecting && <p role="status">Đang mở {selecting.name}…</p>}
       {loading ? (
         <Loading />

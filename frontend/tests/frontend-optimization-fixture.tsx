@@ -11,7 +11,7 @@ import { useRequestDecision } from '../features/requests/hooks/use-request-decis
 import type { RequestDetail } from '../features/requests/types';
 
 const scenario = new URLSearchParams(location.search).get('scenario');
-export const optimizationScenarios = ['resources', 'guard', 'filters', 'decision', 'request-recovery'];
+export const optimizationScenarios = ['resources', 'guard', 'filters', 'decision', 'request-recovery', 'template-picker'];
 const actor: Actor = {
   userId: 'u',
   assignmentId: 'a',
@@ -43,6 +43,13 @@ const assignments = [
 const json = (data: unknown) =>
   new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
 let resolveA: ((value: Response) => void) | null = null;
+let finishFirstTemplate: (() => void) | undefined;
+let firstTemplateAborted = false;
+let templateListReads = 0;
+const pickerTemplates = [
+  { id: 'first', name: 'Mẫu chậm', version: 1, fields: [] },
+  { id: 'second', name: 'Mẫu mới', version: 1, fields: [] },
+];
 let abortedA = false,
   assignmentReads = 0,
   decisions = 0;
@@ -50,6 +57,23 @@ export async function optimizationFetch(
   url: string,
   options?: RequestInit,
 ): Promise<Response | undefined> {
+  if (scenario === 'template-picker') {
+    if (url === '/api/form-templates/active') {
+      templateListReads++;
+      return templateListReads === 1
+        ? new Response(JSON.stringify({ message: 'Không tải được biểu mẫu.' }), { status: 503 })
+        : json({ data: pickerTemplates });
+    }
+    if (url === '/api/usage/order') return json([]);
+    if (url === '/api/profile/calendar') return json({ holidays: [], makeup: [] });
+    if (url === '/api/form-templates/active/first') {
+      options?.signal?.addEventListener('abort', () => { firstTemplateAborted = true; });
+      return new Promise((resolve) => {
+        finishFirstTemplate = () => resolve(json({ data: pickerTemplates[0] }));
+      });
+    }
+    if (url === '/api/form-templates/active/second') return json({ data: pickerTemplates[1] });
+  }
   if (scenario === 'request-recovery') {
     const form={id:'recovery-form',name:'Công tác',version:1,code:'CT',fields:[{key:'reason',label:'Lý do',type:'TEXT',isRequired:true}]};
     if(url==='/api/form-templates/active')return json({data:[form]});
@@ -196,7 +220,7 @@ export function OptimizationFixture() {
         confirm: async () => true,
       }}
     >
-      {scenario === 'request-recovery' ? <RequestEditor /> : <FormLibrary />}
+      {scenario === 'request-recovery' || scenario === 'template-picker' ? <RequestEditor /> : <FormLibrary />}
     </SessionContext.Provider>
   );
 }
@@ -215,6 +239,26 @@ function select(element: HTMLSelectElement, value: string) {
   element.dispatchEvent(new Event('change', { bubbles: true }));
 }
 export async function exerciseOptimization() {
+  if (scenario === 'template-picker') {
+    const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.request-picker button')]
+      .find((element) => (element.getAttribute('aria-label') ?? element.textContent?.trim()) === label);
+    const composeTitle = () => document.querySelector('#request-compose-title')?.textContent;
+    await until(() => Boolean(button('Thử lại')));
+    button('Thử lại')!.click();
+    await until(() => Boolean(button('Tạo yêu cầu từ mẫu MẪU CHẬM')));
+    button('Tạo yêu cầu từ mẫu MẪU CHẬM')!.click();
+    await until(() => Boolean(finishFirstTemplate));
+    button('Tạo yêu cầu từ mẫu MẪU MỚI')!.click();
+    await until(() => composeTitle() === 'MẪU MỚI');
+    finishFirstTemplate!();
+    await wait();
+    return {
+      scenario,
+      retriedList: templateListReads === 2,
+      firstTemplateAborted,
+      latestTemplateOpened: composeTitle() === 'MẪU MỚI',
+    };
+  }
   if (scenario === 'request-recovery') {
     const button = (title:string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.trim()===title);
     await until(()=>!!button('Gửi phê duyệt'));

@@ -92,6 +92,7 @@ try {
     'filters',
     'decision',
     'request-recovery',
+    'template-picker',
     'draft-form', 'draft-form-new', 'draft-workflow', 'template-review',
   ];
   const selectedScenario = process.argv.indexOf('--scenario');
@@ -168,6 +169,10 @@ try {
         assert.equal(report.retainedEditor, true);
         assert.equal(report.retainedStorage, true);
         assert.equal(report.clearedOperation, true);
+      } else if (scenario === 'template-picker') {
+        assert.equal(report.retriedList, true);
+        assert.equal(report.firstTemplateAborted, true);
+        assert.equal(report.latestTemplateOpened, true);
       } else if (['draft-form', 'draft-form-new', 'draft-workflow'].includes(scenario)) {
         assert.equal(report.recovered, true);
         assert.equal(report.clearedAfterSave, true);
