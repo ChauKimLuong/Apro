@@ -71,13 +71,14 @@ export function RequestTemplatePicker({
       setPinning('');
     }
   }
+  const usableTemplates = templates.filter((t) => t.workflow_status !== 'MISSING');
   const query = normalizeSearchText(search.trim());
   const nameCounts = new Map<string, number>();
-  for(const t of templates) {
+  for(const t of usableTemplates) {
     const key=normalizeSearchText(t.name);
     nameCounts.set(key,(nameCounts.get(key)??0)+1);
   }
-  const matches = templates.filter((template) =>
+  const matches = usableTemplates.filter((template) =>
     normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(
       query,
     ),
@@ -89,7 +90,7 @@ export function RequestTemplatePicker({
         : a.name.localeCompare(b.name, 'vi') * (sort === 'asc' ? 1 : -1),
     );
   const recent = recentIds
-    .flatMap((id) => templates.find((template) => template.id === id) ?? [])
+    .flatMap((id) => usableTemplates.find((template) => template.id === id) ?? [])
     .slice(0, 3);
   const hasFilters = Boolean(query);
 
@@ -162,10 +163,7 @@ export function RequestTemplatePicker({
                     onClick={() => onChoose(template)}
                   >
                     <TbFileDescription size={19} aria-hidden="true" />
-                    <span>
-                      {template.name}
-                      {template.workflow_status === 'MISSING' && <small>Chỉ lưu nháp</small>}
-                    </span>
+                    <span>{template.name}</span>
                     <TbArrowRight size={17} aria-hidden="true" />
                   </button>
                 ))}
@@ -215,10 +213,7 @@ export function RequestTemplatePicker({
                               {template.fieldCount ?? template.fields.length} trường thông tin
                             </span>
                             <span>
-                              {template.workflow_status === 'MISSING'
-                                ? 'Chỉ lưu nháp · Chưa có quy trình'
-                                : 'Chọn mẫu'}{' '}
-                              <TbArrowRight size={17} aria-hidden="true" />
+                              Chọn mẫu <TbArrowRight size={17} aria-hidden="true" />
                             </span>
                           </span>
                         </button>
