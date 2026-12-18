@@ -1,4 +1,4 @@
-jest.mock('@nestjs/config', () => ({ ConfigService: class {} }));
+jest.mock('@nestjs/config', () => ({ ConfigService: class { get = jest.fn(); } }));
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../../database/database.service';
 import { AiMeter, type Caller } from './ai-meter';
@@ -26,10 +26,12 @@ function setup(
   const update = jest.fn();
   const tx = {
     $executeRaw: jest.fn(),
+    $queryRaw: jest.fn().mockResolvedValue([]),
     aiPolicy: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
-    user: { count: jest.fn().mockResolvedValue(1) },
-    systemRole: { count: jest.fn().mockResolvedValue(1) },
+    user: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([]) },
+    systemRole: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { create: jest.fn() },
+    aiFeedback: { groupBy: jest.fn().mockResolvedValue([]) },
     employeeAssignment: {
       findFirst: jest.fn().mockResolvedValue({ roleAssignments: [] }),
     },
@@ -145,7 +147,7 @@ describe('AI metering', () => {
     expect(filter.where).toMatchObject({
       feature: 'form',
       status: 'OK',
-      started: { gte: new Date('2026-12-09T17:00:00Z') },
+      started: { gte: new Date('2026-12-09T17:00:00Z'), lt: new Date('2026-12-16T17:00:00Z') },
       OR: expect.arrayContaining([
         { assignment: { user: { employeeCode: { contains: 'NV\\_01', mode: 'insensitive' } } } },
       ]),
@@ -154,6 +156,24 @@ describe('AI metering', () => {
       where: filter.where,
       skip: 10,
       take: 10,
+    }));
+  });
+  it('uses the same custom limits for AI usage, feedback and logs while keeping the monthly budget', async () => {
+    const { tx, meter } = setup();
+    const from = new Date('2026-11-29T17:00:00Z');
+    const to = new Date('2026-12-02T17:00:00Z');
+    await meter.report({ from, to }, 1);
+    await meter.logs({ from, to }, 1, '', '', '');
+    const [, lowerBound, upperBound] = tx.$queryRaw.mock.calls[0];
+    expect([lowerBound, upperBound]).toEqual([from, to]);
+    expect(tx.aiUsage.count).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ started: { gte: from, lt: to } }),
+    }));
+    expect(tx.aiFeedback.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      where: { createdAt: { gte: from, lt: to } },
+    }));
+    expect(tx.aiUsage.aggregate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { started: { gte: new Date('2026-11-30T17:00:00Z') } },
     }));
   });
   it('saves overrides for both employees and roles through the policy endpoint', async () => {
