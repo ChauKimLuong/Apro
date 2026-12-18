@@ -1,7 +1,12 @@
 'use client';
 
 import { Empty, ErrorBox, Loading, PageHeader, Pagination, Search } from '@/components/shared';
-import { DatePicker } from '@/components/shared/date-picker';
+import {
+  recentReportPeriod,
+  ReportDateFilter,
+  vietnamDayStart,
+  type ReportPeriod,
+} from '@/components/shared/report-date-filter';
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
@@ -25,7 +30,6 @@ import { useState } from 'react';
 import '@/components/shared/directory-page.css';
 import './operations-pages.css';
 
-type Range = { from: string; to: string };
 type Bottleneck = {
   step_id: string;
   form_name: string;
@@ -65,24 +69,11 @@ type MetricsReport = {
   pending: PendingStep[];
 };
 
-function localDate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-function recentDays(days: number): Range {
-  const today = new Date(),
-    first = new Date(today);
-  first.setDate(first.getDate() - days + 1);
-  return { from: localDate(first), to: localDate(today) };
-}
-function boundaries(range: Range) {
-  const start = new Date(range.from + 'T00:00:00'),
-    end = new Date(range.to + 'T00:00:00');
-  end.setDate(end.getDate() + 1);
-  return { start, end };
-}
-function queryFor(range: Range) {
-  const { start, end } = boundaries(range);
-  return new URLSearchParams({ from: start.toISOString(), to: end.toISOString() });
+function queryFor({ from, to }: ReportPeriod) {
+  return new URLSearchParams({
+    from: vietnamDayStart(from),
+    to: vietnamDayStart(to, 1),
+  });
 }
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 const duration = (value: number | string | null) => {
@@ -94,22 +85,17 @@ const duration = (value: number | string | null) => {
       ? `${number.format(minutes / 60)} giờ`
       : `${number.format(minutes / 1440)} ngày`;
 };
-const displayDate = (value: string) => value.split('-').reverse().join('/');
 
 export function WorkflowMetrics() {
   const { actor } = useSession(),
     action = useAction();
-  const [range, setRange] = useState<Range>(() => recentDays(30));
-  const [from, setFrom] = useState(range.from),
-    [to, setTo] = useState(range.to),
-    [rangeError, setRangeError] = useState('');
+  const [range, setRange] = useState(recentReportPeriod);
   const [tab, setTab] = useState('bottlenecks'),
     [search, setSearch] = useState(''),
     [overdue, setOverdue] = useState(''),
     [page, setPage] = useState(1);
   const report = useResource<MetricsReport>('operations/metrics?' + queryFor(range));
   const summary = report.data?.summary;
-  const dirty = from !== range.from || to !== range.to;
   const query = normalizeSearchText(search.trim());
   function matches(item: {
     form_name: string;
@@ -133,15 +119,6 @@ export function WorkflowMetrics() {
     setOverdue('');
     setPage(1);
   }
-  function preset(days: number) {
-    const next = recentDays(days);
-    setFrom(next.from);
-    setTo(next.to);
-    setRange(next);
-    setRangeError('');
-    setPage(1);
-  }
-
   const pageActions = (
     <>
       <HelpPopover label="Cách đọc báo cáo thời hạn">
@@ -181,88 +158,18 @@ export function WorkflowMetrics() {
   return (
     <section className="directory-page workspace-list metrics-page" aria-label="Thời hạn và điểm chậm">
       <PageHeader hideTitle title="Thời hạn & điểm chậm" />
-      <form
-        className="panel cloud-surface metrics-range-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const { start, end } = boundaries({ from, to });
-          if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || from > to) {
-            setRangeError('Ngày kết thúc phải từ ngày bắt đầu trở đi.');
-            return;
-          }
-          if (end.getTime() - start.getTime() > 366 * 86400000) {
-            setRangeError('Khoảng báo cáo tối đa 366 ngày.');
-            return;
-          }
-          setRange({ from, to });
-          setRangeError('');
-          setPage(1);
-        }}
-      >
-        <div className="metrics-date-range">
-          <div className="metrics-date-field">
-            <label htmlFor="metrics-from">Từ ngày</label>
-            <DatePicker
-              id="metrics-from"
-              value={from}
-              onChange={(value) => {
-                setFrom(value);
-                setRangeError('');
-              }}
-              invalid={Boolean(rangeError)}
-              describedBy={rangeError ? 'metrics-range-error' : undefined}
-            />
-          </div>
-          <div className="metrics-date-field">
-            <label htmlFor="metrics-to">Đến ngày</label>
-            <DatePicker
-              id="metrics-to"
-              value={to}
-              onChange={(value) => {
-                setTo(value);
-                setRangeError('');
-              }}
-              invalid={Boolean(rangeError)}
-              describedBy={rangeError ? 'metrics-range-error' : undefined}
-            />
-          </div>
-        </div>
-        <div className="metrics-range-options">
-          <button type="submit" className="button primary" disabled={report.loading || action.busy}>
-            Lọc
-          </button>
-          <div className="metrics-presets" role="group" aria-label="Khoảng báo cáo nhanh">
-            {[7, 30, 90].map((days) => {
-              const next = recentDays(days);
-              return (
-                <button
-                  key={days}
-                  type="button"
-                  aria-pressed={range.from === next.from && range.to === next.to}
-                  disabled={action.busy || report.loading}
-                  onClick={() => preset(days)}
-                >
-                  {days} ngày
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="toolbar-actions" style={{borderInlineStart:"1px solid var(--border)",paddingInlineStart:12}}>{pageActions}</div>
-        {rangeError && (
-          <p id="metrics-range-error" className="metrics-range-error" role="alert">
-            {rangeError}
-          </p>
-        )}
-        {dirty && (
-          <p className="metrics-range-caption" role="status">
-            <span>
-              Đang xem <b>{displayDate(range.from)} – {displayDate(range.to)}</b>
-            </span>
-            <span className="metrics-draft-range">Chưa áp dụng thay đổi ngày</span>
-          </p>
-        )}
-      </form>
+      <section className="panel cloud-surface report-filter-toolbar" aria-label="Phạm vi báo cáo">
+        <ReportDateFilter
+          period={range}
+          maxDays={366}
+          disabled={action.busy}
+          onChange={(next) => {
+            setRange(next);
+            setPage(1);
+          }}
+        />
+        <div className="toolbar-actions metrics-report-actions">{pageActions}</div>
+      </section>
       <ErrorBox message={report.error || action.error} />
       {report.loading ? (
         <Loading />
