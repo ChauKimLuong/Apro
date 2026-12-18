@@ -57,6 +57,22 @@
   overflow-wrap: anywhere;
   line-height: 1.8;
 }
+.delegation-revoke-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.delegation-recall-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.delegation-recall-option input {
+  flex-shrink: 0;
+  margin: 0;
+}
 .delegation-form fieldset {
   border: 0;
   padding: 0;
@@ -92,102 +108,11 @@
 .metrics-page {
   container-type: inline-size;
 }
-.metrics-range-form {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 10px 12px;
+.metrics-page .report-filter-toolbar {
   margin-bottom: var(--shell-gutter, 12px);
-  padding: 10px 12px;
 }
-.metrics-date-range {
-  display: grid;
-  flex: 0 1 300px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  max-width: 100%;
-}
-.metrics-date-field {
-  min-width: 0;
-}
-.metrics-date-field > label {
-  display: block;
-  margin: 0 0 4px 10px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 500;
-}
-.metrics-date-field .date-picker-trigger {
-  min-height: 40px;
-  font-size: 13px;
-  border-radius: 999px;
-}
-.metrics-range-options {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-.metrics-range-form :is(.metrics-range-options, .toolbar-actions) .button {
-  min-height: 40px;
-  padding-inline: 12px;
-  font-size: 12px;
-}
-.metrics-page .metrics-presets {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--cloud-border);
-  border-radius: 999px;
-  background: var(--cloud-tint);
-}
-.metrics-page .metrics-presets button {
-  min-height: 34px;
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  transition:
-    background 160ms,
-    color 160ms;
-}
-.metrics-page .metrics-presets button:hover:not(:disabled) {
-  color: var(--primary);
-  background: var(--cloud-panel);
-}
-.metrics-page .metrics-presets button[aria-pressed='true'] {
-  color: var(--primary);
-  background: var(--cloud-panel);
-  box-shadow: 0 1px 3px #17345315;
-  font-weight: 600;
-}
-.metrics-range-error {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--red);
-  font-size: 12px;
-}
-.metrics-range-caption {
-  display: flex;
-  flex-basis: 100%;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.metrics-range-caption b {
-  color: var(--text);
-  font-weight: 500;
-}
-.metrics-draft-range {
-  color: #a16813;
+.metrics-report-actions {
+  margin-inline-start: auto;
 }
 .metrics-kpis {
   display: grid;
@@ -306,27 +231,6 @@
   .metrics-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-}
-@container (max-width: 560px) {
-  .metrics-date-range,
-  .metrics-range-options {
-    flex-basis: 100%;
-  }
-
-  .metrics-date-field .date-picker-trigger,
-  .metrics-range-form :is(.metrics-range-options, .toolbar-actions) .button {
-    min-height: 44px;
-  }
-
-  .metrics-page .metrics-presets button {
-    min-height: 38px;
-    padding-inline: 8px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .metrics-page .metrics-presets button {
-    transition: none;
   }
 }
 .delegation-dates {display:grid;gap:12px;min-width:0}.delegation-dates small{color:var(--muted);font-size:13px}

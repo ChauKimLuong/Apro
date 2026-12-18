@@ -205,30 +205,41 @@ export function Delegations() {
                         </td>
                         <td>
                           {editable && (state === 'ACTIVE' || state === 'SCHEDULED') && (
-                            <><label><input type="checkbox" checked={!!recall[item.id]} onChange={e=>setRecall({...recall,[item.id]:e.target.checked})}/> Nhận lại việc đang chờ</label><button
-                              type="button"
-                              className="button small-button danger-outline"
-                              disabled={action.busy}
-                              onClick={async () => {
-                                action.setError('');
-                                if (
-                                  !(await confirm(
-                                    'Thu hồi lịch ủy quyền?',
-                                    recall[item.id]?'Nhận lại các nhiệm vụ chưa xử lý. Quyết định đã ghi nhận được giữ nguyên.':'Những nhiệm vụ đã chuyển vẫn thuộc người nhận. Lịch sẽ ngừng áp dụng cho các lần chuyển tiếp theo.',
-                                  ))
-                                )
-                                  return;
-                                await action.run(async () => {
-                                  await api(
-                                    'operations/delegations/' + item.id + '/revoke',
-                                    'POST',{recall:!!recall[item.id]},
-                                  );
-                                  list.reload();
-                                }, 'Đã thu hồi lịch ủy quyền.');
-                              }}
-                            >
-                              Thu hồi
-                            </button></>
+                            <div className="delegation-revoke-actions">
+                              <label className="delegation-recall-option">
+                                <input
+                                  type="checkbox"
+                                  checked={!!recall[item.id]}
+                                  onChange={(event) => setRecall({ ...recall, [item.id]: event.target.checked })}
+                                />
+                                <span>Nhận lại việc đang chờ</span>
+                              </label>
+                              <button
+                                type="button"
+                                className="button small-button danger-outline"
+                                disabled={action.busy}
+                                onClick={async () => {
+                                  action.setError('');
+                                  if (
+                                    !(await confirm(
+                                      'Thu hồi lịch ủy quyền?',
+                                      recall[item.id]
+                                        ? 'Nhận lại các nhiệm vụ chưa xử lý. Quyết định đã ghi nhận được giữ nguyên.'
+                                        : 'Những nhiệm vụ đã chuyển vẫn thuộc người nhận. Lịch sẽ ngừng áp dụng cho các lần chuyển tiếp theo.',
+                                    ))
+                                  )
+                                    return;
+                                  await action.run(async () => {
+                                    await api('operations/delegations/' + item.id + '/revoke', 'POST', {
+                                      recall: !!recall[item.id],
+                                    });
+                                    list.reload();
+                                  }, 'Đã thu hồi lịch ủy quyền.');
+                                }}
+                              >
+                                Thu hồi
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
