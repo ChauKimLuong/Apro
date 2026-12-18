@@ -1,12 +1,20 @@
 .modal:has(.studio-ai-dialog) {
   max-width: 620px;
+  padding: 22px 24px;
   border: 1px solid var(--cloud-border, var(--border));
-  border-radius: var(--cloud-control-radius, 18px);
+  border-radius: var(--cloud-radius, 24px);
   background: var(--cloud-panel, var(--surface, white));
+  box-shadow: 0 22px 64px #0b224052;
 }
 
 .modal:has(.studio-ai-dialog) > header {
-  margin-bottom: 16px;
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--cloud-border, var(--border));
+}
+
+.modal:has(.studio-ai-dialog) :is(.button, .icon-button) {
+  border-radius: 999px;
 }
 
 .studio-ai-dialog,
@@ -17,17 +25,26 @@
 
 .studio-ai-dialog .field-label {
   margin: 0;
+  gap: 7px;
+  font-size: 13px;
 }
 
 .studio-ai-dialog textarea {
   resize: vertical;
-  border-radius: var(--cloud-control-radius, 12px);
-  background: var(--surface-subtle, #f7f9fc);
+  padding: 12px 14px;
+  border: 1px solid var(--cloud-border, var(--border));
+  border-radius: 16px;
+  background: var(--cloud-tint, var(--surface-subtle, #f7f9fc));
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
+.studio-ai-dialog textarea:focus,
 .studio-ai-dialog textarea:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline: none;
+  border-color: var(--primary);
+  background: var(--cloud-panel, var(--surface, white));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
 }
 
 .studio-ai-composer-actions {
@@ -41,6 +58,7 @@
 .studio-ai-composer-actions small {
   flex: 1 1 240px;
   color: var(--muted);
+  font-size: 12px;
 }
 
 .studio-ai-composer-actions .button {
@@ -49,24 +67,52 @@
 
 .studio-ai-question {
   margin: 0;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-left: 3px solid var(--primary);
-  border-radius: 6px;
+  border-radius: 10px;
   background: var(--cloud-accent, var(--surface-subtle, #eff6ff));
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .studio-ai-result {
   min-width: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
   border: 1px solid var(--cloud-border, var(--border));
-  border-radius: 12px;
+  border-radius: 16px;
+  background: var(--cloud-panel, var(--surface, white));
+}
+
+.studio-ai-result .ai-feedback-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--cloud-border, var(--border));
+  background: var(--cloud-tint, var(--surface-subtle, #f7f9fc));
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.studio-ai-result .ai-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-ai-result .ai-feedback-actions .button {
+  min-height: 30px;
+  padding: 3px 12px;
+  font-size: 12px;
+  gap: 5px;
 }
 
 .studio-ai-result > header {
-  padding: 12px 14px;
-  background: var(--surface-subtle, #f7f9fc);
-  border-radius: 12px 12px 0 0;
+  padding: 12px 16px;
+  background: var(--cloud-tint, var(--surface-subtle, #f7f9fc));
 }
 
 .studio-ai-result > header span {
@@ -91,8 +137,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 12px;
-  padding: 9px 14px;
-  border-top: 1px solid var(--cloud-border, var(--border));
+  padding: 10px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--cloud-border, var(--border)) 75%, transparent);
   font-size: 13px;
 }
 
@@ -110,7 +156,7 @@
 .studio-ai-removed,
 .studio-ai-notes {
   margin: 0;
-  padding: 9px 14px;
+  padding: 10px 16px;
   border-top: 1px solid var(--cloud-border, var(--border));
 }
 
@@ -120,6 +166,12 @@
 }
 
 .studio-ai-dialog .modal-actions {
-  margin-top: 0;
-  padding-top: 12px;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top-color: var(--cloud-border, var(--border));
+}
+
+.studio-ai-dialog .modal-actions .button {
+  min-height: 40px;
+  padding-inline: 18px;
 }
