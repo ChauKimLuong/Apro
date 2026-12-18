@@ -1,6 +1,7 @@
 'use client';
 
 import { Empty, ErrorBox, Loading, PageHeader, Search } from '@/components/shared';
+import { CatalogCardCanopy } from '@/components/shared/catalog-card-canopy';
 import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import type { Template } from '@/features/forms/types';
@@ -193,61 +194,56 @@ export function RequestTemplatePicker({
                 <span role="status">{matches.length} biểu mẫu</span>
               </div>
               {matches.length > 0 ? (
-                <div className="request-template-grid">
+                <div className="request-template-grid catalog-grid">
                   {matches.map((template) => {
                     const { label, icon: Icon } = categoryFor(template);
+                    const duplicateName = (nameCounts.get(normalizeSearchText(template.name)) ?? 0) > 1;
+                    const isPinned = pinned.has(template.id);
                     return (
-                      <div key={template.id} className="pin-wrap">
-                        <button
-                          className="request-template-card cloud-card"
-                          type="button"
-                          onClick={() => onChoose(template)}
-                        >
-                          <span className="request-template-card-meta">
-                            <span className="request-template-icon">
-                              <Icon size={23} aria-hidden="true" />
-                            </span>
-                            <span>{label}</span>
-                          </span>
-                          <strong>{template.name}</strong>
-                          {(nameCounts.get(normalizeSearchText(template.name))??0)>1 && (
-                            <small style={{display:"grid",gap:4,color:"var(--muted)",fontSize:13}}>
+                      <article key={template.id} className="request-template-card catalog-card cloud-surface">
+                        <CatalogCardCanopy code={template.code} statusLabel={label}>
+                          <div className="request-picker-sheet" aria-hidden="true">
+                            <span><Icon size={14} /></span>
+                            <i /><i /><i />
+                          </div>
+                        </CatalogCardCanopy>
+                        <h3 className="request-template-title" title={template.name}>{template.name}</h3>
+                        {duplicateName && (
+                          <div className="request-template-disambig">
+                            <span>
                               {template.targetUnitName || 'Toàn tổ chức'}
-                              {template.approvalPath?.length ? ' · '+template.approvalPath.join(' → ') : ''}
-                              {template.reviewedAt && <span>Duyệt {new Date(template.reviewedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</span>}
-                            </small>
-                          )}
-                          {template.description && (
-                            <span className="request-template-description">
-                              {template.description}
+                              {template.approvalPath?.length ? ' · ' + template.approvalPath.join(' → ') : ''}
                             </span>
-                          )}
-                          <span className="request-template-card-footer">
-                            <span>
-                              {template.fieldCount ?? template.fields.length} trường thông tin
-                            </span>
-                            <span>
-                              Chọn mẫu <TbArrowRight size={17} aria-hidden="true" />
-                            </span>
-                          </span>
-                        </button>
+                            {template.reviewedAt && (
+                              <span>Duyệt {new Date(template.reviewedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
+                            )}
+                          </div>
+                        )}
+                        {template.description && <p className="request-template-description">{template.description}</p>}
+                        <div className="request-template-facts">
+                          <span>{template.fieldCount ?? template.fields.length} trường thông tin</span>
+                        </div>
+                        <div className="request-template-card-footer">
+                          <button
+                            className="button request-template-choose"
+                            type="button"
+                            aria-label={'Tạo yêu cầu từ mẫu ' + template.name}
+                            onClick={() => onChoose(template)}
+                          >
+                            Tạo yêu cầu <TbArrowRight size={17} aria-hidden="true" />
+                          </button>
+                        </div>
                         <button
                           className="pin-action"
                           type="button"
-                          aria-label={
-                            (pinned.has(template.id) ? 'Bỏ ghim ' : 'Ghim ') + template.name
-                          }
-                          aria-pressed={pinned.has(template.id)}
+                          aria-label={(isPinned ? 'Bỏ ghim ' : 'Ghim ') + template.name}
+                          aria-pressed={isPinned}
                           disabled={!!pinning || !rank.has(template.id)}
                           onClick={() => pin(template.id)}
                         >
-                          {pinned.has(template.id) ? (
-                            <TbPinnedFilled size={20} />
-                          ) : (
-                            <TbPin size={20} />
-                          )}
+                          {isPinned ? <TbPinnedFilled size={17} aria-hidden="true" /> : <TbPin size={17} aria-hidden="true" />}
                         </button>
-                      </div>
+                      </article>
                     );
                   })}
                 </div>
