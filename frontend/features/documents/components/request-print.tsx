@@ -26,12 +26,13 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [inkMode, setInkMode] = useState<DocumentInkMode>('template');
-  if (resource.loading && !resource.data) return <Loading />;
-  if (resource.error)
+  const request = resource.data;
+  if (resource.loading && request?.id !== id) return <Loading />;
+  if (resource.error || !request || request.id !== id)
     return (
       <div className="no-print">
-        <ErrorBox message={resource.error} />
-        <button className="button" onClick={resource.reload}>
+        <ErrorBox message={resource.error || 'Không tìm thấy hồ sơ yêu cầu để in.'} />
+        <button className="button" onClick={resource.reload} disabled={resource.loading}>
           Thử lại
         </button>
         <Link className="button" href={backHref}>
@@ -39,8 +40,6 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
         </Link>
       </div>
     );
-  const request = resource.data;
-  if (!request || request.id !== id) return <Loading />;
   return (
     <section className="document-print-page">
       <div className="document-print-tools no-print">
