@@ -9,6 +9,7 @@ import {
   Search,
 } from '@/components/shared';
 import { FilterSelect } from '@/components/shared/filter-controls';
+import { DirectoryTableScroll } from '@/components/shared/directory-table-scroll';
 import { HelpPopover } from '@/components/shared/help-popover';
 import '@/components/shared/directory-page.css';
 import { useAction } from '@/components/shared/use-action';
@@ -269,7 +270,7 @@ export function Organization() {
           />
         ) : (
           <>
-            <div className="table-scroll">
+            <DirectoryTableScroll label="Bảng cơ cấu tổ chức" stickyActions={editable}>
               <table>
                 <thead>
                   <tr>
@@ -277,9 +278,7 @@ export function Organization() {
                     <th>Phân loại</th>
                     {tab==='units' && <th>Đơn vị cấp trên</th>}
                     <th>Trạng thái</th>
-                    <th>
-                      <span className="sr-only">Thao tác</span>
-                    </th>
+                    {editable && <th><span className="sr-only">Thao tác</span></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -332,8 +331,8 @@ export function Organization() {
                       <td>
                         <Badge status={r.status} />
                       </td>
-                      <td>
-                        {editable && (
+                      {editable && (
+                        <td>
                           <button
                             className="button"
                             type="button"
@@ -352,13 +351,13 @@ export function Organization() {
                           >
                             <PencilSimple size={16} /> Sửa
                           </button>
-                        )}
-                      </td>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </DirectoryTableScroll>
             <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
           </>
         )}

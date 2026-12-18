@@ -13,6 +13,7 @@ import {
   Search,
 } from '@/components/shared';
 import { FilterSelect } from '@/components/shared/filter-controls';
+import { DirectoryTableScroll } from '@/components/shared/directory-table-scroll';
 import { HelpPopover } from '@/components/shared/help-popover';
 import '@/components/shared/directory-page.css';
 import { useAction } from '@/components/shared/use-action';
@@ -230,7 +231,7 @@ export function People() {
           />
         ) : (
           <>
-            <div className="table-scroll">
+            <DirectoryTableScroll label="Bảng nhân sự">
               <table>
                 <thead>
                   <tr>
@@ -330,7 +331,7 @@ export function People() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </DirectoryTableScroll>
             <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
           </>
         )}
