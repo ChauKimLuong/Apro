@@ -1,5 +1,5 @@
 import { BadRequestException, StreamableFile } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { checksum } from './storage.service';
 import type { Prisma } from '../../generated/prisma/client';
 
 export const maxAttachmentCount = 5;
@@ -18,6 +18,7 @@ export type PreparedAttachment = {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  checksum: string;
   content: Uint8Array<ArrayBuffer>;
 };
 
@@ -125,22 +126,33 @@ export function prepareAttachments(
       fileName: name,
       mimeType: format.mimeType,
       sizeBytes: buffer.length,
-      content: new Uint8Array(buffer),
+      checksum: checksum(buffer),
+      content: new Uint8Array(
+        buffer.buffer as ArrayBuffer,
+        buffer.byteOffset,
+        buffer.byteLength,
+      ),
     };
   });
 }
 
+type Fingerprint = Pick<
+  PreparedAttachment,
+  'fileName' | 'mimeType' | 'checksum'
+>;
+export const attachmentFingerprintSelect = {
+  fileName: true,
+  mimeType: true,
+  checksum: true,
+} satisfies Prisma.RequestAttachmentSelect;
+
 export function matchesAttachments(
-  stored: PreparedAttachment[],
-  submitted: PreparedAttachment[],
+  stored: Fingerprint[],
+  submitted: Fingerprint[],
 ) {
   if (stored.length !== submitted.length) return false;
-  const fingerprint = ({ fileName, mimeType, content }: PreparedAttachment) =>
-    JSON.stringify([
-      fileName,
-      mimeType,
-      createHash('sha256').update(content).digest('hex'),
-    ]);
+  const fingerprint = ({ fileName, mimeType, checksum }: Fingerprint) =>
+    JSON.stringify([fileName, mimeType, checksum]);
   const expected = submitted.map(fingerprint).sort();
   return stored
     .map(fingerprint)
@@ -152,15 +164,19 @@ export const attachmentDownloadSelect = {
   fileName: true,
   mimeType: true,
   sizeBytes: true,
-  content: true,
+  blob: { select: { content: true } },
 } satisfies Prisma.RequestAttachmentSelect;
 
-export function streamAttachment(file: PreparedAttachment) {
+export function streamAttachment(
+  file: Prisma.RequestAttachmentGetPayload<{
+    select: typeof attachmentDownloadSelect;
+  }>,
+) {
   const encodedName = encodeURIComponent(file.fileName).replace(
     /[!'()*]/g,
     (character) => '%' + character.charCodeAt(0).toString(16).toUpperCase(),
   );
-  return new StreamableFile(file.content, {
+  return new StreamableFile(file.blob.content, {
     type: file.mimeType,
     length: file.sizeBytes,
     disposition: "attachment; filename*=UTF-8''" + encodedName,

@@ -29,7 +29,7 @@ export function Profile() {
                 <TbUser size={20} aria-hidden="true" />
               </span>
               <div>
-                <h2 id="profile-title">Thông tin cá nhân</h2>
+                <h2 id="profile-title">Thông tin liên hệ</h2>
               </div>
             </div>
             {canSwitch && <dl className="account-profile-facts">
@@ -43,16 +43,15 @@ export function Profile() {
               </div>
             </dl>}<Phone/>
           </section>
-        </div>
-        <div className="profile-details-grid">
-          <section className="account-panel" aria-labelledby="assignments-title">
+
+          <section className="profile-work" aria-labelledby="assignments-title">
             <div className="account-section-heading">
               <span className="account-section-icon">
                 <TbBriefcase size={20} aria-hidden="true" />
               </span>
               <div>
                 <h2 id="assignments-title">{canSwitch ? 'Chuyển phân công làm việc' : 'Phân công làm việc'}</h2>
-                <p>Các vị trí đang được cấp cho tài khoản của bạn</p>
+
               </div>
             </div>
             <ul className="profile-assignments">

@@ -7,6 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "seed:ciood": "node --env-file=.env prisma/ciood/seed.cjs",
     "seed:requesters": "node --env-file=.env prisma/seed-provisioning.cjs --default-requesters",
     "seed:catalog": "node --env-file=.env prisma/seed-provisioning.cjs --catalog",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

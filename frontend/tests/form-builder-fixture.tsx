@@ -178,7 +178,7 @@ async function exercise() {
   await wait();
   check(!document.querySelector('dialog[open]'), 'reference dialog closes after applying');
   check(
-    document.querySelector('.studio-title-button')?.textContent?.includes(libraryTemplate.name.toLocaleUpperCase('vi')),
+    document.querySelector<HTMLInputElement>('.studio-name-input')?.value.includes(libraryTemplate.name.toLocaleUpperCase('vi')),
     'reference may set the new form title',
   );
   document.getElementById('studio-tab-print')!.click();
@@ -202,7 +202,7 @@ async function exercise() {
   document.querySelector<HTMLButtonElement>('[aria-label="Hoàn tác"]')!.click();
   await wait();
   check(
-    document.querySelector('.studio-title-button')?.textContent?.includes('BIỂU MẪU MỚI'),
+    document.querySelector<HTMLInputElement>('.studio-name-input')?.value.includes('BIỂU MẪU MỚI'),
     'undo restores the title and fields after applying a reference',
   );
   document.getElementById('studio-tab-print')!.click();

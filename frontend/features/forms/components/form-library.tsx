@@ -229,7 +229,7 @@ export function FormLibrary() {
             {visibleTemplates.map((f) => (
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
                 {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
-                <h2 title={f.name}>{f.name}</h2>
+                <h2 title={f.name}><button type="button" className="form-preview-name" onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}>{f.name}</button></h2>
                 {(listView || f.targetUnitName || f.reviewed_at) && <span className="subtext">{[f.targetUnitName, listView && 'v' + f.version, f.reviewed_at && 'Duyệt '+new Date(f.reviewed_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})].filter(Boolean).join(' · ')}</span>}
                 {f.description && <p className="form-card-description">{f.description}</p>}
                 <div className="form-card-facts">
@@ -273,7 +273,7 @@ export function FormLibrary() {
                       {f.status === 'ACTIVE' && f.workflow_status === 'ACTIVE' && can(actor, 'REQUEST_CREATE') && (
                         <Link
                           href={'/requests/new?template=' + f.id}
-                          className="button primary small-button"
+                          className="button small-button"
                           title={f.workingDraft ? `Sử dụng phiên bản ${f.version} đang hoạt động` : undefined}
                         >
                           Sử dụng <ArrowRight size={16} aria-hidden="true" />

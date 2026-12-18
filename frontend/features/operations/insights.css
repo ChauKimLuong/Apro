@@ -196,3 +196,18 @@
 
 .insights .report-date {display:grid;gap:6px;flex:1 1 160px;min-width:0}
 .insights .report-date .date-picker-trigger {min-height:44px;border-radius:999px}
+
+.insights .ai-model .ins-line {align-items:center}
+.insights .ins-numbers {align-items:flex-start}
+.insights .panel {border-color:var(--cloud-border);box-shadow:var(--cloud-shadow)}
+.insights .ins-numbers strong {font-variant-numeric:tabular-nums}
+.insights .panel progress {height:10px;display:block}
+.insights .panel progress::-webkit-progress-bar {background:var(--cloud-tint);border-radius:10px}
+.insights .panel progress::-webkit-progress-value {background:var(--primary);border-radius:10px}
+.insights .ai-model h2 {margin:0;overflow-wrap:anywhere}
+.ai-model button {margin-inline-start:auto}
+.insights .ai-model {padding-block:12px}
+.insights .ins-numbers small {display:block;margin-top:4px;font-size:13px}
+.insights .ins-numbers > div {min-width:150px;overflow-wrap:anywhere}
+.insights .ai-save {position:sticky;bottom:12px;background:var(--surface);padding:12px;border:1px solid var(--border);border-radius:18px;z-index:2}
+.insights .ins-bar progress {min-width:0}

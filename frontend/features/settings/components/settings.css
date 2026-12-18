@@ -89,18 +89,17 @@
   gap: clamp(16px, 3vw, 28px);
 }
 .profile-overview > .account-identity {
-  flex-direction: column;
+  grid-column: 1 / -1;
   align-items: center;
-  justify-content: center;
-  padding: 20px;
+  padding: 16px 24px;
   margin: 0;
   border: 1px solid var(--cloud-border);
-  border-radius: 30px 52px 30px 40px;
+  border-radius: 20px;
   background:
     radial-gradient(ellipse 85px 42px at 75% 100%, var(--cloud-accent) 95%, transparent),
     radial-gradient(ellipse 114px 34px at 45% 100%, var(--cloud-accent) 95%, transparent),
     var(--cloud-tint);
-  text-align: center;
+  text-align: start;
 }
 .account-profile .account-identity .avatar {
   width: 80px;
@@ -124,11 +123,15 @@
   width: 36px;
   height: 36px;
 }
-.account-profile-sheet > .profile-details-grid {
-  padding-top: 20px;
-  margin-top: 20px;
-  border-top: 1px solid var(--border);
+.profile-work, .profile-information {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
 }
+.profile-work .account-section-heading {margin-bottom: 6px}
+.profile-work .tag-wrap {margin-top: 6px}
+.account-profile .phone-edit {max-width: 440px}
 @container account-layout (max-width: 620px) {
   .profile-overview {
     grid-template-columns: minmax(0, 1fr);
@@ -549,8 +552,16 @@
     transition: none;
   }
 }
-.account-profile .profile-assignments li{grid-template-columns:36px minmax(0, max-content) auto;justify-content:start}
+.account-profile .profile-assignments li{grid-template-columns:36px minmax(0,1fr) auto;align-items:start}
 .account-profile .account-profile-facts>div{grid-template-columns:150px minmax(0,1fr)}
-.account-profile .profile-current{justify-self:start}
+.account-profile .profile-current{justify-self:end}
+@container account-layout (max-width: 840px) {
+  .profile-overview {grid-template-columns:minmax(0,1fr)}
+  .account-profile .profile-assignments li {grid-template-columns:36px minmax(0,1fr)}
+  .account-profile .profile-current {grid-column:2;justify-self:start}
+}
 .account-settings-sections{max-width:1100px;margin-inline:auto;width:100%}
 .account-security-content .account-password-note { margin: 12px 0; width: 100%; }
+
+#settings-tab-workplace {margin-inline-start:auto;border-inline-start:1px solid var(--border)}
+#settings-panel-security {max-width:760px;margin-inline:auto}

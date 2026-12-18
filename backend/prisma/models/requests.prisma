@@ -54,6 +54,16 @@ model RequestSubmission {
   @@map("request_submissions")
 }
 
+model AttachmentBlob {
+  checksum String @db.Char(64)
+  sizeBytes Int @map("size_bytes")
+  content Bytes
+  attachments RequestAttachment[]
+
+  @@id([checksum, sizeBytes])
+  @@map("attachment_blobs")
+}
+
 model RequestAttachment {
   id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   requestId              String    @map("request_id") @db.Uuid
@@ -61,7 +71,8 @@ model RequestAttachment {
   fileName               String    @map("file_name") @db.VarChar(255)
   mimeType               String    @map("mime_type")
   sizeBytes              Int       @map("size_bytes")
-  content                Bytes
+  checksum               String @db.Char(64)
+  blob AttachmentBlob @relation(fields: [checksum, sizeBytes], references: [checksum, sizeBytes], onDelete: NoAction, onUpdate: NoAction, map: "fk_attachment_blob")
   createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   archivedAt             DateTime? @map("archived_at") @db.Timestamptz(6)
 
@@ -71,6 +82,8 @@ model RequestAttachment {
 
   @@unique([requestId, id], map: "ux_request_attachments_request_id")
   @@index([requestId, archivedAt], map: "ix_request_attachments_request_archived")
+  @@index([checksum, sizeBytes], map: "ix_request_attachment_blob")
+  @@index([uploadedByAssignmentId], map: "ix_request_attachment_uploader")
   @@map("request_attachments")
 }
 

@@ -153,6 +153,7 @@ export default function NotificationMenu() {
                     <span className="notification-menu-content">
                       <strong>{item.title}</strong>
                       <span>{item.message}</span>
+                      {item.due_at && <span>Hạn xử lý · {fmtDate(item.due_at, true)}</span>}
                       <time dateTime={item.created_at}>{fmtDate(item.created_at, true)}</time>
                     </span>
                     {!item.read_at && (

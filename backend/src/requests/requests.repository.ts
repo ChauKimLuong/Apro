@@ -1,3 +1,4 @@
+import { StorageService } from '../common/files/storage.service';
 import {checkStorage} from './storage';
 import {policy} from '../common/workday';
 import { historyFields } from '../workflow-execution/delegation-policy';
@@ -5,7 +6,7 @@ import type { ListAuditDto } from './dto/list-audit.dto';
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import {
-  attachmentDownloadSelect,
+  attachmentFingerprintSelect,
   draftAttachmentSelection,
   matchesAttachments,
   submissionAttachmentSelection,
@@ -861,7 +862,8 @@ export class RequestsRepository {
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
-        await checkStorage(tx,actorAssignmentId,files);
+        await checkStorage(tx, actorAssignmentId, files);
+        const storedFiles = await StorageService.storeAttachments(tx, files);
         const draft = await tx.request.create({
           data: {
             formTemplateId: template.id,
@@ -871,7 +873,7 @@ export class RequestsRepository {
             ...(files.length && {
               attachments: {
                 createMany: {
-                  data: files.map((file) => ({
+                  data: storedFiles.map((file) => ({
                     ...file,
                     uploadedByAssignmentId: actorAssignmentId,
                   })),
@@ -1249,7 +1251,7 @@ export class RequestsRepository {
             ) {
               const links = await tx.submissionAttachment.findMany({
                 where: { requestId: existing.id, round: 1 },
-                select: { attachment: { select: attachmentDownloadSelect } },
+                select: { attachment: { select: attachmentFingerprintSelect } },
               });
               if (
                 !matchesAttachments(
@@ -1296,7 +1298,8 @@ export class RequestsRepository {
         if (!workflow) return { kind: 'workflow_unavailable' } as const;
 
         const submittedAt = new Date();
-        await checkStorage(tx,actorAssignmentId,files);
+        await checkStorage(tx, actorAssignmentId, files);
+        const storedFiles = await StorageService.storeAttachments(tx, files);
         const request = await tx.request.create({
           data: {
             ...(input.requestId ? { id: input.requestId } : {}),
@@ -1315,7 +1318,7 @@ export class RequestsRepository {
             ...(files.length && {
               attachments: {
                 createMany: {
-                  data: files.map((file) => ({
+                  data: storedFiles.map((file) => ({
                     ...file,
                     uploadedByAssignmentId: actorAssignmentId,
                   })),

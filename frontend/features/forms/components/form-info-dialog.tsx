@@ -10,19 +10,24 @@ type Props = {
   onSave: (value: FormInfo) => void;
 };
 
-export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, onClose, onSave }: Props) {
-  const [value, setValue] = useState(initialValue);
-  const composing = useRef(false);
-  function updateTitle(input: HTMLInputElement) {
+export function formatFormTitle(input: HTMLInputElement, composing: boolean) {
     const raw = input.value;
     const start = input.selectionStart ?? raw.length;
     const end = input.selectionEnd ?? start;
     const upper = (s: string) => s.normalize('NFC').toLocaleUpperCase('vi');
-    const name = composing.current ? raw : upper(raw);
+    const name = composing ? raw : upper(raw);
     if (name !== raw) {
       input.value = name;
       input.setSelectionRange(upper(raw.slice(0, start)).length, upper(raw.slice(0, end)).length);
     }
+    return name;
+}
+
+export function FormInfoDialog({ initialValue, disableCode, units, disableUnit, onClose, onSave }: Props) {
+  const [value, setValue] = useState(initialValue);
+  const composing = useRef(false);
+  function updateTitle(input: HTMLInputElement) {
+    const name = formatFormTitle(input, composing.current);
     setValue(previous => ({ ...previous, name }));
   }
   return (

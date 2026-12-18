@@ -271,8 +271,8 @@ export function WorkflowStepEditor({
                 value={s.when.mode}
                 onChange={(e) => onChange({ ...s, when: { ...s.when!, mode: e.target.value } })}
               >
-                <option value="ALL">AND — Tất cả điều kiện đúng</option>
-                <option value="ANY">OR — Một điều kiện đúng</option>
+                <option value="ALL">Đồng thời thỏa tất cả điều kiện</option>
+                <option value="ANY">Một điều kiện đúng</option>
               </select>
             </label>
             {s.when.conditions.map((r, i) => {

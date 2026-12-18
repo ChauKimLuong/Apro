@@ -1,5 +1,4 @@
 'use client';
-import { Comments } from './comments';
 import { RequestEditor } from '@/features/requests/components/request-editor';
 import { Paper } from '@/features/forms/components/paper';
 import { Badge, Empty, ErrorBox, Loading, Modal, PageHeader } from '@/components/shared';
@@ -35,7 +34,7 @@ import {
 } from 'react-icons/tb';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { loadActiveTemplate } from '@/features/forms/catalog';
 import { loadOwnRequest, loadTask } from '../api';
 import { requestHref, requestListHref, type RequestSource } from '../request-navigation';
@@ -52,6 +51,27 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
   const [editing, setEditing] = useState(false),
     [decision, setDecision] = useState<'APPROVED' | 'REJECTED' | 'RETURNED' | null>(null),
     [comment, setComment] = useState('');
+  const pending = source === 'requests' && resource.data?.status === 'PENDING' && !editing;
+  const { reload } = resource;
+  const refreshPending = useEffectEvent((changed: boolean) => {
+    if (!action.busy && (changed || (!resource.loading && !document.hidden))) reload();
+  });
+  useEffect(() => {
+    if (!pending) return;
+    const onChange = (event: Event) => {
+      if ((event as CustomEvent<Set<string>>).detail.has(id)) refreshPending(true);
+    };
+    // Intermediate approvals may advance a step without notifying the sender.
+    const check = () => refreshPending(false);
+    const timer = window.setInterval(check, 30_000);
+    window.addEventListener('apro:requests-changed', onChange);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('apro:requests-changed', onChange);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [pending, id]);
   const returnTo = searchParams.get('returnTo');
   const backHref = requestListHref(source, returnTo);
   if ((resource.loading && !resource.data) || (resource.data?.id !== id && !resource.error))
@@ -123,23 +143,23 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <ArrowLeft size={18} aria-hidden="true" />
           {source === 'inbox' ? 'Về hộp phê duyệt' : 'Về yêu cầu của tôi'}
         </Link>
+        {!r.blocked && <span className="detail-top-status"><Badge status={r.status}/></span>}
         <PageHeader
           eyebrow={r.request_code ? undefined : 'BẢN NHÁP'}
           title={r.form_name}
           description={
-            'Tạo bởi ' +
+            'Người tạo: ' +
             r.requester_name +
             ' · ' +
             fmtDate(r.created_at, true) +
-            ' · Mẫu phiên bản ' +
+            ' · Phiên bản biểu mẫu ' +
             r.template_snapshot.version
           }
           actions={
             <>
               <HelpPopover label="Cách xem và xử lý yêu cầu">
-                Xem tài liệu trước khi xử lý. Các tab bên dưới chứa tiến trình, dữ liệu từng lần
-                gửi, tài liệu đính kèm và lịch sử. Quyết định của bạn được lưu cùng nhận xét trên hồ
-                sơ.
+                Xem tài liệu trước khi xử lý. Bạn có thể xem tiến trình duyệt, các lần gửi,
+                tệp đính kèm và lịch sử xử lý. Hệ thống lưu nhận xét cùng quyết định của bạn.
               </HelpPopover>
               <Link className="button" href={requestHref(id, source, { returnTo, print: true })}>
                 <Printer size={18} aria-hidden="true" />
@@ -218,7 +238,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
               content: r.instance ? (
                 <WorkflowProgress request={r} />
               ) : r.taskId && r.tasks.length ? (
-                <div className="panel panel-pad"><h2>Vòng {r.submissionRound} · Bước {r.tasks[0].step_index}</h2>
+                <div className="panel panel-pad"><h2>Bước của bạn · Vòng {r.submissionRound} · Bước {r.tasks[0].step_index}</h2>
                   <p>{r.tasks[0].step_name} · {r.approver_name}</p>
                   {r.tasks[0].delegatedBy && <p>Theo ủy quyền của {r.tasks[0].delegatedBy}</p>}
                   <Badge status={r.tasks[0].status}/>
@@ -249,10 +269,9 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             },
             {
               id: 'collaboration',
-              label: 'Tệp đính kèm ('+(r.attachments?.length ?? 0)+')',
+              label: r.attachments?.length ? 'Tệp đính kèm ('+r.attachments.length+')' : 'Không có tệp',
               content: attachments.render(r, resource.reload),
             },
-            ...(r.submitted_at ? [{id:'comments',label:'Trao đổi',content:<Comments key={r.requestId??r.id} id={r.requestId??r.id}/>}] : []),
             {
               id: 'activity',
               label: 'Lịch sử',
@@ -287,11 +306,12 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">
               <h2>Thông tin yêu cầu</h2>
-              {!r.blocked && <Badge status={r.status} />}
+
             </div>
             {reviewer && r.status === 'PENDING' && (
               <div className="request-detail-decisions">
-                <h3>Xử lý yêu cầu</h3>
+                <h3>Bước của bạn</h3>
+                <p className="helper">Người gửi · {r.requester_name}</p>
                 {task.delegatedBy && <p className="info-banner">Bạn đang xử lý thay {task.delegatedBy}. Quyết định sẽ được ghi nhận dưới tên bạn.</p>}
                 <p className="helper">
                   {task.step_name}
@@ -362,7 +382,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
             )}
             {own && r.status === 'PENDING' && !reviewer && !r.blocked && (
               <p className="request-detail-notice">
-                Yêu cầu đã được gửi. Bạn có thể theo dõi người xử lý trong tab Tiến trình duyệt.
+                Xem mục “Tiến trình duyệt” để biết ai đang xử lý yêu cầu.
               </p>
             )}
             {own &&

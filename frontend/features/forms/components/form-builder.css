@@ -1159,3 +1159,7 @@
 
 .form-studio .studio-title-button {white-space:nowrap;font-size:15px}
 .form-studio .builder-sheet-heading h2 {overflow-wrap:anywhere;text-align:center}
+
+.form-studio .studio-document-name h1 {display:flex;align-items:center;gap:8px;min-width:0}
+.studio-name-input {width:clamp(140px,18vw,300px);min-width:0;text-overflow:ellipsis;background:transparent;color:var(--text);font:inherit;font-size:15px;padding:7px;border:1px solid var(--border);border-radius:10px}
+.studio-name-input:focus{outline:2px solid var(--primary)}

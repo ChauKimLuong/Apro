@@ -59,9 +59,12 @@ export function HelpCenter({ itEmail, operationsEmail, projectContacts }: {
           <label className="field-label"><span className="sr-only">Tìm hướng dẫn</span>
             <input type="search" value={search} onChange={e=>setSearch(e.target.value)} style={{borderRadius: 999}} placeholder="Tìm cách tạo mẫu, phân quyền, ủy quyền…"/>
           </label>
+          <nav aria-label="Nhóm hướng dẫn" className="row-actions" style={{flexWrap:'wrap'}}>
+            {availableGroups.map((group,i)=><a className="button small-button" key={group.title} href={'#help-group-'+i}>{group.title}</a>)}
+          </nav>
           {!availableGroups.length && <p role="status">Chưa tìm thấy hướng dẫn. Thử từ khóa khác.</p>}
-          {availableGroups.map((group) => (
-            <div className="help-guide-group" key={group.title}>
+          {availableGroups.map((group,index) => (
+            <div className="help-guide-group" id={"help-group-"+index} key={group.title}>
               <h3>{group.title}</h3>
               <div className="help-guide-list">
                 {group.guides.map((guide) => (

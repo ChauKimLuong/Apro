@@ -35,7 +35,7 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
           Thử lại
         </button>
         <Link className="button" href={backHref}>
-          Về hồ sơ
+          Quay lại đơn
         </Link>
       </div>
     );
@@ -45,14 +45,15 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
     <section className="document-print-page">
       <div className="document-print-tools no-print">
         <Link href={backHref} className="back-link">
-          ← Về hồ sơ
+          ← Quay lại đơn
         </Link>
         <div className="document-print-options">
           <HelpPopover label="Cách in A4 và lưu PDF">Bố cục A4 theo phiên bản mẫu của hồ sơ. Kiểm tra ngắt trang trong hộp in và chọn “Lưu dưới dạng PDF” để tải tệp.</HelpPopover>
+          <details className="print-more"><summary>Tùy chọn in</summary>
           {request.request_code && (
             <label className="checkbox-label">
               <input type="checkbox" checked={showNumber} onChange={e => setShowNumber(e.target.checked)} />
-              In số hồ sơ
+              In số tham chiếu
             </label>
           )}
           <DocumentInkSelect value={inkMode} onChange={setInkMode} />
@@ -64,6 +65,7 @@ export function RequestPrint({ id, backHref = requestHref(id) }: { id: string; b
             />
             Kèm phụ lục lịch sử xử lý
           </label>
+          </details>
           <label className="document-zoom">
             Thu phóng
             <select

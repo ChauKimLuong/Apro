@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { TbChartBar, TbChartLine } from 'react-icons/tb';
 import styles from './dashboard.module.css';
 
@@ -18,10 +18,7 @@ const shortDate = (date: Date) =>
   );
 
 export function WorkloadChart({ activity }: { activity: Activity }) {
-  const [mode, setMode] = useState<'line' | 'bar'>('line');
   const [period, setPeriod] = useState<'month' | 'week'>('month');
-  const [active, setActive] = useState<number | null>(null);
-  const gradient = useId().replaceAll(':', '');
   const buckets =
     period === 'month'
       ? activity.byMonth.map(({ month, count }) => ({
@@ -40,6 +37,55 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
             detail: `${shortDate(start)} – ${shortDate(end)} (${start.getUTCFullYear()})`,
           };
         });
+
+  return (
+    <TrendChart
+      title="Số yêu cầu đã gửi"
+      caption={`6 ${period === 'week' ? 'tuần' : 'tháng'} gần nhất`}
+      unit="yêu cầu"
+      totalLabel="YÊU CẦU ĐƯỢC GỬI"
+      scope={`Trong 6 ${period === 'week' ? 'tuần' : 'tháng'} gần nhất · Phạm vi truy cập của bạn`}
+      buckets={buckets}
+      period={period}
+      onPeriod={setPeriod}
+    >
+      <dl className={styles.metrics}>
+        <div>
+          <dt>Tỷ lệ chấp thuận</dt>
+          <dd>{activity.completedSamples===0?'—':activity.approvalRate+'%'}</dd>
+        </div>
+        <div>
+          <dt>Xử lý trung bình</dt>
+          <dd>
+            {activity.completedSamples===0 ? '—' : activity.averageHours<1
+              ? (activity.averageHours<1/60 ? 'Dưới 1 phút' : number(Math.round(activity.averageHours*60))+' phút')
+              : number(Math.round(activity.averageHours*10)/10)+' giờ'}
+          </dd>
+        </div>
+      </dl>
+      <span className={styles.metricScope}>Từ lần gửi gần nhất đến khi duyệt hoặc từ chối · {activity.completedSamples??0} đơn của tôi</span>
+    </TrendChart>
+  );
+}
+
+export type TrendBucket = {key: string; count: number; label: string; detail: string};
+type TrendProps = {
+  title: string;
+  caption: string;
+  unit: string;
+  totalLabel: string;
+  scope: string;
+  buckets: TrendBucket[];
+  period: 'month' | 'week';
+  onPeriod: (period: 'month' | 'week') => void;
+  children: ReactNode;
+};
+
+export function TrendChart({title, caption, unit, totalLabel, scope, buckets, period, onPeriod, children}: TrendProps) {
+  const [mode, setMode] = useState<'line' | 'bar'>('line');
+  const [active, setActive] = useState<number | null>(null);
+  const gradient = useId().replaceAll(':', '');
+  const titleId = 'trend-' + gradient;
   const step = Math.max(1, Math.ceil(Math.max(1, ...buckets.map((b) => b.count)) / 4));
   const ceiling = step * 4;
   const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
@@ -58,13 +104,13 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
   const area = points.length ? `${line} L ${points.at(-1)!.x} 240 L ${points[0].x} 240 Z` : '';
 
   return (
-    <section className={styles.rhythm} aria-labelledby="desk-rhythm-title">
+    <section className={styles.rhythm} aria-labelledby={titleId}>
       <div className={styles.chartHeading}>
         <div>
-          <h2 id="desk-rhythm-title">Dòng chảy yêu cầu</h2>
+          <h2 id={titleId}>{title}</h2>
           <div className={styles.chartCaption}>
             <span className={styles.legendDot} aria-hidden="true" />
-            <span>Yêu cầu được gửi · 6 {period === 'week' ? 'tuần' : 'tháng'} gần nhất</span>
+            <span>{caption}</span>
             {period === 'week' && <span>· Tuần bắt đầu thứ Hai</span>}
           </div>
         </div>
@@ -82,7 +128,7 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
               type="button"
               aria-pressed={period === 'week'}
               onClick={() => {
-                setPeriod('week');
+                onPeriod('week');
                 setActive(null);
               }}
             >
@@ -92,7 +138,7 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
               type="button"
               aria-pressed={period === 'month'}
               onClick={() => {
-                setPeriod('month');
+                onPeriod('month');
                 setActive(null);
               }}
             >
@@ -205,7 +251,7 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
                   type="button"
                   key={bucket.key}
                   className={styles.plotTarget}
-                  aria-label={`${bucket.detail}: ${number(bucket.count)} yêu cầu`}
+                  aria-label={`${bucket.detail}: ${number(bucket.count)} ${unit}`}
                   onMouseEnter={() => setActive(index)}
                   onMouseLeave={() => setActive(null)}
                   onFocus={() => setActive(index)}
@@ -231,7 +277,7 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
                 }}
               >
                 <span>{buckets[active].detail}</span>
-                <strong>{number(buckets[active].count)} yêu cầu</strong>
+                <strong>{number(buckets[active].count)} {unit}</strong>
               </div>
             )}
             {buckets.length === 0 && (
@@ -242,28 +288,14 @@ export function WorkloadChart({ activity }: { activity: Activity }) {
           </div>
         </div>
         <div className={styles.chartFacts}>
-          <span className={styles.eyebrow}>YÊU CẦU ĐƯỢC GỬI</span>
+          <span className={styles.eyebrow}>{totalLabel}</span>
           <strong className={styles.chartTotal} aria-live="polite">
             {number(total)}
           </strong>
           <span className={styles.chartScope}>
-            Trong 6 {period === 'week' ? 'tuần' : 'tháng'} gần nhất · Phạm vi truy cập của bạn
+            {scope}
           </span>
-          <dl className={styles.metrics}>
-            <div>
-              <dt>Tỷ lệ chấp thuận</dt>
-              <dd>{activity.completedSamples===0?'—':activity.approvalRate+'%'}</dd>
-            </div>
-            <div>
-              <dt>Xử lý trung bình</dt>
-              <dd>
-                {activity.completedSamples===0 ? '—' : activity.averageHours<1
-                  ? (activity.averageHours<1/60 ? 'Dưới 1 phút' : number(Math.round(activity.averageHours*60))+' phút')
-                  : number(Math.round(activity.averageHours*10)/10)+' giờ'}
-              </dd>
-            </div>
-          </dl>
-          <span className={styles.metricScope}>Từ lần gửi gần nhất đến khi duyệt hoặc từ chối · {activity.completedSamples??0} đơn của tôi</span>
+          {children}
         </div>
       </div>
     </section>
