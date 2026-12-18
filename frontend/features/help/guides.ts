@@ -9,6 +9,7 @@ import {
 export type GuideIllustration = { asset: PublicScreenshot; alt: string; width: number; height: number };
 
 type Guide = {
+  id?: string;
   title: string;
   icon: IconType;
   description: string;
@@ -155,6 +156,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         href: '/form-stats', action: 'Mở thống kê biểu mẫu', permission: 'FORM_STATS_VIEW',
       },
       {
+        id: 'workplace-settings',
         title: 'Lịch làm việc và lưu trữ', icon: TbSettings,
         description: 'Cấu hình lịch làm việc và rà soát dung lượng tệp.',
         steps: ['Trong Cài đặt, chọn Lịch và lưu trữ tổ chức.', 'Kiểm tra ngày làm việc và thời gian rà soát tệp trước khi lưu.'],
