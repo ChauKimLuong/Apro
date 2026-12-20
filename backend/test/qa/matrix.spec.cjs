@@ -18,8 +18,11 @@ assert(
   /^apro_ciood_qa_(all|0[4-9]|1[0-4])_[0-9a-f]{12}$/.test(name) &&
     new URL(process.env.DATABASE_URL).pathname === '/' + name,
 );
+const trace = process.env.QA_KPI04 === '1' ? require('./kpi04.cjs') : null;
 const cases = require('./cases.json').filter(
-  (x) => group === 'all' || x.feature.split(', ').includes('F-' + group),
+  trace
+    ? trace.inScope
+    : (x) => group === 'all' || x.feature.split(', ').includes('F-' + group),
 );
 const ids = {},
   users = {},
@@ -108,7 +111,10 @@ async function api(k, method, url, body, opts = {}) {
       { filename: opts.file, contentType: 'application/pdf' },
     );
   else if (body !== undefined) q.send(body);
+  const attempt =
+    trace && (await trace.beforeAction(db, method, url, opts.actor || ids[k]));
   const r = await q;
+  if (attempt) logs[current].attempts.push({ ...attempt, http: r.status });
   logs[current].http.push([k, method, url, r.status, r.body?.code]);
   if (opts.raw) return r;
   assert(
@@ -395,6 +401,13 @@ for (const name of [
 ])
   if (fs.existsSync(path.join(__dirname, name + '.cjs')))
     require('./' + name + '.cjs')(ctx);
+if (process.env.QA_KPI02 === '1')
+  it('KPI-02 | Thời gian tạo và gửi hồ sơ', async () => {
+    current = 'KPI-02';
+    logs[current] = { images: [], details: [], http: [], status: 'Fail' };
+    await require('./kpi02.cjs')(ctx);
+    logs[current].status = 'Pass';
+  }, 390000);
 for (const c of cases)
   it(c.id + ' | ' + c.title, async () => {
     current = c.id;
@@ -407,7 +420,14 @@ for (const c of cases)
     try {
       const fn = tests[c.id.slice(6)];
       assert(fn, 'Chưa có kịch bản');
+      if (trace) log.attempts = [];
+      const baseline = trace && (await trace.snapshot(db));
       await fn();
+      if (trace) await trace.check(db, baseline, log, c.id, ids);
+      if (process.env.QA_SLA === '1' && c.id === 'TC-US-33-05')
+        await require('./sla.cjs')(ctx);
+      if (process.env.QA_INTEGRITY === '1' && c.id.startsWith('TC-US-28-'))
+        await require('./integrity.cjs')(ctx, c.id);
       log.status = 'Pass';
     } catch (e) {
       log.error = e.message.slice(0, 520);

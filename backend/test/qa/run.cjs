@@ -40,6 +40,11 @@ Object.assign(process.env, {
   NODE_ENV: 'test',
   QA_DIR: dir,
   QA_FEATURE: feature,
+  QA_KPI04: feature === '10' && process.argv.includes('--kpi04') ? '1' : '0',
+  QA_KPI02: feature === '09' && process.argv.includes('--kpi02') ? '1' : '0',
+  QA_SLA: feature === '12' && process.argv.includes('--sla') ? '1' : '0',
+  QA_INTEGRITY:
+    feature === '10' && process.argv.includes('--integrity') ? '1' : '0',
   QA_DB: database,
   SMTP_HOST: '127.0.0.1',
   SMTP_PORT: '1025',
@@ -65,7 +70,7 @@ async function main() {
       rootDir: root,
       testRegex: 'matrix.spec.cjs$',
       moduleFileExtensions: ['js', 'json', 'ts', 'cjs'],
-      testTimeout: 150000,
+      testTimeout: process.env.QA_SLA === '1' ? 390000 : 150000,
       collectCoverage: coverage,
       coverageProvider: 'babel',
       coverageDirectory: path.join(dir, 'coverage'),
@@ -74,7 +79,13 @@ async function main() {
         '!**/*.spec.ts',
         '!**/*.d.ts',
       ],
-      coverageReporters: ['text-summary', 'html', 'json', 'json-summary', 'lcovonly'],
+      coverageReporters: [
+        'text-summary',
+        'html',
+        'json',
+        'json-summary',
+        'lcovonly',
+      ],
     };
     const out = spawnSync(
       process.execPath,
@@ -118,7 +129,9 @@ async function main() {
       path.join(dir, 'execution.json'),
       JSON.stringify(record, null, 2),
     );
-    require('./render.cjs')(dir);
+    if (process.env.QA_KPI04 === '1')
+      require('./kpi04.cjs').report(dir, record);
+    else require('./render.cjs')(dir);
     process.exitCode = out.status ?? 1;
   } finally {
     if (

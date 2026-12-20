@@ -8,6 +8,8 @@ export default async function check({
 }) {
   const main = p.locator("main");
   await main.waitFor();
+  if (m.phase === "kpi02")
+    return (await import("./kpi02.mjs")).default(p, m);
   const text = (s) =>
     main
       .getByText(s, { exact: false })

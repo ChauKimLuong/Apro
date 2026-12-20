@@ -35,7 +35,17 @@ module.exports = function render(dir) {
         files: files.filter((f) => f.startsWith(x.id + '-')),
       };
     });
-  assert.equal(tests.length, rows.length);
+  // KPI-02 has its own timing report and is outside the functional catalog.
+  const timings = tests.filter((t) => t.id === 'KPI-02');
+  if (timings.length) {
+    assert.equal(run.feature, '09');
+    assert.equal(timings.length, 1);
+    assert.equal(
+      timings[0].status === 'passed',
+      obs['KPI-02'].status === 'Pass',
+    );
+  }
+  assert.equal(tests.length - timings.length, rows.length);
   if (run.feature === 'all') assert.equal(rows.length, 183);
   const coverage = run.coverage ? read('coverage/coverage-summary.json') : null;
   const lines = {};
