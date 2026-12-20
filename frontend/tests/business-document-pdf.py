@@ -16,10 +16,12 @@ for kind, title, prefix, count in [('leave', 'ĐƠN XIN NGHỈ PHÉP', 'NP', 30)
             assert 'Nguyễn Minh Anh' not in text, (kind, variant, 'requester metadata')
         assert 'NGƯỜI PHÊ DUYỆT' in text, (kind, variant, 'signature')
         checks += 3
-        assert 'NV-00128' in text and 'Số:' in text and 'SỐ:' not in text, (kind, variant, 'employee/reference metadata')
+        assert 'NV-00128' in text, (kind, variant, 'employee metadata')
+        reference = f'Số: YC-{kind.upper()}-2026-001'
+        assert normalized.count(reference) == 1 and 'SỐ:' not in text, (kind, variant, reference)
         assert 'Ngày .../.../......' in text, (kind, variant, 'signature date')
         assert 'Kính gửi:' in text, (kind, variant, 'recipient')
-        checks += 3
+        checks += 4
         if variant != 'long':
             assert len(document) <= (1 if kind == 'leave' else 2), f'{kind}-{variant}: normal form exceeds its page budget'
             checks += 1
@@ -64,4 +66,5 @@ half = pymupdf.open(root/'leave-half.pdf')
 half_text = half[0].get_text()
 assert len(half) == 1 and '0,5' in half_text and '9,5' in half_text and 'Chiều' in half_text
 assert '07/12/2026' in half_text
+assert ' '.join(half_text.split()).count('Số: YC-LEAVE-2026-001') == 1
 print('Half-day leave PDF passed: same-day afternoon leave, 0.5 day and remaining balance displayed.')
