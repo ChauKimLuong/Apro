@@ -41,6 +41,7 @@ import { RequestTemplatePicker } from './request-template-picker';
 import { RequestAiFillDialog } from './request-ai-fill-dialog';
 import type { RequestAiSuggestions } from '../api';
 import './request-editor.css';
+import { RequesterInfo } from './requester-info';
 import { requestDocumentContext } from '@/features/documents/request-document';
 
 function withRequesterDetails(fields: Field[], values: FormData, actor: Actor): FormData {
@@ -469,6 +470,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                   )}
                 </div>
               )}
+              <RequesterInfo profile={actor} />
               <fieldset
                 disabled={
                   action.busy || saveOperation.pendingSubmit || saveOperation.creationUnknown
@@ -603,6 +605,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
               printable: true,
               content: (
                 <PreviewPaper
+                  requester={actor}
                   name={name}
                   code={code}
                   description={description}

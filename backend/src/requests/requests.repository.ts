@@ -72,6 +72,19 @@ const requestTemplateSelect = {
   },
 } satisfies Prisma.FormTemplateSelect;
 
+// Capture the active assignment for each submission independently of editable fields.
+async function requesterSnapshot(tx: Prisma.TransactionClient, id: string) {
+  const { user, position, organizationalUnit } = await tx.employeeAssignment.findUniqueOrThrow({
+    where: { id },
+    select: {
+      user: { select: { fullName: true, employeeCode: true } },
+      position: { select: { name: true } },
+      organizationalUnit: { select: { name: true } },
+    },
+  });
+  return { ...user, unitName: organizationalUnit.name, positionName: position.name };
+}
+
 function requestFormData(
   template: Prisma.FormTemplateGetPayload<{
     select: typeof requestTemplateSelect;
@@ -1076,6 +1089,7 @@ export class RequestsRepository {
             submittedAt,
             formData: {
               ...formData,
+              requesterSnapshot: await requesterSnapshot(tx, actorAssignmentId),
               values,
               ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
@@ -1317,6 +1331,7 @@ export class RequestsRepository {
             submittedAt,
             formData: {
               ...requestFormData(publication, values),
+              requesterSnapshot: await requesterSnapshot(tx, actorAssignmentId),
               ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
             ...(files.length && {
