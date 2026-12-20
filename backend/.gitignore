@@ -5,3 +5,7 @@ node_modules
 /generated/prisma
 
 /src/generated/prisma
+/reports/f01/
+/reports/f02/
+/reports/f03/
+/reports/qa/

@@ -1,0 +1,370 @@
+[
+  {
+    "id": "TC-US-06-01",
+    "title": "Đổi phân công trên giao diện",
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-06.1"
+    ],
+    "actor": "dual",
+    "refs": {
+      "A": "assignment.dual",
+      "B": "assignment.dualB"
+    }
+  },
+  {
+    "id": "TC-US-06-02",
+    "title": "Thêm kiêm nhiệm khác phòng",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-06.1"
+    ],
+    "actor": "admin",
+    "refs": {
+      "U": "user.single",
+      "A": "assignment.single",
+      "B": "unit.B",
+      "job": "position.lead"
+    }
+  },
+  {
+    "id": "TC-US-06-03",
+    "title": "Tạo thêm phân công chính",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-06.1"
+    ],
+    "actor": "admin",
+    "refs": {
+      "U": "user.single",
+      "A": "assignment.single",
+      "B": "unit.B",
+      "job": "position.lead"
+    }
+  },
+  {
+    "id": "TC-US-06-04",
+    "title": "Kiêm nhiệm trùng vị trí chính",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-06.1"
+    ],
+    "actor": "admin",
+    "refs": {
+      "U": "user.single",
+      "A": "unit.A",
+      "job": "position.staff"
+    }
+  },
+  {
+    "id": "TC-US-06-05",
+    "title": "Hiệu lực kiêm nhiệm theo thời gian",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-06.1"
+    ],
+    "actor": "window",
+    "refs": {
+      "A": "assignment.window",
+      "B": "assignment.windowB"
+    },
+    "clock": "T"
+  },
+  {
+    "id": "TC-US-06-06",
+    "title": "Tạo kiêm nhiệm khi chưa có vị trí chính",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-06.1"
+    ],
+    "actor": "admin",
+    "refs": {
+      "U": "user.empty",
+      "B": "unit.B",
+      "job": "position.lead"
+    }
+  },
+  {
+    "id": "TC-US-06-07",
+    "title": "Điều chuyển chính sang phòng mới",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-06.2"
+    ],
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.transfer",
+      "B": "unit.B",
+      "job": "position.lead"
+    }
+  },
+  {
+    "id": "TC-US-06-08",
+    "title": "Dùng phân công cũ sau điều chuyển",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-06.2"
+    ],
+    "actor": "moved",
+    "refs": {
+      "A": "assignment.old",
+      "B": "assignment.moved",
+      "form": "form.Y"
+    }
+  },
+  {
+    "id": "TC-US-06-09",
+    "title": "Điều chuyển còn nhiệm vụ phụ thuộc",
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-06.2"
+    ],
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.manager",
+      "B": "unit.B",
+      "job": "position.lead",
+      "task": "task.X"
+    }
+  },
+  {
+    "id": "TC-US-06-10",
+    "title": "Tra cứu lịch sử sau điều chuyển",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-06.2"
+    ],
+    "actor": "admin",
+    "refs": {
+      "U": "user.moved",
+      "A": "assignment.old",
+      "B": "assignment.moved"
+    }
+  },
+  {
+    "id": "TC-US-07-01",
+    "title": "Cấp quyền cho phân công cụ thể",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-07.1"
+    ],
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.candidate",
+      "R": "role.F03_ORG1"
+    }
+  },
+  {
+    "id": "TC-US-07-02",
+    "title": "Quyền bắt đầu đúng validFrom",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-07.1"
+    ],
+    "actor": "timed",
+    "refs": {
+      "A": "assignment.timed",
+      "L": "grant.timed"
+    },
+    "clock": "T"
+  },
+  {
+    "id": "TC-US-07-03",
+    "title": "Cấp trùng thời hạn",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-07.1"
+    ],
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.timed",
+      "L": "grant.timed",
+      "R": "role.F03_ORG1"
+    },
+    "clock": "T"
+  },
+  {
+    "id": "TC-US-07-04",
+    "title": "Khoảng hiệu lực rỗng",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-07.1"
+    ],
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.candidate",
+      "R": "role.F03_ORG1"
+    }
+  },
+  {
+    "id": "TC-US-07-05",
+    "title": "Tự cấp vai trò khi thiếu quyền",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-07.1"
+    ],
+    "actor": "candidate",
+    "refs": {
+      "A": "assignment.candidate",
+      "R": "role.F03_ORG1"
+    }
+  },
+  {
+    "id": "TC-US-07-06",
+    "title": "Trước hiệu lực và tại lúc hết quyền",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-07.2"
+    ],
+    "actor": "timed",
+    "refs": {
+      "A": "assignment.timed",
+      "L": "grant.timed"
+    },
+    "clock": "T"
+  },
+  {
+    "id": "TC-US-07-07",
+    "title": "Thu hồi quyền đang dùng",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-07.2"
+    ],
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.revoke",
+      "L": "grant.revoke"
+    }
+  },
+  {
+    "id": "TC-US-07-08",
+    "title": "Thu hồi một trong hai nguồn quyền",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-07.2"
+    ],
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.both",
+      "L1": "grant.first",
+      "L2": "grant.second"
+    }
+  },
+  {
+    "id": "TC-US-08-01",
+    "title": "Đọc hồ sơ được giao trong phòng",
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-08.1"
+    ],
+    "actor": "manager",
+    "refs": {
+      "X": "request.X",
+      "task": "task.X"
+    }
+  },
+  {
+    "id": "TC-US-08-02",
+    "title": "Quyền được kế thừa xuống nhánh con",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-08.1"
+    ],
+    "actor": "manager",
+    "refs": {
+      "A": "unit.A",
+      "A1": "unit.A1",
+      "B": "unit.B"
+    }
+  },
+  {
+    "id": "TC-US-08-03",
+    "title": "Chặn xem hồ sơ cùng phòng không được giao",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-08.1"
+    ],
+    "actor": "manager",
+    "refs": {
+      "Z": "request.Z",
+      "assigned": "task.X",
+      "other": "task.Z"
+    }
+  },
+  {
+    "id": "TC-US-08-04",
+    "title": "Thay mã hồ sơ sang phòng khác",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-08.2"
+    ],
+    "actor": "manager",
+    "refs": {
+      "X": "request.X",
+      "Y": "request.Y"
+    }
+  },
+  {
+    "id": "TC-US-08-05",
+    "title": "Gửi mã phân công của người khác",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-08.2"
+    ],
+    "actor": "ownera",
+    "refs": {
+      "B": "assignment.ownerb",
+      "Y": "request.Y"
+    }
+  },
+  {
+    "id": "TC-US-08-06",
+    "title": "Thiếu ngữ cảnh phân công",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-08.2"
+    ],
+    "actor": "ownera",
+    "refs": {
+      "X": "request.X"
+    }
+  },
+  {
+    "id": "TC-US-08-07",
+    "title": "Tải tệp ngoài phòng",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-08.2"
+    ],
+    "actor": "manager",
+    "refs": {
+      "Y": "request.Y",
+      "F": "file.F"
+    }
+  }
+]

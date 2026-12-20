@@ -1,0 +1,730 @@
+[
+  {
+    "id": "TC-US-04-01",
+    "title": "Tạo nhóm dưới đúng phòng ban",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.direct",
+      "C": "unit.C"
+    },
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-02",
+    "title": "Lưu và tải lại cây bốn cấp",
+    "actor": "admin",
+    "refs": {
+      "C": "unit.C",
+      "K": "unit.K",
+      "P": "unit.P"
+    },
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-03",
+    "title": "Chuyển nhóm sang phòng khác",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.P",
+      "Q": "unit.Q",
+      "N": "unit.N"
+    },
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-04",
+    "title": "Đổi tên nhưng giữ nguyên cha",
+    "actor": "admin",
+    "refs": {
+      "N": "unit.N",
+      "P": "unit.P"
+    },
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-05",
+    "title": "Bỏ liên kết cha bằng null",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.P",
+      "K": "unit.K",
+      "N": "unit.N"
+    },
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-06",
+    "title": "Dựng cây khi con đứng trước cha",
+    "actor": "mock",
+    "refs": {
+      "N": "unit.directTeam",
+      "P": "unit.direct",
+      "C": "unit.C"
+    },
+    "level": "Unit",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-07",
+    "title": "Gộp hai phân công cùng nhân viên",
+    "actor": "mock",
+    "refs": {
+      "A": "assignment.worker",
+      "B": "assignment.second"
+    },
+    "level": "Unit",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-08",
+    "title": "Tên nhóm chỉ có khoảng trắng",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.P"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-09",
+    "title": "Mã cha sai định dạng",
+    "actor": "admin",
+    "refs": {},
+    "input": "abc",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-10",
+    "title": "Mã cha đúng định dạng nhưng không tồn tại",
+    "actor": "admin",
+    "refs": {
+      "X": "missing"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-11",
+    "title": "Tạo nhóm dưới phòng ngừng hoạt động",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.off"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-12",
+    "title": "Chặn hai cấp cùng loại",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.P"
+    },
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-13",
+    "title": "Đổi loại cha làm sai cấp của con",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.direct",
+      "N": "unit.directTeam"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-14",
+    "title": "Người chỉ xem tạo đơn vị",
+    "actor": "orgview",
+    "refs": {
+      "P": "unit.P"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-15",
+    "title": "Xem sơ đồ khi thiếu quyền nhân sự",
+    "actor": "orgview",
+    "refs": {
+      "C": "unit.C"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-16",
+    "title": "Ngừng và mở lại nhóm trống",
+    "actor": "admin",
+    "refs": {
+      "N": "unit.empty",
+      "P": "unit.Q"
+    },
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-17",
+    "title": "Ngừng phòng còn nhóm hoạt động",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.P",
+      "N": "unit.N"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-18",
+    "title": "Ngừng nhóm còn phân công",
+    "actor": "admin",
+    "refs": {
+      "N": "unit.busy"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-19",
+    "title": "Mở lại nhóm khi cha ngừng hoạt động",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.off",
+      "N": "unit.offTeam"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.1"
+    ]
+  },
+  {
+    "id": "TC-US-04-20",
+    "title": "Chuyển đơn vị vào chính nó",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.direct",
+      "C": "unit.C"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.2"
+    ]
+  },
+  {
+    "id": "TC-US-04-21",
+    "title": "Chuyển phòng xuống con trực tiếp",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.P",
+      "N": "unit.N"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.2"
+    ]
+  },
+  {
+    "id": "TC-US-04-22",
+    "title": "Chuyển khối xuống cháu nhiều cấp",
+    "actor": "admin",
+    "refs": {
+      "C": "unit.C",
+      "K": "unit.K",
+      "P": "unit.P",
+      "N": "unit.N"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.2"
+    ]
+  },
+  {
+    "id": "TC-US-04-23",
+    "title": "Tự tham chiếu bằng UUID viết hoa",
+    "actor": "admin",
+    "refs": {
+      "P": "unit.direct",
+      "C": "unit.C"
+    },
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-04.2"
+    ]
+  },
+  {
+    "id": "TC-US-04-24",
+    "title": "Ràng buộc DB chặn đơn vị tự làm cha",
+    "actor": "sql",
+    "refs": {
+      "P": "unit.P"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-04.2"
+    ]
+  },
+  {
+    "id": "TC-US-05-01",
+    "title": "Gán chức danh và quản lý rồi tra cứu",
+    "actor": "admin",
+    "refs": {
+      "U": "user.newuser",
+      "P": "unit.P",
+      "J": "position.staff",
+      "B": "assignment.boss"
+    },
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-02",
+    "title": "Hiển thị đúng chức danh và quản lý sau tải lại",
+    "actor": "admin",
+    "refs": {
+      "U": "user.newuser",
+      "P": "unit.P",
+      "J": "position.staff",
+      "B": "assignment.boss"
+    },
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-03",
+    "title": "Tạo chức danh quản lý",
+    "actor": "admin",
+    "refs": {},
+    "input": "QA-Trưởng phòng",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-04",
+    "title": "Đổi tên chức danh đang sử dụng",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "U": "user.worker",
+      "J": "position.staff",
+      "B": "assignment.boss"
+    },
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-05",
+    "title": "Tên chức danh rỗng sau chuẩn hóa",
+    "actor": "admin",
+    "refs": {},
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-06",
+    "title": "Loại chức danh ngoài danh mục",
+    "actor": "admin",
+    "refs": {},
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-07",
+    "title": "Sửa chức danh không tồn tại",
+    "actor": "admin",
+    "refs": {
+      "X": "missing"
+    },
+    "input": "QA-SaiLoai",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-08",
+    "title": "Không ngừng chức danh còn phân công",
+    "actor": "admin",
+    "refs": {
+      "J": "position.staff"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-09",
+    "title": "Không hạ chức danh đang được giao tạm quyền",
+    "actor": "admin",
+    "refs": {
+      "J": "position.acting"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-10",
+    "title": "Gán chức danh ngừng hoạt động",
+    "actor": "admin",
+    "refs": {
+      "U": "user.newuser",
+      "P": "unit.P",
+      "J": "position.off"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-11",
+    "title": "Thay quản lý mà không đổi chức danh",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "U": "user.worker",
+      "J": "position.staff",
+      "B": "assignment.boss",
+      "C": "assignment.other"
+    },
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-12",
+    "title": "Xóa liên kết quản lý bằng null",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "U": "user.worker",
+      "B": "assignment.boss"
+    },
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-13",
+    "title": "Thiếu trường quản lý khi cập nhật",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "B": "assignment.boss"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-14",
+    "title": "Phân công đích không tồn tại",
+    "actor": "admin",
+    "refs": {
+      "A": "missing",
+      "B": "assignment.boss"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-15",
+    "title": "Quản lý không tồn tại",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "C": "assignment.boss",
+      "B": "missing"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-16",
+    "title": "Quản lý có tài khoản bị khóa",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.peer",
+      "B": "assignment.locked"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-17",
+    "title": "Quản lý bắt đầu đúng thời điểm cập nhật",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.peer",
+      "B": "assignment.starts"
+    },
+    "clock": "T",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-18",
+    "title": "Quản lý kết thúc đúng thời điểm cập nhật",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.peer",
+      "B": "assignment.ends"
+    },
+    "clock": "T",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-19",
+    "title": "Phân công đích đã hết hiệu lực",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.ends",
+      "B": "assignment.boss"
+    },
+    "clock": "T",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-20",
+    "title": "Gán quản lý khi thiếu quyền cập nhật",
+    "actor": "userview",
+    "refs": {
+      "A": "assignment.peer",
+      "B": "assignment.boss"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-21",
+    "title": "Không ghi khi thiếu nội dung sửa chức danh",
+    "actor": "mock",
+    "refs": {
+      "J": "position.staff"
+    },
+    "level": "Unit",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-22",
+    "title": "Xử lý xung đột khi cập nhật quản lý",
+    "actor": "mock",
+    "refs": {
+      "A": "assignment.peer",
+      "B": "assignment.boss"
+    },
+    "level": "Unit",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.1"
+    ]
+  },
+  {
+    "id": "TC-US-05-23",
+    "title": "Tự gán phân công làm quản lý",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "B": "assignment.boss"
+    },
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.2"
+    ]
+  },
+  {
+    "id": "TC-US-05-24",
+    "title": "Tự quản lý qua phân công kiêm nhiệm",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "B": "assignment.second"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.2"
+    ]
+  },
+  {
+    "id": "TC-US-05-25",
+    "title": "Chặn vòng quản lý hai người",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.boss",
+      "B": "assignment.chief"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.2"
+    ]
+  },
+  {
+    "id": "TC-US-05-26",
+    "title": "Chặn vòng quản lý qua nhiều cấp",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.worker",
+      "B": "assignment.boss",
+      "C": "assignment.chief"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.2"
+    ]
+  },
+  {
+    "id": "TC-US-05-27",
+    "title": "Hai cập nhật quản lý đối ứng đồng thời",
+    "actor": "admin",
+    "refs": {
+      "A": "assignment.peer",
+      "B": "assignment.other"
+    },
+    "level": "Integration",
+    "type": "Đồng thời",
+    "ac": [
+      "AC-05.2"
+    ]
+  },
+  {
+    "id": "TC-US-05-28",
+    "title": "Ràng buộc DB chặn quản lý trùng phân công",
+    "actor": "sql",
+    "refs": {
+      "A": "assignment.worker"
+    },
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-05.2"
+    ]
+  }
+]
