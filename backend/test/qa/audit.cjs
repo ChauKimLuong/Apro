@@ -196,6 +196,103 @@ module.exports = (c) => {
           await post('dung', p + '/' + d.id + '/revoke', { recall: false });
       }
     });
+  const listAudit = (args, user = 'an') =>
+    get(user, '/requests/audit-logs?' + new URLSearchParams(args));
+  const twoRounds = async () => {
+    const id = await submit(c.forms.NGHI_PHEP, c.leave(1, 'Nghỉ phép'));
+    await decide(id, 'dung', 'request-revision', 'Sửa lý do');
+    await c.edit(id, c.leave(1, 'Việc gia đình'));
+    await c.sendDraft(id);
+    await decide(id, 'dung');
+    await status(id, 'APPROVED');
+    return id;
+  };
+  reg('36-05', async () => {
+    const id = await twoRounds();
+    const event = 'APPROVAL_TASK_APPROVED';
+    const row = await c.db.auditLog.findFirstOrThrow({
+      where: { requestId: id, eventType: event },
+      include: { actor: { include: { user: true } } },
+    });
+    const day = (offset) =>
+      new Date(+row.occurredAt + 7 * 3600000 + offset * 86400000)
+        .toISOString()
+        .slice(0, 10);
+    const filter = { requestId: id, event, actor: row.actor.user.fullName };
+    const result = await listAudit({ ...filter, day: day(0) });
+    assert.equal(result.total, 1);
+    assert.deepEqual(
+      result.items.map((x) => x.id),
+      [row.id],
+    );
+    assert.equal(result.items[0].actorName, filter.actor);
+    assert.equal(result.items[0].occurredAt, row.occurredAt.toISOString());
+    assert.equal((await listAudit({ ...filter, day: day(1) })).total, 0);
+    assert.equal(
+      (await listAudit({ ...filter, actor: 'Không tồn tại QA' })).total,
+      0,
+    );
+    note({ request: id, day: day(0), eventId: row.id, matches: result.total });
+  });
+  reg('36-06', async () => {
+    const id = await twoRounds();
+    const ref = code(id);
+    const result = await get('an', path(ref) + '/audit-logs');
+    assert.equal(result.request.id, id);
+    const { templateRevision } = await c.db.request.findUniqueOrThrow({
+      where: { id },
+      select: { templateRevision: { select: { name: true } } },
+    });
+    assert.equal(result.request.templateName, templateRevision.name);
+    const events = result.data.filter((x) => x.approvalTaskId);
+    const history = await tasks(id, null);
+    assert.equal(history.length, 2);
+    assert.deepEqual(
+      events.map((x) => x.eventType),
+      ['APPROVAL_TASK_APPROVED', 'APPROVAL_TASK_REVISION_REQUESTED'],
+    );
+    for (const [i, e] of events.entries()) {
+      const t = history[1 - i];
+      assert.equal(e.approvalTaskId, t.id);
+      assert.equal(e.actorAssignmentId, ids.dung);
+      assert.equal(e.occurredAt, t.decidedAt.toISOString());
+    }
+    const query = { requestId: ref, search: 'DON  XIN NGHI PHEP' };
+    const found = await listAudit(query);
+    assert.equal(found.total, result.data.length);
+    assert.deepEqual(
+      found.items.map((x) => x.id),
+      result.data.map((x) => x.id),
+    );
+    assert(
+      found.items.every(
+        (x) => x.requestId === id && x.templateName === templateRevision.name,
+      ),
+    );
+    assert.equal((await listAudit({ ...query, search: 'mua sam' })).total, 0);
+    note({
+      request: id,
+      ref,
+      matchedEvents: found.total,
+      decisions: events.length,
+    });
+  });
+  reg('36-07', async () => {
+    const id = await submit((await setup()).f);
+    assert((await listAudit({ requestId: id })).total > 0);
+    for (const ref of [id, code(id)]) {
+      const response = await api(
+        'tuan',
+        'GET',
+        '/requests/audit-logs?requestId=' + ref,
+        undefined,
+        { raw: true },
+      );
+      assert.equal(response.status, 403);
+      assert.equal(response.body.items, undefined);
+      assert(!JSON.stringify(response.body).includes(id));
+    }
+  });
   for (let i = 1; i <= 6; i++)
     reg('37-0' + i, async () => {
       const { f } = await setup(),

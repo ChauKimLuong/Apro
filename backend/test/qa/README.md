@@ -9,7 +9,7 @@ npm run test:f04:report
 npm run test:f14:coverage
 ```
 
-Có thể thay f04 bằng từng nhóm f05 đến f14. Mỗi lệnh chạy độc lập. Hai lệnh qa chạy 183 mã trong cases.json một lần mỗi mã. Sáu ca US-40 thuộc cả F-08, F-09 và F-10 nên không cộng số ca trong các trang riêng để suy ra tổng.
+Có thể thay f04 bằng từng nhóm f05 đến f14. Mỗi lệnh chạy độc lập. Hai lệnh qa chạy 186 mã trong cases.json một lần mỗi mã. Sáu ca US-40 thuộc cả F-08, F-09 và F-10 nên không cộng số ca trong các trang riêng để suy ra tổng.
 
 ## Dữ liệu và môi trường
 
@@ -25,7 +25,7 @@ Các lệnh sau chạy từ thư mục backend. Dùng PostgreSQL QA cục bộ v
 | Lệnh | Phạm vi và kết quả |
 | --- | --- |
 | `npm run test:kpi02` | 27 ca F-09 và một phép đo Playwright gồm 10 lượt tạo, gửi hồ sơ mua sắm. Đọc kpi02.json sau khi Jest thành công. Thời gian trung bình của thao tác tự động phải ≤ 300.000 ms. |
-| `npm run test:kpi04` | 29 ca US-24 đến US-28 và US-36. Xem kpi04.json để đối chiếu hồ sơ, nhiệm vụ, vòng gửi, người thực hiện, quyết định và thời điểm cho 32 quyết định. |
+| `npm run test:kpi04` | 32 ca US-24 đến US-28 và US-36. Xem kpi04.json để đối chiếu hồ sơ, nhiệm vụ, vòng gửi, người thực hiện, quyết định và thời điểm cho 36 quyết định. |
 | `npm run test:performance` | NFR-01 đến NFR-03, xem [hướng dẫn k6](../performance/README.md). |
 | `npm run test:integrity` | NFR-05, xem [kiểm thử giao dịch](INTEGRITY.md). |
 | `npm run test:sla` | NFR-06, xem [đo độ trễ thông báo](SLA.md). |

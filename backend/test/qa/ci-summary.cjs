@@ -29,7 +29,7 @@ for (const [suite, count] of Object.entries({
   f01: 61,
   f02: 52,
   f03: 25,
-  qa: 183,
+  qa: 186,
 })) {
   const dir = path.join(out, suite);
   const catalog = read(
@@ -72,7 +72,7 @@ for (const [suite, count] of Object.entries({
   });
   all.merge(read(path.join(dir, 'coverage/coverage-final.json')));
 }
-assert.equal(new Set(cases.map((t) => t.id)).size, 321);
+assert.equal(new Set(cases.map((t) => t.id)).size, 324);
 for (const [scope, dirs] of Object.entries({
   core: modules,
   backend: extended,
@@ -100,7 +100,7 @@ for (const [scope, dirs] of Object.entries({
 const passed = cases.filter((t) => t.status === 'Pass').length;
 const lines = scopes.core.lines;
 const summary = [
-  '## Apro · ' + passed + '/321 cases passed',
+  '## Apro · ' + passed + '/324 cases passed',
   '',
   'Suite | Passed | Fixtures',
   '---|---:|---:',
@@ -149,7 +149,7 @@ assert(
   groups.every((g) => g.valid),
   'Suite, fixture or evidence failure',
 );
-assert.equal(passed, 321);
+assert.equal(passed, 324);
 assert(
   lines.total > 0 && lines.covered * 100 >= lines.total * 70,
   'Core line coverage below 70%',

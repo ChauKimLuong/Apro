@@ -46,7 +46,7 @@ module.exports = function render(dir) {
     );
   }
   assert.equal(tests.length - timings.length, rows.length);
-  if (run.feature === 'all') assert.equal(rows.length, 183);
+  if (run.feature === 'all') assert.equal(rows.length, 186);
   const coverage = run.coverage ? read('coverage/coverage-summary.json') : null;
   const lines = {};
   if (coverage)

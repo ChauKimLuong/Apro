@@ -1884,6 +1884,42 @@
     "metric": null
   },
   {
+    "id": "TC-US-36-05",
+    "title": "Lọc nhật ký quyết định theo hồ sơ và ngày",
+    "level": "API",
+    "type": "Hợp lệ",
+    "pre": "Hồ sơ đã được trả sửa ở vòng 1 và duyệt ở vòng 2.",
+    "action": "Lọc nhật ký bằng UUID, loại sự kiện, người duyệt và ngày theo giờ Việt Nam. Đổi sang ngày kế tiếp.",
+    "expected": "Chỉ tìm được sự kiện duyệt của vòng 2 trong ngày đúng. Ngày kế tiếp không có kết quả.",
+    "feature": "F-13",
+    "ac": "AC-36.1",
+    "metric": null
+  },
+  {
+    "id": "TC-US-36-06",
+    "title": "Tra nhật ký hai vòng bằng mã YC và tìm không dấu",
+    "level": "API",
+    "type": "Hợp lệ",
+    "pre": "Hồ sơ nghỉ phép có hai vòng gửi.",
+    "action": "Tra chi tiết bằng mã YC, đối chiếu UUID, thứ tự, nhiệm vụ và thời điểm với CSDL. Tìm tên mẫu không dấu trên danh sách.",
+    "expected": "Khớp cả hai quyết định với đúng nhiệm vụ. Lọc theo tên mẫu trả đúng hồ sơ, từ khóa khác không trả kết quả.",
+    "feature": "F-13",
+    "ac": "AC-36.1",
+    "metric": null
+  },
+  {
+    "id": "TC-US-36-07",
+    "title": "Từ chối lọc nhật ký khi thiếu quyền",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "pre": "Hồ sơ đã gửi có nhật ký. Nhân viên không có quyền xem nhật ký.",
+    "action": "Dùng tài khoản có quyền xác minh sự kiện, sau đó gọi danh sách bằng UUID và mã YC từ tài khoản thiếu quyền.",
+    "expected": "Cả hai yêu cầu trả HTTP 403, không trả danh sách sự kiện.",
+    "feature": "F-13",
+    "ac": "AC-36.2",
+    "metric": null
+  },
+  {
     "id": "TC-US-37-01",
     "title": "Lưu trao đổi đúng hồ sơ",
     "level": "E2E/UI",

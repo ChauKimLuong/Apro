@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   summary:
-    name: Verify 321 cases and core line coverage
+    name: Verify 324 cases and core line coverage
     needs: regression
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04

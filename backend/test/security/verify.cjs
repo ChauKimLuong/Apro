@@ -29,7 +29,7 @@ for (const [i, suite] of groups.entries()) {
       suite === 'qa' ? '../qa/cases' : '../' + suite + '-cases',
     );
   assert(scan.sha.startsWith(r.revision) && r.revision.length >= 7);
-  assert.equal(r.tests.length, [61, 52, 25, 183][i]);
+  assert.equal(r.tests.length, [61, 52, 25, 186][i]);
   assert.deepEqual(
     r.tests.map((x) => x.id).sort(),
     catalog.map((x) => x.id).sort(),
@@ -56,7 +56,7 @@ for (const [i, suite] of groups.entries()) {
     });
   }
 }
-assert.equal(cases.size, 321);
+assert.equal(cases.size, 324);
 const scope = read(dirs[2], 'scope-http'),
   obs = read(dirs[3], 'observations');
 const rows = [];

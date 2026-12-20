@@ -8,7 +8,7 @@ const expected = {
   26: [1, 1, 0, 0],
   27: [3, 2, 3, 2],
   28: [1, 1, 1, 0, 0],
-  36: [2, 2, 0, 1],
+  36: [2, 2, 0, 1, 2, 2, 0],
 };
 const actions = {
   approve: 'APPROVED',
@@ -130,8 +130,8 @@ function report(dir, run) {
     .reduce((a, b) => a + b, 0);
   const matched = decisions.filter((r) => r.pass).length;
   const pass =
-    run.tests.length === 29 &&
-    cases.length === 29 &&
+    run.tests.length === 32 &&
+    cases.length === 32 &&
     cases.every(
       (c) =>
         c.status === 'Pass' &&
