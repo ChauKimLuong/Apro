@@ -354,6 +354,15 @@ export function FormBuilder({ id }: { id?: string }) {
       setFormInfo({name,code,description,targetUnit});
       return;
     }
+    const reversed = fields.find(f => f.type === 'NUMBER' && f.min != null && f.max != null && f.min > f.max);
+    if (reversed) {
+      setPreview(false);
+      setStudioView('fields');
+      setSelected(reversed.key);
+      setLayout(old => ({...old, properties: true}));
+      action.setError('Giá trị nhỏ nhất không được lớn hơn giá trị lớn nhất.');
+      return;
+    }
     const invalid = invalidField ?? fields.find(field =>
       !/^[a-z][a-z0-9_]{0,63}$/.test(field.key) || fields.filter(f=>f.key===field.key).length>1 ||
       (field.type==='SELECT' && (!field.options.length || field.options.length>50 ||
@@ -824,6 +833,8 @@ export function FormBuilder({ id }: { id?: string }) {
                         onChange={(e) =>
                           update({
                             type: e.target.value,
+                            min: undefined,
+                            max: undefined,
                             options:
                               e.target.value === 'SELECT' ? ['Lựa chọn 1', 'Lựa chọn 2'] : [],
                             full_width: ['SECTION', 'TEXTAREA', 'TABLE'].includes(e.target.value),
@@ -842,6 +853,24 @@ export function FormBuilder({ id }: { id?: string }) {
                         ))}
                       </select>
                     </label>
+                    {current.type === 'NUMBER' && (
+                      <>
+                        {(['min', 'max'] as const).map(bound => (
+                          <label key={bound} className="field-label">
+                            {bound === 'min' ? 'Giá trị nhỏ nhất' : 'Giá trị lớn nhất'}
+                            <input
+                              type="number"
+                              step="any"
+                              placeholder="Không giới hạn"
+                              value={current[bound] ?? ''}
+                              onChange={e => update({
+                                [bound]: e.target.value === '' ? undefined : e.target.valueAsNumber,
+                              })}
+                            />
+                          </label>
+                        ))}
+                      </>
+                    )}
                     {current.type === 'TABLE' && (
                       <div className="document-column-editor">
                         <b>Các cột của bảng</b>

@@ -13,6 +13,7 @@ export type Actor = {
 };
 export type Assignment = {
   id: string;
+  type?: 'OFFICIAL' | 'CONCURRENT' | 'TEMPORARY';
   unitId: string;
   unitName: string;
   positionName: string;

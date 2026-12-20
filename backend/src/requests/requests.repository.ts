@@ -62,6 +62,8 @@ const requestTemplateSelect = {
           type: true,
           isRequired: true,
           fullWidth: true,
+          min: true,
+          max: true,
           sortOrder: true,
           options: true,
         },
@@ -933,7 +935,7 @@ export class RequestsRepository {
               select: {
                 leaveDaysConfig: true,
                 fields: {
-                  select: { key: true, label: true, type: true, options: true },
+                  select: { key: true, label: true, type: true, options: true, min: true, max: true },
                 },
               },
             },
@@ -1014,6 +1016,8 @@ export class RequestsRepository {
                     label: true,
                     type: true,
                     options: true,
+                    min: true,
+                    max: true,
                     isRequired: true,
                   },
                 },

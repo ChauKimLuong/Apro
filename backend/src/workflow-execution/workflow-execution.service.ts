@@ -134,8 +134,8 @@ export class WorkflowExecutionService {
       requesterAssignmentId,
       at,
     );
-    // Roll back the submission including attachments and round changes.
-    if (result.blocked && (step.stepIndex === 1 || blockedRunId)) {
+    // Persist the blocked step on submission. A failed retry keeps that same run.
+    if (result.blocked && blockedRunId) {
       throw new ConflictException({
         statusCode: 409,
         code: 'NO_ELIGIBLE_APPROVER',

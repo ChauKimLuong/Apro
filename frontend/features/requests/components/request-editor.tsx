@@ -123,6 +123,12 @@ function validate(fields: Field[], data: FormData) {
   for (const f of fields) {
     if (f.type === 'SECTION') continue;
     const fieldValue = data[f.key];
+    if (f.type === 'NUMBER' && typeof fieldValue === 'number') {
+      if (f.min != null && fieldValue < f.min)
+        errors[f.key] = `Giá trị phải lớn hơn hoặc bằng ${f.min}.`;
+      if (f.max != null && fieldValue > f.max)
+        errors[f.key] = `Giá trị phải nhỏ hơn hoặc bằng ${f.max}.`;
+    }
     if (
       f.is_required &&
       (fieldValue === undefined ||

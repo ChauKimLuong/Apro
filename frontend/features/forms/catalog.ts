@@ -4,6 +4,8 @@ import { api } from '@/lib/api/client';
 export type LeaveDaysConfig = { startFieldKey: string; endFieldKey: string; method: 'WEEKDAYS' };
 export const persistedFormFieldTypes = new Set(['TEXT', 'TEXTAREA', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']);
 export type ApiField = {
+  min?: number | null;
+  max?: number | null;
   id?: string; key: string; label: string; type: string;
   fullWidth?: boolean | null; isRequired: boolean; options?: string[]; order?: number; sortOrder?: number;
 };
@@ -15,6 +17,7 @@ export function toField(field: ApiField): Field {
   return {
     id: field.id, key: field.key, label: field.label, type: field.type,
     is_required: field.isRequired, options: field.options ?? [],
+    min: field.min ?? undefined, max: field.max ?? undefined,
     full_width: field.fullWidth ?? (field.type === 'TEXTAREA'), sort_order: field.sortOrder ?? field.order,
   };
 }

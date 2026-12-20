@@ -7,6 +7,9 @@ type Row = {tasks?:{dueAt:Date|null}[];
   step: { id: string; name: string; slaMinutes: number | null };
   request: {
     requesterAssignmentId: string;
+    status: string;
+    submittedAt: Date | null;
+    decidedAt: Date | null;
     templateRevision: { name: string; version?: number };
   };
 };
@@ -23,7 +26,23 @@ type Group = {
   longest_wait_minutes: number | null;
 };
 export function summarizeRuns(rows: Row[], actor: string, now: Date) {
+  // Use the same date and unit scope as the step metrics, once per request.
+  const requests = new Map(rows.map(row => [row.requestId, row.request]));
+  const byStatus: Record<string, number> = {};
+  let elapsed = 0;
+  let completed = 0;
+  for (const { status, submittedAt, decidedAt } of requests.values()) {
+    byStatus[status] = (byStatus[status] ?? 0) + 1;
+    if ((status === 'APPROVED' || status === 'REJECTED') &&
+        submittedAt && decidedAt && decidedAt >= submittedAt) {
+      elapsed += +decidedAt - +submittedAt;
+      completed++;
+    }
+  }
   const summary = {
+    requests: requests.size,
+    byStatus,
+    avg_request_minutes: completed ? elapsed / completed / 60000 : null,
     steps: rows.length,
     active: 0,
     breached: 0,

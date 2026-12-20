@@ -3,6 +3,7 @@ import { RequestEditor } from '@/features/requests/components/request-editor';
 import { Paper } from '@/features/forms/components/paper';
 import { Badge, Empty, ErrorBox, Loading, Modal, PageHeader } from '@/components/shared';
 import { HelpPopover } from '@/components/shared/help-popover';
+import { Comments } from './comments';
 import { RequestDetailSections } from './request-detail-sections';
 import { DocumentViewport } from '@/features/documents/components/document-viewport';
 import './request-detail.css';
@@ -415,6 +416,11 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           </section>
         </aside>
       </div>
+      {r.submitted_at && (own || reviewer) && (
+        <div className="no-print">
+          <Comments key={r.requestId ?? r.id} id={r.requestId ?? r.id} />
+        </div>
+      )}
       {decision && (
         <Modal
           title={

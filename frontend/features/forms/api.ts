@@ -115,6 +115,7 @@ export async function saveForm(input: {
   const payload = { name, description:input.description, printConfig:input.printConfig, fields: fields.map((field) => ({
     key: field.key, label: field.label, type: field.type, isRequired: field.is_required, fullWidth:field.full_width,
     ...(field.type === 'SELECT' ? { options: field.options } : {}),
+    ...(field.type === 'NUMBER' ? { min: field.min, max: field.max } : {}),
   })) };
   const target = targetUnitId ? { targetOrganizationalUnitId: targetUnitId } : {};
   if (!existing) return api('form-templates', 'POST', { ...payload, ...target, code });

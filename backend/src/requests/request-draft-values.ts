@@ -8,7 +8,8 @@ import {
 } from '../common/forms/leave-days';
 import type { FormField } from '../generated/prisma/client';
 
-type DraftField = Pick<FormField, 'key' | 'label' | 'type' | 'options'>;
+type DraftField = Pick<FormField, 'key' | 'label' | 'type' | 'options'> &
+  Partial<Pick<FormField, 'min' | 'max'>>;
 type DraftValue = string | number | boolean;
 
 function isValidValue(field: DraftField, value: unknown): value is DraftValue {
@@ -47,6 +48,20 @@ export function validateDraftValues(
       errors.push({
         field: `values.${key}`,
         message: `Giá trị của trường “${field.label}” không hợp lệ.`,
+      });
+    } else if (
+      field.type === 'NUMBER' &&
+      typeof value === 'number' &&
+      ((field.min != null && value < field.min) ||
+        (field.max != null && value > field.max))
+    ) {
+      const limit =
+        field.min != null && value < field.min
+          ? `lớn hơn hoặc bằng ${field.min}`
+          : `nhỏ hơn hoặc bằng ${field.max}`;
+      errors.push({
+        field: `values.${key}`,
+        message: `Giá trị của trường “${field.label}” phải ${limit}.`,
       });
     } else {
       entries.push([key, value]);

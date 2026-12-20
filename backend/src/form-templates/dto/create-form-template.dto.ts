@@ -7,6 +7,7 @@ import {
   IsEnum,
   IsIn,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsString,
   IsUUID,
@@ -49,6 +50,16 @@ export class CreateFormFieldDto {
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsBoolean()
   fullWidth?: boolean;
+
+  @Type(() => Object)
+  @ValidateIf((_, value: unknown) => value != null)
+  @IsNumber()
+  min?: number | null;
+
+  @Type(() => Object)
+  @ValidateIf((_, value: unknown) => value != null)
+  @IsNumber()
+  max?: number | null;
 
   @Type(() => Object)
   @Transform(({ value }: { value: unknown }) =>

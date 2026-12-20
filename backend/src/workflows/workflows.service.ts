@@ -434,6 +434,12 @@ export class WorkflowsService {
           code: 'WORKFLOW_EMPTY',
           message: 'Vui lòng thêm ít nhất một bước duyệt trước khi kích hoạt.',
         });
+      case 'conditional-first':
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'WORKFLOW_FIRST_STEP_CONDITIONAL',
+          message: 'Vui lòng bỏ điều kiện ở bước đầu tiên trước khi kích hoạt quy trình.',
+        });
       case 'invalid-step':
       case 'invalid-approvers':
         throw new ConflictException({

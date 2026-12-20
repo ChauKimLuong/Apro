@@ -9,6 +9,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
+import { statusLabels } from '@/lib/format/labels';
 import { fmtDate } from '@/lib/format';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
@@ -55,6 +56,9 @@ type MetricsReport = {
   from: string;
   to: string;
   summary: {
+    requests: number;
+    byStatus: Record<string, number>;
+    avg_request_minutes: number | null;
     steps: number;
     active: number;
     breached: number;
@@ -275,6 +279,21 @@ export function WorkflowMetrics() {
       ) : (
         summary && (
           <>
+            <section className="panel panel-pad cloud-surface" aria-label="Thống kê hồ sơ">
+              <h2>Tổng số hồ sơ · {number.format(summary.requests)}</h2>
+              <div className="actions">
+                {Object.entries(summary.byStatus).map(([status, count]) => (
+                  <span key={status}>
+                    {status === 'NEEDS_REVISION' ? statusLabels.RETURNED : statusLabels[status] ?? status} · <b>{number.format(count)}</b>
+                  </span>
+                ))}
+              </div>
+              <p>Thời gian xử lý trung bình mỗi hồ sơ · <b>{duration(summary.avg_request_minutes)}</b></p>
+              <p className="helper">
+                Mỗi hồ sơ có bước xử lý trong kỳ được tính một lần theo trạng thái hiện tại.
+                Thời gian tính từ khi gửi đến khi phê duyệt hoặc từ chối.
+              </p>
+            </section>
             <div className="metrics-kpis" aria-label="Tổng quan thời hạn">
               <article className="panel cloud-surface metrics-kpi">
                 <div>

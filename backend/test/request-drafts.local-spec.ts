@@ -1900,7 +1900,7 @@ describe('Request drafts (local e2e)', () => {
   });
 
   it.each(['ALL', 'ANY'] as const)(
-    'checks the first %s step before committing a submission',
+    'persists the first %s step when only one source can assign an approver',
     async (mode) => {
       const template = await publishCompanyTemplate(1, editableFields);
       await activateWorkflow(template, 1, [
@@ -1914,19 +1914,26 @@ describe('Request drafts (local e2e)', () => {
         },
       ]);
       const { id, draftVersion } = await openReadyDraft(template);
-      const response = await submitDraft('ha', id, draftVersion).expect(
-        mode === 'ALL' ? 409 : 200,
-      );
+      const response = await submitDraft('ha', id, draftVersion).expect(200);
+      expect(
+        await database.request.findUnique({ where: { id } }),
+      ).toMatchObject({ status: 'PENDING', currentRound: 1 });
+      expect(
+        await database.requestSubmission.count({ where: { requestId: id } }),
+      ).toBe(1);
+      expect(
+        await database.workflowStepRun.count({ where: { requestId: id } }),
+      ).toBe(1);
       if (mode === 'ALL') {
-        expect(response.body).toMatchObject({ code: 'NO_ELIGIBLE_APPROVER' });
+        expect(response.body).toMatchObject({
+          stepRun: {
+            status: 'BLOCKED',
+            blockedReason: 'NO_ELIGIBLE_APPROVER',
+            taskCount: 0,
+          },
+        });
         expect(
-          await database.request.findUnique({ where: { id } }),
-        ).toMatchObject({ status: 'DRAFT', draftVersion, currentRound: 0 });
-        expect(
-          await database.requestSubmission.count({ where: { requestId: id } }),
-        ).toBe(0);
-        expect(
-          await database.workflowStepRun.count({ where: { requestId: id } }),
+          await database.approvalTask.count({ where: { requestId: id } }),
         ).toBe(0);
       } else
         expect(response.body).toMatchObject({

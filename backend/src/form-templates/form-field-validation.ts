@@ -14,6 +14,22 @@ export function assertValidFields(fields: CreateFormFieldDto[]) {
     }
     keys.add(field.key);
 
+    const { min, max } = field;
+    if ((min != null || max != null) && field.type !== 'NUMBER') {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'INVALID_FORM_FIELD_BOUNDS',
+        message: 'Chỉ trường số mới có thể đặt giá trị nhỏ nhất và lớn nhất.',
+      });
+    }
+    if (min != null && max != null && min > max) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'INVALID_FORM_FIELD_BOUNDS',
+        message: `Trường “${field.label}” có giá trị nhỏ nhất lớn hơn giá trị lớn nhất.`,
+      });
+    }
+
     const hasOptions = (field.options?.length ?? 0) > 0;
     if ((field.type === 'SELECT') !== hasOptions) {
       throw new BadRequestException({

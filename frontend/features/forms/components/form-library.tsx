@@ -157,7 +157,9 @@ export function FormLibrary() {
   const query = normalizeSearchText(search.trim());
   const templates = (resource.data ?? []).filter(
     (template) =>
-      (filter === 'all' || template.status === filter || (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
+      (filter === 'all' || template.status === filter ||
+        (filter === 'RETURNED' && template.workingDraft?.isOwner && template.workingDraft.status === 'RETURNED') ||
+        (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
       normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(query),
   );
   const activePage = Math.min(page, Math.max(1, Math.ceil(templates.length / PAGE_SIZE)));
@@ -256,7 +258,8 @@ export function FormLibrary() {
                 {f.status === 'PENDING_REVIEW' && f.reviewer_name && (
                   <p className="form-card-note">Đang chờ: {f.reviewer_name}</p>
                 )}
-                {f.review_comment && f.status === 'RETURNED' && (
+                {f.review_comment && (f.status === 'RETURNED' ||
+                  (f.workingDraft?.isOwner && f.workingDraft.status === 'RETURNED')) && (
                   <p className="form-card-feedback">
                     <b>Góp ý</b>
                     {f.review_comment}

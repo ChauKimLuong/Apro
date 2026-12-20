@@ -5,6 +5,7 @@ import type { Assignment, Session } from './types';
 type Account = { employeeCode?: string; id: string; email: string; fullName: string; mustChangePassword?: boolean };
 type AssignmentRecord = {
   id: string;
+  type: Assignment['type'];
   organizationalUnit: { id: string; name: string };
   position: { name: string };
   isPrimary: boolean;
@@ -40,7 +41,7 @@ export async function getSession(preferred?: string): Promise<Session> {
       ]);
   const usable: Assignment[] = assignments.data.filter((a) => a.canAct).map((a) => ({
     id: a.id, unitId: a.organizationalUnit.id, unitName: a.organizationalUnit.name,
-    positionName: a.position.name, isPrimary: a.isPrimary,
+    positionName: a.position.name, isPrimary: a.isPrimary, type: a.type,
   }));
   const preferredId = preferred ?? sessionStorage.getItem(selectionKey);
   const selected = usable.find((a) => a.id === preferredId);

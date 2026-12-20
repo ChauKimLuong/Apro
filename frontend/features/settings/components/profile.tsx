@@ -5,6 +5,7 @@ import {Photo,Phone} from './account-tools';
 import { PageHeader } from '@/components/shared';
 import { useSession } from '@/features/auth/hooks/use-session';
 import AssignmentSwitcher from './assignment-switcher';
+import { assignmentLabel } from '../assignment-label';
 import '@/components/shared/directory-page.css';
 import './settings.css';
 
@@ -73,7 +74,7 @@ export function Profile() {
                   <div>
                     <strong>{assignment.positionName}</strong>
                     <span>{assignment.unitName}</span>
-                    {assignment.isPrimary && <small>Phân công chính</small>}
+                    {assignmentLabel(assignment) && <small>{assignmentLabel(assignment)}</small>}
                     {assignment.id === actor.assignmentId && (
                       <div className="tag-wrap" aria-label="Vai trò hiện tại">
                         {actor.roles.length ? actor.roles.map(role => <span key={role} className="tag">{role}</span>) : 'Chưa được cấp vai trò'}

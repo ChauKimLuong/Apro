@@ -18,6 +18,10 @@ import {
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 
+function isConditionalFirstStep(step: { stepIndex: number; conditions: Prisma.JsonValue }) {
+  return step.stepIndex === 1 && step.conditions !== null;
+}
+
 const stepWorkflowSelect = {
   status: true,
   templateRevision: {
@@ -282,6 +286,16 @@ export class WorkflowsRepository {
         const fields = workflowConditionFields(workflow.templateRevision);
         const steps = [];
         for (const step of workflow.steps) {
+          if (isConditionalFirstStep(step)) {
+            steps.push({
+              id: step.id,
+              name: step.name,
+              error: 'Bước đầu tiên phải luôn chạy. Vui lòng bỏ điều kiện ở bước này.',
+              assignees: [],
+              condition: { matched: false, conditions: [] },
+            });
+            continue;
+          }
           // Only disclose missing field keys for the sender's preview, never rule values.
           const parsed = preview && step.conditions !== null
             ? readWorkflowConditions(step.conditions, fields) : null;
@@ -667,10 +681,12 @@ export class WorkflowsRepository {
         if (steps.length === 0) return { kind: 'empty' } as const;
 
         for (const [index, step] of steps.entries()) {
+          if (isConditionalFirstStep(step)) {
+            return { kind: 'conditional-first' } as const;
+          }
           const approvers = readApproverRules(step.approverRules);
           if (
             step.stepIndex !== index + 1 ||
-            (index === 0 && step.conditions !== null) ||
             approvers.kind !== 'valid' ||
             (step.conditions !== null &&
               readWorkflowConditions(step.conditions, conditionFields).kind !==
