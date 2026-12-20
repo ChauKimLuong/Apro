@@ -1,0 +1,131 @@
+name: Apro regression
+on:
+  push:
+    branches: [main, test/functional-regression]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TZ: Asia/Ho_Chi_Minh
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  regression:
+    name: Test ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [f01, f02, f03, qa]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: apro
+          POSTGRES_DB: apro
+          POSTGRES_PASSWORD: apro_ci_ephemeral
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U apro -d apro"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      mailpit:
+        image: ghcr.io/axllent/mailpit:v1.33.1
+        ports:
+          - 1025:1025
+          - 8025:8025
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Prepare disposable QA settings
+        run: |
+          set -eu
+          umask 077
+          echo "APRO_E2E_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          google-chrome --version
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:8025/api/v1/messages > /dev/null
+          echo "DATABASE_URL=postgresql://apro:apro_ci_ephemeral@127.0.0.1:5434/apro?schema=public" > .env
+          echo "PASSWORD_RESET_OTP_SECRET=$(openssl rand -hex 32)" >> .env
+          echo 'SMTP_HOST=127.0.0.1' >> .env
+          echo 'SMTP_PORT=1025' >> .env
+      - name: Install locked dependencies and build
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix ../frontend --no-audit --no-fund
+          npx --no-install prisma generate
+          npm run build
+      - name: Set up F-01
+        if: matrix.suite == 'f01'
+        env:
+          PGPASSWORD: apro_ci_ephemeral
+        run: |
+          createdb -h 127.0.0.1 -p 5434 -U apro apro_ciood_qa_f01
+          sed -n 's|/apro?schema=public|/apro_ciood_qa_f01?schema=public|p' .env > .env.test
+          node -r ./test/f01-env.cjs node_modules/prisma/build/index.js migrate deploy
+          npm run seed:f01
+      - name: Set up F-02 or F-03
+        if: matrix.suite == 'f02' || matrix.suite == 'f03'
+        run: npm run db:${{ matrix.suite }}:setup
+      - name: Run Jest, Supertest and Playwright with coverage
+        run: npm run test:${{ matrix.suite }}:coverage
+      - name: Collect reports
+        if: always()
+        run: |
+          mkdir -p ci-result
+          for folder in reports/${{ matrix.suite }}/*/; do
+            if test -d "$folder"; then mv "$folder" ci-result/${{ matrix.suite }}; fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: evidence-${{ matrix.suite }}
+          path: backend/ci-result/
+          if-no-files-found: error
+          retention-days: 30
+  summary:
+    name: Verify 321 cases and core line coverage
+    needs: regression
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: evidence-*
+          path: backend/reports/ci
+          merge-multiple: true
+      - run: npm ci --no-audit --no-fund
+        working-directory: backend
+      - run: node test/qa/ci-summary.cjs
+        working-directory: backend
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: apro-regression
+          path: backend/reports/ci/
+          if-no-files-found: error
+          retention-days: 30
