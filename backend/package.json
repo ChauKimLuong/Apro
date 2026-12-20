@@ -7,6 +7,9 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "mail:verify": "node --env-file=.env -r ts-node/register/transpile-only test/verify-mail.cjs",
+    "mail:gmail": "node -r ts-node/register/transpile-only test/setup-gmail.cjs",
+    "test:mail": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --runTestsByPath src/mail/mail.service.spec.ts",
     "seed:ciood": "node --env-file=.env prisma/ciood/seed.cjs",
     "seed:requesters": "node --env-file=.env prisma/seed-provisioning.cjs --default-requesters",
     "seed:catalog": "node --env-file=.env prisma/seed-provisioning.cjs --catalog",
@@ -44,6 +47,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^9.18.0",
+    "@inquirer/prompts": "7.10.1",
     "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.0.1",

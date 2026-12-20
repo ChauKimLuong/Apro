@@ -42,7 +42,7 @@ const currentRoles = (roles: any[] = []) =>
       (!role.valid_until || new Date(role.valid_until) > new Date()),
   );
 
-function AccountAccessLinks() {
+function AccountAccessLinks({ mailpit = false }: { mailpit?: boolean }) {
   const isLocal =
     typeof window !== 'undefined' &&
     ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname);
@@ -55,7 +55,7 @@ function AccountAccessLinks() {
       <Link className="text-link" href="/forgot-password" target="_blank" rel="noreferrer">
         Quên mật khẩu
       </Link>
-      {isLocal && (
+      {mailpit && isLocal && (
         <a className="text-link" href="http://127.0.0.1:8025" target="_blank" rel="noreferrer">
           Mở hộp thư Mailpit
         </a>
@@ -81,6 +81,7 @@ export function People() {
   const [createdAccount, setCreatedAccount] = useState<{
     email: string;
     emailDelivery: 'SENT' | 'FAILED';
+    mailpit: boolean;
   } | null>(null);
   const selected = people.data?.find((p) => p.id === selectedId),
     editable = can(actor, 'USER_UPDATE');
@@ -343,6 +344,7 @@ export function People() {
                 const result = await api<{
                   data: { email: string };
                   emailDelivery: 'SENT' | 'FAILED';
+                  mailpit: boolean;
                 }>('users', 'POST', {
                   fullName: form.fullName,
                   email: form.email,
@@ -354,6 +356,7 @@ export function People() {
                 setCreatedAccount({
                   email: result.data.email,
                   emailDelivery: result.emailDelivery,
+                  mailpit: result.mailpit,
                 });
               });
             }}
@@ -408,11 +411,13 @@ export function People() {
               Email đăng nhập <strong>{createdAccount.email}</strong>
             </p>
             {createdAccount.emailDelivery === 'SENT' ? (
-              <p>Mật khẩu tạm đã được gửi đến email này và có hiệu lực trong 24 giờ.</p>
+              <p>{createdAccount.mailpit
+                ? 'Thư cấp tài khoản đã vào Mailpit trên máy thử nghiệm. Mật khẩu tạm có hiệu lực trong 24 giờ.'
+                : 'Máy chủ email đã nhận thư cấp tài khoản. Mật khẩu tạm có hiệu lực trong 24 giờ.'}</p>
             ) : (
               <ErrorBox message="Chưa gửi được thư cấp mật khẩu. Khi dịch vụ email hoạt động lại, dùng Quên mật khẩu để đặt mật khẩu mới." />
             )}
-            <AccountAccessLinks />
+            <AccountAccessLinks mailpit={createdAccount.mailpit} />
           </div>
           <div className="modal-actions">
             <button type="button" className="button" onClick={() => setCreatedAccount(null)}>
