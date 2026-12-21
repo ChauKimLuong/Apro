@@ -29,7 +29,6 @@ import {
 } from 'react-icons/tb';
 import {OrgChart} from './org-chart';
 import { useState } from 'react';
-import { Workplace } from '@/features/settings/components/workplace';
 const unitTypes: Record<string, string> = {
   COMPANY: 'Công ty',
   DIVISION: 'Khối',
@@ -174,16 +173,13 @@ export function Organization() {
             <span className="directory-tab-count">{resource.data.positions.length}</span>
           )}
         </button>
-        {actor.permissions.ORGANIZATION_MANAGE?.includes('ORGANIZATION') && (
-          <button type="button" aria-pressed={tab==='policy'} onClick={()=>{setDiagram(false);setTab('policy')}}>Lịch và lưu trữ</button>
-        )}
       </div>
       {tab==='units' && <div className="directory-tabs" role="group" aria-label="Kiểu hiển thị đơn vị">
         <button type="button" aria-pressed={!diagram&&!hierarchical} onClick={()=>{setDiagram(false);setTree(false);setPage(1)}}>Danh sách</button>
         <button type="button" aria-pressed={!diagram&&hierarchical} onClick={()=>{setDiagram(false);clearFilters();setTree(true);setPage(1)}}>Cây phân cấp</button>
         <button type="button" aria-pressed={diagram} onClick={()=>{setDiagram(true);clearFilters()}}>Sơ đồ tổ chức</button>
       </div>}</div>
-{tab==='policy' ? <div className="panel panel-pad cloud-surface"><Workplace /></div> : diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
+{diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
         <Search
           size="large"

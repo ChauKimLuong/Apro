@@ -35,11 +35,12 @@ fixtures['operations/delegations']=[{id:'d',delegate_name:'Bình',reason:'Công 
 fixtures['operations/directory']=[];
 assert.match(render(Delegations),/Thu hồi/);
 assert.match(render(Delegations),/2 nhiệm vụ đã chuyển/);
-fixtures['operations/metrics']={summary:{steps:5,active:1,breached:1,sla_completed:4,sla_on_time:3},pending:[],bottlenecks:[{step_id:'s',form_name:'Mua hàng',name:'Phòng kế toán',samples:5,waiting:1,returned:0,breached:1,avg_completed_minutes:90,p95_completed_minutes:120,longest_wait_minutes:10}]};
+fixtures['operations/metrics']={summary:{requests:3,byStatus:{APPROVED:2,PENDING:1},avg_request_minutes:45,steps:5,active:1,breached:1,sla_completed:4,sla_on_time:3},pending:[],bottlenecks:[{step_id:'s',form_name:'Mua hàng',name:'Phòng kế toán',samples:5,waiting:1,returned:0,breached:1,avg_completed_minutes:90,p95_completed_minutes:120,longest_wait_minutes:10}]};
 const html=render(WorkflowMetrics);
 assert.match(html,/75%/);
 assert.match(html,/Phòng kế toán/);
 assert.match(html,/Chạy kiểm tra hạn/);
+assert.match(html,/Tổng số hồ sơ · 3/);
 delete permissions.SLA_OPERATE;
 assert.doesNotMatch(render(WorkflowMetrics),/Chạy kiểm tra hạn/);
 fixtures.dashboard={mine:{APPROVED:1,REJECTED:0},pendingInbox:0,inbox:[],personalQueue:[],recent:[],byMonth:[],byWeek:[],averageHours:0.5,completedSamples:1,approvalRate:100,overdueInbox:0};

@@ -82,8 +82,7 @@ try {
           await p.locator('#settings-tab-sessions').click();
           await p.getByText('Đang dùng', { exact: true }).first().waitFor();
           if (account === 'an') {
-            await p.goto('/organization');
-            await btn('Lịch và lưu trữ').click();
+            await p.locator('#settings-tab-workplace').click();
             const usage = p.getByRole('table', {name:'Tệp đính kèm theo đơn vị'});
             await usage.getByRole('columnheader', {name:'Tiết kiệm'}).waitFor();
             await usage.locator('tbody tr').first().waitFor();

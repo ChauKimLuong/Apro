@@ -1,6 +1,6 @@
 import Image from 'next/image';
-import { aproLogoUrl } from '@/config/public-media';
+import logo from './apro.webp';
 
 export default function AproLogo({ className }: { className: string }) {
-  return <Image className={className} src={aproLogoUrl} alt="" width={96} height={96} unoptimized />;
+  return <Image className={className} src={logo} alt="" style={{ objectFit: 'contain' }} unoptimized />;
 }
