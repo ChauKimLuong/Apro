@@ -144,7 +144,6 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <ArrowLeft size={18} aria-hidden="true" />
           {source === 'inbox' ? 'Về hộp phê duyệt' : 'Về yêu cầu của tôi'}
         </Link>
-        {!r.blocked && <span className="detail-top-status"><Badge status={r.status}/></span>}
         <PageHeader
           eyebrow={r.request_code ? undefined : 'BẢN NHÁP'}
           title={r.form_name}
@@ -307,6 +306,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">
               <h2>Thông tin yêu cầu</h2>
+              {!r.blocked && <Badge status={r.status} />}
 
             </div>
             {reviewer && r.status === 'PENDING' && (

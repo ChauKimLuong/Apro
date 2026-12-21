@@ -284,7 +284,7 @@ export function FormLibrary() {
                       {f.status === 'ACTIVE' && f.workflow_status === 'ACTIVE' && can(actor, 'REQUEST_CREATE') && (
                         <Link
                           href={'/requests/new?template=' + f.id}
-                          className="button small-button"
+                          className="button primary small-button"
                           title={f.workingDraft ? `Sử dụng phiên bản ${f.version} đang hoạt động` : undefined}
                         >
                           Sử dụng <ArrowRight size={16} aria-hidden="true" />

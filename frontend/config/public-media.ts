@@ -1,7 +1,6 @@
 import media from './public-media-files.json';
 
 const cloudinary = `https://res.cloudinary.com/${media.cloudName}`;
-export const aproLogoUrl = `${cloudinary}/${media.deliveryPaths.aproLogo}`;
 
 const { screenshots } = media;
 const files = { ...media.files, ...screenshots };
