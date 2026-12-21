@@ -29,7 +29,7 @@ export function PeopleSheet({
   const { confirm } = useSession(),
     action = useAction();
   async function download(blank: boolean) {
-    const { Workbook } = await import('exceljs');
+    const { Workbook } = (await import('exceljs/dist/exceljs.min.js')).default;
     const book = new Workbook(),
       sheet = book.addWorksheet('Nhân sự');
     sheet.addRow(['Họ tên', 'Email', 'Đơn vị', 'Chức danh', 'Mã nhân viên']);
@@ -58,7 +58,7 @@ export function PeopleSheet({
     report([]);
     if (!options || file.size > 1048576 || !file.name.toLowerCase().endsWith('.xlsx'))
       throw Error('Chọn tệp .xlsx tối đa 1 MiB.');
-    const { Workbook } = await import('exceljs');
+    const { Workbook } = (await import('exceljs/dist/exceljs.min.js')).default;
     const book = new Workbook();
     await book.xlsx.load(await file.arrayBuffer());
     const sheet = book.worksheets[0];
