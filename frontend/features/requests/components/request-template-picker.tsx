@@ -1,11 +1,15 @@
 'use client';
 
 import { Empty, ErrorBox, Loading, PageHeader, Search } from '@/components/shared';
+import { CatalogCardCanopy } from '@/components/shared/catalog-card-canopy';
+import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
+import { Pagination } from '@/components/shared/pagination';
 import type { Template } from '@/features/forms/types';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
+import type { IconType } from 'react-icons';
 import { TbPin, TbPinnedFilled } from 'react-icons/tb';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -18,6 +22,8 @@ import {
   TbHistory,
   TbShoppingCart,
 } from 'react-icons/tb';
+
+const PAGE_SIZE = 9;
 
 const categories = [
   { label: 'Nghỉ phép', icon: TbCalendarOff },
@@ -36,24 +42,65 @@ function categoryFor(template: Template) {
   return categories[3];
 }
 
+function QuickPickList({
+  title,
+  icon: Icon,
+  templates,
+  onChoose,
+}: {
+  title: string;
+  icon: IconType;
+  templates: Template[];
+  onChoose: (template: Template) => void;
+}) {
+  if (!templates.length) return null;
+
+  return (
+    <section className="request-recent" aria-label={title}>
+      <h2><Icon size={19} aria-hidden="true" /> {title}</h2>
+      <div className="request-recent-list">
+        {templates.map((template) => (
+          <button
+            key={template.id}
+            className="button request-recent-item"
+            type="button"
+            onClick={() => onChoose(template)}
+          >
+            <TbFileDescription size={19} aria-hidden="true" />
+            <span title={template.name}>{template.name}</span>
+            <TbArrowRight size={17} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function RequestTemplatePicker({
   templates,
   recentIds,
   loading,
   error,
+  selecting,
+  selectionError,
   canCreateForm,
+  onRetry,
   onChoose,
 }: {
   templates: Template[];
   recentIds: string[];
   loading: boolean;
   error: string;
+  selecting: Template | null;
+  selectionError: string;
   canCreateForm: boolean;
+  onRetry: () => void;
   onChoose: (template: Template) => void;
 }) {
   const [search, setSearch] = useState('');
   const order = useResource<{ id: string; pinned: boolean }[]>('usage/order');
   const [sort, setSort] = useState('popular');
+  const [page, setPage] = useState(1);
   const [pinning, setPinning] = useState('');
   const [pinError, setPinError] = useState('');
   const rank = new Map(order.data?.map((r, i) => [r.id, i]));
@@ -71,13 +118,14 @@ export function RequestTemplatePicker({
       setPinning('');
     }
   }
+  const usableTemplates = templates.filter((t) => t.workflow_status !== 'MISSING');
   const query = normalizeSearchText(search.trim());
   const nameCounts = new Map<string, number>();
-  for(const t of templates) {
+  for(const t of usableTemplates) {
     const key=normalizeSearchText(t.name);
     nameCounts.set(key,(nameCounts.get(key)??0)+1);
   }
-  const matches = templates.filter((template) =>
+  const matches = usableTemplates.filter((template) =>
     normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(
       query,
     ),
@@ -89,156 +137,136 @@ export function RequestTemplatePicker({
         : a.name.localeCompare(b.name, 'vi') * (sort === 'asc' ? 1 : -1),
     );
   const recent = recentIds
-    .flatMap((id) => templates.find((template) => template.id === id) ?? [])
+    .flatMap((id) => usableTemplates.find((template) => template.id === id) ?? [])
     .slice(0, 3);
+  const pinnedTemplates = matches.filter((template) => pinned.has(template.id));
   const hasFilters = Boolean(query);
+  const totalPages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const visibleTemplates = matches.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  function changeSearch(value: string) {
+    setSearch(value);
+    setPage(1);
+  }
 
   return (
-    <div className="request-picker">
-      <Link href="/requests" className="back-link">
-        <TbArrowLeft size={16} aria-hidden="true" /> Quay lại yêu cầu
-      </Link>
-      <PageHeader
-        title="Chọn biểu mẫu"
-        actions={
-          <HelpPopover label="Cách tạo yêu cầu từ biểu mẫu">
-            Chọn mẫu phù hợp, điền thông tin rồi lưu nháp hoặc gửi phê duyệt. Nếu cần thiết kế mẫu
-            mới, hãy mở Thư viện biểu mẫu.
-          </HelpPopover>
-        }
-      />
-      <div className="request-picker-controls cloud-surface">
-        <Search value={search} onChange={setSearch} size="large" placeholder="Tìm theo tên đơn…" />
-        <select
-          className="button"
-          aria-label="Sắp xếp biểu mẫu"
+    <section className="request-picker" aria-label="Chọn biểu mẫu tạo yêu cầu">
+      <PageHeader hideTitle title="Chọn biểu mẫu" />
+
+      <div className="request-picker-toolbar cloud-surface" role="group" aria-label="Tìm và sắp xếp biểu mẫu">
+        <Link
+          href="/requests"
+          className="icon-button request-picker-back"
+          aria-label="Quay lại danh sách yêu cầu"
+          title="Quay lại yêu cầu"
+        >
+          <TbArrowLeft size={18} aria-hidden="true" />
+        </Link>
+
+        <Search value={search} onChange={changeSearch} size="large" placeholder="Tìm theo tên đơn…" />
+
+        <FilterSelect
+          size="large"
+          label="Sắp xếp biểu mẫu"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={(e) => {
+            setSort(e.target.value);
+            setPage(1);
+          }}
         >
           <option value="popular">Sử dụng nhiều nhất</option>
           <option value="updated">Mới cập nhật</option>
           <option value="asc">Tên A → Z</option>
           <option value="desc">Tên Z → A</option>
-        </select>
+        </FilterSelect>
+
+        {!loading && !error && (
+          <span className="request-picker-count" role="status">
+            {matches.length} biểu mẫu
+          </span>
+        )}
+
+        <div className="toolbar-actions">
+          <HelpPopover label="Cách tạo yêu cầu từ biểu mẫu">
+            Chỉ hiển thị các biểu mẫu đã ban hành và có quy trình phê duyệt đang hoạt động. Chọn
+            mẫu để điền thông tin và gửi yêu cầu.
+          </HelpPopover>
+        </div>
       </div>
-      <ErrorBox message={error || order.error || pinError} />
+      <ErrorBox message={loading ? undefined : error || selectionError || order.error || pinError} />
+      {!loading && error && (
+        <div>
+          <button type="button" className="button" onClick={onRetry}>Thử lại</button>
+        </div>
+      )}
+      {selecting && <p role="status">Đang mở {selecting.name}…</p>}
       {loading ? (
         <Loading />
       ) : (
         <>
-          {!hasFilters && pinned.size > 0 && (
-            <section className="request-recent">
-              <h2>
-                <TbPinnedFilled /> Đã ghim
-              </h2>
-              <div className="request-recent-list">
-                {matches
-                  .filter((t) => pinned.has(t.id))
-                  .map((t) => (
-                    <button
-                      className="button request-recent-item"
-                      key={t.id}
-                      onClick={() => onChoose(t)}
-                    >
-                      <TbFileDescription />
-                      <span>{t.name}</span>
-                      <TbArrowRight />
-                    </button>
-                  ))}
-              </div>
-            </section>
-          )}
-          {!hasFilters && recent.length > 0 && (
-            <section className="request-recent" aria-labelledby="request-recent-title">
-              <h2 id="request-recent-title">
-                <TbHistory size={19} aria-hidden="true" /> Dùng gần đây
-              </h2>
-              <div className="request-recent-list">
-                {recent.map((template) => (
-                  <button
-                    key={template.id}
-                    className="button request-recent-item"
-                    type="button"
-                    onClick={() => onChoose(template)}
-                  >
-                    <TbFileDescription size={19} aria-hidden="true" />
-                    <span>
-                      {template.name}
-                      {template.workflow_status === 'MISSING' && <small>Chỉ lưu nháp</small>}
-                    </span>
-                    <TbArrowRight size={17} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </section>
+          {!hasFilters && (
+            <>
+              <QuickPickList title="Đã ghim" icon={TbPinnedFilled} templates={pinnedTemplates} onChoose={onChoose} />
+              <QuickPickList title="Dùng gần đây" icon={TbHistory} templates={recent} onChoose={onChoose} />
+            </>
           )}
           {(matches.length > 0 || !error) && (
             <section className="request-template-results" aria-labelledby="request-templates-title">
-              <div className="request-results-heading">
-                <h2 id="request-templates-title">
-                  {hasFilters ? 'Kết quả tìm mẫu' : 'Biểu mẫu sẵn dùng'}
-                </h2>
-                <span role="status">{matches.length} biểu mẫu</span>
-              </div>
+              <h2 id="request-templates-title">
+                {hasFilters ? 'Kết quả tìm mẫu' : 'Biểu mẫu sẵn dùng'}
+              </h2>
               {matches.length > 0 ? (
-                <div className="request-template-grid">
-                  {matches.map((template) => {
+                <div className="request-template-grid catalog-grid">
+                  {visibleTemplates.map((template) => {
                     const { label, icon: Icon } = categoryFor(template);
+                    const duplicateName = (nameCounts.get(normalizeSearchText(template.name)) ?? 0) > 1;
+                    const isPinned = pinned.has(template.id);
                     return (
-                      <div key={template.id} className="pin-wrap">
-                        <button
-                          className="request-template-card cloud-card"
-                          type="button"
-                          onClick={() => onChoose(template)}
-                        >
-                          <span className="request-template-card-meta">
-                            <span className="request-template-icon">
-                              <Icon size={23} aria-hidden="true" />
-                            </span>
-                            <span>{label}</span>
-                          </span>
-                          <strong>{template.name}</strong>
-                          {(nameCounts.get(normalizeSearchText(template.name))??0)>1 && (
-                            <small style={{display:"grid",gap:4,color:"var(--muted)",fontSize:13}}>
+                      <article key={template.id} className="request-template-card catalog-card cloud-surface">
+                        <CatalogCardCanopy code={template.code} statusLabel={label}>
+                          <div className="request-picker-sheet" aria-hidden="true">
+                            <span><Icon size={14} /></span>
+                            <i /><i /><i />
+                          </div>
+                        </CatalogCardCanopy>
+                        <h3 className="request-template-title" title={template.name}>{template.name}</h3>
+                        {duplicateName && (
+                          <div className="request-template-disambig">
+                            <span>
                               {template.targetUnitName || 'Toàn tổ chức'}
-                              {template.approvalPath?.length ? ' · '+template.approvalPath.join(' → ') : ''}
-                              {template.reviewedAt && <span>Duyệt {new Date(template.reviewedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</span>}
-                            </small>
-                          )}
-                          {template.description && (
-                            <span className="request-template-description" title={template.description}>
-                              {template.description}
+                              {template.approvalPath?.length ? ' · ' + template.approvalPath.join(' → ') : ''}
                             </span>
-                          )}
-                          <span className="request-template-card-footer">
-                            <span>
-                              {template.fieldCount ?? template.fields.length} trường thông tin
-                            </span>
-                            <span>
-                              {template.workflow_status === 'MISSING'
-                                ? 'Chỉ lưu nháp · Chưa có quy trình'
-                                : 'Chọn mẫu'}{' '}
-                              <TbArrowRight size={17} aria-hidden="true" />
-                            </span>
-                          </span>
-                        </button>
+                            {template.reviewedAt && (
+                              <span>Duyệt {new Date(template.reviewedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
+                            )}
+                          </div>
+                        )}
+                        {template.description && <p className="request-template-description" title={template.description}>{template.description}</p>}
+                        <div className="request-template-facts">
+                          <span>{template.fieldCount ?? template.fields.length} trường thông tin</span>
+                        </div>
+                        <div className="request-template-card-footer">
+                          <button
+                            className="button request-template-choose"
+                            type="button"
+                            aria-label={'Tạo yêu cầu từ mẫu ' + template.name}
+                            onClick={() => onChoose(template)}
+                          >
+                            Tạo yêu cầu <TbArrowRight size={17} aria-hidden="true" />
+                          </button>
+                        </div>
                         <button
                           className="pin-action"
                           type="button"
-                          aria-label={
-                            (pinned.has(template.id) ? 'Bỏ ghim ' : 'Ghim ') + template.name
-                          }
-                          aria-pressed={pinned.has(template.id)}
+                          aria-label={(isPinned ? 'Bỏ ghim ' : 'Ghim ') + template.name}
+                          aria-pressed={isPinned}
                           disabled={!!pinning || !rank.has(template.id)}
                           onClick={() => pin(template.id)}
                         >
-                          {pinned.has(template.id) ? (
-                            <TbPinnedFilled size={20} />
-                          ) : (
-                            <TbPin size={20} />
-                          )}
+                          {isPinned ? <TbPinnedFilled size={17} aria-hidden="true" /> : <TbPin size={17} aria-hidden="true" />}
                         </button>
-                      </div>
+                      </article>
                     );
                   })}
                 </div>
@@ -256,9 +284,7 @@ export function RequestTemplatePicker({
                         <button
                           type="button"
                           className="button"
-                          onClick={() => {
-                            setSearch('');
-                          }}
+                          onClick={() => changeSearch('')}
                         >
                           Xóa từ khóa
                         </button>
@@ -273,10 +299,11 @@ export function RequestTemplatePicker({
                   />
                 </div>
               )}
+              <Pagination totalPages={totalPages} currentPage={currentPage} onPageChange={setPage} />
             </section>
           )}
         </>
       )}
-    </div>
+    </section>
   );
 }

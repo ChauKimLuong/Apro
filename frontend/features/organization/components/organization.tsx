@@ -9,6 +9,7 @@ import {
   Search,
 } from '@/components/shared';
 import { FilterSelect } from '@/components/shared/filter-controls';
+import { DirectoryTableScroll } from '@/components/shared/directory-table-scroll';
 import { HelpPopover } from '@/components/shared/help-popover';
 import '@/components/shared/directory-page.css';
 import { useAction } from '@/components/shared/use-action';
@@ -19,6 +20,9 @@ import { useResource } from '@/lib/api/use-resource';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
   TbBuildings as Buildings,
+  TbChevronDown as ChevronDown,
+  TbChevronRight as ChevronRight,
+  TbCornerDownRight as CornerDownRight,
   TbPencil as PencilSimple,
   TbPlus as Plus,
   TbUsers as Users,
@@ -270,7 +274,7 @@ export function Organization() {
           />
         ) : (
           <>
-            <div className="table-scroll">
+            <DirectoryTableScroll label="Bảng cơ cấu tổ chức" stickyActions={editable}>
               <table>
                 <thead>
                   <tr>
@@ -278,9 +282,7 @@ export function Organization() {
                     <th>Phân loại</th>
                     {tab==='units' && <th>Đơn vị cấp trên</th>}
                     <th>Trạng thái</th>
-                    <th>
-                      <span className="sr-only">Thao tác</span>
-                    </th>
+                    {editable && <th><span className="sr-only">Thao tác</span></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -289,15 +291,32 @@ export function Organization() {
                       <td>
                         <div className="person-cell" style={hierarchical && r.parent_id ? {paddingInlineStart:Math.min(6,parentPath(r.parent_id).split(' › ').length)*20}:undefined}>
                           {hierarchical && parents.has(r.id) && (
-                            <button type="button" className="icon-button" aria-expanded={!collapsed.has(r.id)}
+                            <button
+                              type="button"
+                              className="icon-button org-tree-toggle"
+                              aria-expanded={!collapsed.has(r.id)}
                               aria-label={(collapsed.has(r.id) ? 'Mở rộng ' : 'Thu gọn ') + r.name}
-                              onClick={() => setCollapsed(previous => {
-                                const next = new Set(previous);
-                                if (next.has(r.id)) next.delete(r.id); else next.add(r.id);
-                                return next;
-                              })}>{collapsed.has(r.id) ? '▸' : '▾'}</button>
+                              onClick={() =>
+                                setCollapsed((previous) => {
+                                  const next = new Set(previous);
+                                  if (next.has(r.id)) next.delete(r.id);
+                                  else next.add(r.id);
+                                  return next;
+                                })
+                              }
+                            >
+                              {collapsed.has(r.id) ? (
+                                <ChevronRight size={18} aria-hidden="true" />
+                              ) : (
+                                <ChevronDown size={18} aria-hidden="true" />
+                              )}
+                            </button>
                           )}
-                          {hierarchical && r.parent_id && <span aria-hidden="true">↳</span>}
+                          {hierarchical && r.parent_id && (
+                            <span className="org-tree-branch" aria-hidden="true">
+                              <CornerDownRight size={16} />
+                            </span>
+                          )}
                           <span className="table-icon">
                             {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
                           </span>
@@ -316,8 +335,8 @@ export function Organization() {
                       <td>
                         <Badge status={r.status} />
                       </td>
-                      <td>
-                        {editable && (
+                      {editable && (
+                        <td>
                           <button
                             className="button"
                             type="button"
@@ -336,13 +355,13 @@ export function Organization() {
                           >
                             <PencilSimple size={16} /> Sửa
                           </button>
-                        )}
-                      </td>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </DirectoryTableScroll>
             <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
           </>
         )}
@@ -464,11 +483,17 @@ export function Organization() {
             </label>
             <ErrorBox message={action.error} />
             <div className="modal-actions">
-              <button type="button" className="button" onClick={() => setEditing(null)}>
+              <button type="button" className="button" disabled={action.busy} onClick={() => setEditing(null)}>
                 Hủy
               </button>
               <button className="button primary" disabled={action.busy}>
-                Lưu thay đổi
+                {action.busy
+                  ? 'Đang lưu…'
+                  : editing.id
+                    ? 'Lưu thay đổi'
+                    : editing.kind === 'units'
+                      ? 'Thêm đơn vị'
+                      : 'Thêm chức danh'}
               </button>
             </div>
           </form>

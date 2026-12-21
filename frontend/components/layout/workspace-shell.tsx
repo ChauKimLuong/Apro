@@ -5,6 +5,7 @@ import ThemeToggle from './theme-toggle';
 import './workspace-shell.css';
 import '../shared/workspace-list.css';
 import AproLogo from '@/components/shared/apro-logo';
+import { AppLoading } from '@/components/shared/loading-state';
 import { can } from '@/features/permissions/can';
 import {
   TbChevronRight,
@@ -102,7 +103,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
     restoreFocus.current = true;
     setMobile(false);
   }
-  if (!session) return null;
+  if (!session) return <AppLoading />;
   const actor = session.actor;
   const allowed = (permission?: string) => !permission || can(actor, permission);
   const navItems = navigation.flatMap((g) =>
@@ -159,9 +160,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
           <div className="sidebar-heading">
             <Link href="/dashboard" className="brand" aria-label="Apro · Tổng quan" title="Apro">
               <AproLogo className="brand-mark" />
-              <span className="sidebar-label brand-type">
-                <span className="brand-name">Apro</span>
-              </span>
+              <span className="sidebar-label brand-name">Apro</span>
             </Link>
             <button
               ref={mobileClose}

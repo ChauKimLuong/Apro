@@ -1,7 +1,7 @@
 'use client';
 
 import { ErrorBox } from '@/components/shared';
-import { TbArrowRight as ArrowRight, TbEye as Eye, TbEyeOff as EyeSlash } from 'react-icons/tb';
+import { TbArrowDown as ArrowDown, TbArrowRight as ArrowRight, TbEye as Eye, TbEyeOff as EyeSlash } from 'react-icons/tb';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -40,8 +40,7 @@ export function Login({
         !register && (
           <div className="auth-intro">
             <h2>
-              Gửi và duyệt đơn
-              <br />ở cùng một nơi
+              Gửi và duyệt đơn <span>ở cùng một nơi</span>
             </h2>
             <p>
               Chọn mẫu, gửi yêu cầu và theo dõi từng bước phê duyệt. Khi cần bổ sung, bạn có thể sửa
@@ -49,7 +48,7 @@ export function Login({
             </p>
             <a href="#login-email" className="auth-skip">Đến phần đăng nhập</a>
             <a href="#quy-trinh">
-              Xem cách Apro hoạt động <span aria-hidden="true">↓</span>
+              Xem cách Apro hoạt động <ArrowDown size={17} aria-hidden="true" />
             </a>
           </div>
         )
@@ -58,7 +57,7 @@ export function Login({
     >
       <div className="auth-heading">
         {isQA && <span className="auth-eyebrow">APRO · KIỂM THỬ QA</span>}
-        <h1 id="auth-title">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
+        <h1 id="auth-title" tabIndex={-1}>{register ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
         {isQA && <p>Đây là bản kiểm thử, dùng tài khoản QA riêng.</p>}
       </div>
 

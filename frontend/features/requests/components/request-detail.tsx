@@ -75,12 +75,12 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
   }, [pending, id]);
   const returnTo = searchParams.get('returnTo');
   const backHref = requestListHref(source, returnTo);
-  if ((resource.loading && !resource.data) || (resource.data?.id !== id && !resource.error))
-    return <Loading />;
-  if (resource.error)
+  if (resource.initialLoading) return <Loading />;
+  const request = resource.data;
+  if (resource.error || !request || request.id !== id)
     return (
       <>
-        <ErrorBox message={resource.error} />
+        <ErrorBox message={resource.error || 'Không tìm thấy hồ sơ yêu cầu.'} />
         <button type="button" className="button" onClick={resource.reload}>
           Thử lại
         </button>
@@ -89,7 +89,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
         </Link>
       </>
     );
-  const r = resource.data!;
+  const r = request;
   const task = r.tasks?.find(
     (t) => t.status === 'PENDING' && t.assignee_assignment_id === actor.assignmentId,
   );

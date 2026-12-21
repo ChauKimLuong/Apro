@@ -17,7 +17,31 @@ import { AuthorizationRepository } from '../authorization/authorization.reposito
 import { readActorAssignmentId } from '../authorization/assignment-context';
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import type { AuthenticatedRequest } from '../auth/auth-session';
-import { AiMeter } from '../common/ai/ai-meter';
+import { AiMeter, type AiReportPeriod } from '../common/ai/ai-meter';
+
+function aiReportPeriod(days: string, start: string, end: string): AiReportPeriod {
+  if (start === '' && end === '') {
+    if (!['1', '7', '30', '90'].includes(days)) throw new BadRequestException();
+    return Number(days);
+  }
+
+  for (const date of [start, end]) {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new BadRequestException('Chọn đủ ngày bắt đầu và ngày kết thúc.');
+    }
+    const utc = new Date(date);
+    if (!Number.isFinite(+utc) || utc.toISOString().slice(0, 10) !== date || date.startsWith('0000')) {
+      throw new BadRequestException('Ngày không hợp lệ.');
+    }
+  }
+
+  const from = new Date(start + 'T00:00:00+07:00');
+  const to = new Date(+new Date(end + 'T00:00:00+07:00') + 86_400_000);
+  if (!(from < to) || +to - +from > 366 * 86_400_000) {
+    throw new BadRequestException('Khoảng báo cáo AI phải từ 1 đến 366 ngày.');
+  }
+  return { from, to };
+}
 
 @Controller('usage')
 @UseGuards(AuthSessionGuard)
@@ -126,7 +150,21 @@ export class UsageController {
  )
  SELECT json_build_object('rows',coalesce((SELECT json_agg(stats ORDER BY uses DESC,name) FROM stats),'[]'),
  'people',(SELECT count(distinct user_id) FROM records JOIN stats ON stats.id=records.form_template_id),
- 'versions',(SELECT coalesce(json_agg(d),'[]') FROM (SELECT form_template_id AS id, template_version AS version,count(*) AS uses FROM records GROUP BY 1,2 ORDER BY 2 DESC)d),
+ 'versions',(SELECT coalesce(json_agg(d),'[]') FROM (
+   SELECT r.form_template_id AS id,
+     r.version,
+     (r.version = t.version) AS "isCurrent",
+     count(x.sent)::int AS uses,
+     count(distinct x.user_id)::int AS people,
+     round(100.0*count(*) FILTER(WHERE x.status='APPROVED')/nullif(count(*) FILTER(WHERE x.status IN ('APPROVED','REJECTED')),0),1) AS rate,
+     round(avg(extract(epoch FROM (x.decided_at-x.sent))/3600) FILTER(WHERE x.status IN ('APPROVED','REJECTED')),1) AS hours
+   FROM form_templates t
+   JOIN form_template_revisions r ON r.form_template_id=t.id AND r.version<=t.version
+   LEFT JOIN records x ON x.form_template_id=t.id AND x.template_version=r.version
+   WHERE t.deleted_at IS NULL AND t.status IN ('ACTIVE','INACTIVE')
+   GROUP BY r.form_template_id, r.version, t.version
+   ORDER BY r.form_template_id, r.version DESC
+ ) d),
  'trend',(SELECT coalesce(json_agg(d),'[]') FROM (SELECT to_char(sent AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM') AS month,count(*) AS uses FROM records JOIN stats ON stats.id=records.form_template_id GROUP BY 1 ORDER BY 1)d)
  ) AS report`) as { report: unknown }[];
     return {
@@ -141,16 +179,39 @@ export class UsageController {
   async ai(
     @Req() r: AuthenticatedRequest,
     @Query('days') days = '30',
+    @Query('start') start = '',
+    @Query('end') end = '',
     @Query('page') page = '1',
+    @Query('summary') summary = '',
   ) {
     await this.admin(r, 'AI_MANAGE');
     if (
-      !['1', '7', '30', '90'].includes(days) ||
       !/^\d{1,6}$/.test(page) ||
       +page < 1
     )
       throw new BadRequestException();
-    return this.meter.report(+days, +page);
+    return this.meter.report(aiReportPeriod(days, start, end), +page, summary !== '1');
+  }
+
+  @Get('ai/logs')
+  async aiLogs(
+    @Req() r: AuthenticatedRequest,
+    @Query('days') days = '30',
+    @Query('start') start = '',
+    @Query('end') end = '',
+    @Query('page') page = '1',
+    @Query('feature') feature = '',
+    @Query('status') status = '',
+    @Query('q') q = '',
+  ) {
+    await this.admin(r, 'AI_MANAGE');
+    if (
+      !/^\d{1,6}$/.test(page) || +page < 1 ||
+      !['', 'form', 'fill'].includes(feature) ||
+      !['', 'OK', 'ERROR', 'INVALID', 'LIMIT', 'DISABLED', 'PENDING', 'BLOCKED', 'TIMEOUT'].includes(status) ||
+      typeof q !== 'string' || q.length > 120
+    ) throw new BadRequestException();
+    return this.meter.logs(aiReportPeriod(days, start, end), +page, feature, status, q.trim());
   }
   @Post('ai')
   async save(@Req() r: AuthenticatedRequest, @Body() body: unknown) {

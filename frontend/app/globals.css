@@ -2739,16 +2739,6 @@ tbody tr:hover {
   font-size: 10px;
   color: #71829b;
 }
-.page-loading {
-  min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 18px;
-  color: var(--muted);
-  font-size: 13px;
-}
 .spinner {
   display: inline-block;
   flex-shrink: 0;

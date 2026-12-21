@@ -1,6 +1,7 @@
 'use client';
 import './people-sheet.css';
 import { useState } from 'react';
+import { TbDownload, TbFileSpreadsheet, TbUpload } from 'react-icons/tb';
 import { Modal, ErrorBox } from '@/components/shared';
 import { useAction } from '@/components/shared/use-action';
 import { useSession } from '@/features/auth/hooks/use-session';
@@ -111,32 +112,37 @@ export function PeopleSheet({
       </button>
       {open && (
         <Modal
-          title="Dữ liệu nhân sự"
-          wide
+          title="Nhập & xuất dữ liệu nhân sự"
           onClose={() => {
             if (!action.busy) set(false);
           }}
         >
-          <div
-            className="modal-body sheet-body"
-            style={{ display: 'grid', gap: 14, maxHeight: '65vh', overflow: 'auto', padding: 20 }}
-          >
-            <button
-              className="button"
-              disabled={action.busy}
-              onClick={() => action.run(() => download(false))}
-            >
-              Xuất danh sách ({people.length})
-            </button>
-            {options && (
-              <>
+          <div className="directory-dialog-form sheet-dialog">
+            <div className="sheet-actions-grid">
+              <button
+                type="button"
+                className="button"
+                disabled={action.busy}
+                onClick={() => action.run(() => download(false))}
+              >
+                <TbDownload size={17} aria-hidden="true" />
+                Xuất danh sách ({people.length})
+              </button>
+              {options && (
                 <button
+                  type="button"
                   className="button"
                   disabled={action.busy}
                   onClick={() => action.run(() => download(true))}
                 >
-                  Tải mẫu nhập và danh mục
+                  <TbFileSpreadsheet size={17} aria-hidden="true" />
+                  Tải mẫu nhập Excel
                 </button>
+              )}
+            </div>
+
+            {options && (
+              <>
                 <label
                   className="sheet-drop"
                   onDragOver={(e) => e.preventDefault()}
@@ -153,8 +159,9 @@ export function PeopleSheet({
                     void action.run(() => read(file));
                   }}
                 >
-                  <strong>Chọn tệp Excel</strong>
-                  <span>hoặc kéo thả tệp .xlsx vào đây</span>
+                  <TbUpload size={22} aria-hidden="true" />
+                  <strong>Chọn tệp Excel (.xlsx)</strong>
+                  <span>hoặc kéo thả tệp vào đây</span>
                   <small>Nhập tối đa 100 nhân sự · 1 MiB</small>
                   <input
                     className="sr-only"
@@ -168,55 +175,87 @@ export function PeopleSheet({
                     }}
                   />
                 </label>
-                {rows.map((r) => (
-                  <p key={r.email}>
-                    {r.fullName} · {r.email} ·{' '}
-                    {options.units.find((u) => u.id === r.organizationalUnitId)?.name} ·{' '}
-                    {options.positions.find((u) => u.id === r.positionId)?.name}
-                  </p>
-                ))}
-                {!!rows.length && (
-                  <button
-                    className="button primary"
-                    disabled={action.busy}
-                    onClick={async () => {
-                      if (
-                        !(await confirm(
-                          'Tạo ' + rows.length + ' tài khoản?',
-                          'Mỗi nhân sự sẽ được gửi email đăng nhập. Các dòng hợp lệ được lưu riêng.',
-                        ))
-                      )
-                        return;
-                      await action.run(async () => {
-                        const log: string[] = [];
-                        for (const r of rows) {
-                          try {
-                            const result = await api<{ emailDelivery: string; mailpit: boolean }>('users', 'POST', r);
-                            log.push(
-                              r.email +
-                                (result.emailDelivery === 'SENT'
-                                  ? (result.mailpit ? ' · Đã tạo, thư ở Mailpit' : ' · Đã tạo, máy chủ đã nhận thư')
-                                  : ' · Đã tạo, gửi thư thất bại. Dùng Quên mật khẩu khi email hoạt động lại.'),
-                            );
-                          } catch (e) {
-                            log.push(r.email + ' · ' + (e as Error).message);
-                          }
-                        }
-                        report(log);
-                        preview([]);
-                        reload();
-                      });
-                    }}
-                  >
-                    Tạo tài khoản và gửi email
-                  </button>
+
+                {rows.length > 0 && (
+                  <div className="sheet-preview-box">
+                    <div className="sheet-preview-head">
+                      <strong>Xem trước danh sách nhập</strong>
+                      <span>{rows.length} nhân sự</span>
+                    </div>
+                    <ul className="sheet-preview-list">
+                      {rows.map((r) => (
+                        <li key={r.email}>
+                          <strong>{r.fullName}</strong>
+                          <span>
+                            {r.email} ·{' '}
+                            {options.units.find((u) => u.id === r.organizationalUnitId)?.name} ·{' '}
+                            {options.positions.find((u) => u.id === r.positionId)?.name}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </>
             )}
-            {results.map((r) => (
-              <p key={r}>{r}</p>
-            ))}
+
+            {results.length > 0 && (
+              <ul className="sheet-result-list" role="status">
+                {results.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            )}
+
             <ErrorBox message={action.error} />
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button"
+                disabled={action.busy}
+                onClick={() => set(false)}
+              >
+                Đóng
+              </button>
+              {options && rows.length > 0 && (
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={action.busy}
+                  onClick={async () => {
+                    if (
+                      !(await confirm(
+                        'Tạo ' + rows.length + ' tài khoản?',
+                        'Mỗi nhân sự sẽ được gửi email đăng nhập. Các dòng hợp lệ được lưu riêng.',
+                      ))
+                    )
+                      return;
+                    await action.run(async () => {
+                      const log: string[] = [];
+                      for (const r of rows) {
+                        try {
+                          const result = await api<{ emailDelivery: string; mailpit: boolean }>('users', 'POST', r);
+                          log.push(
+                            r.email +
+                              (result.emailDelivery === 'SENT'
+                                ? (result.mailpit ? ' · Đã tạo, thư ở Mailpit' : ' · Đã tạo, máy chủ đã nhận thư')
+                                : ' · Đã tạo, gửi thư thất bại. Dùng Quên mật khẩu khi email hoạt động lại.'),
+                          );
+                        } catch (e) {
+                          log.push(r.email + ' · ' + (e as Error).message);
+                        }
+                      }
+                      report(log);
+                      preview([]);
+                      reload();
+                    });
+                  }}
+                >
+                  {action.busy ? 'Đang tạo…' : `Tạo ${rows.length} tài khoản`}
+                </button>
+              )}
+            </div>
           </div>
         </Modal>
       )}

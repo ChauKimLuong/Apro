@@ -2,14 +2,20 @@
   color-scheme: light;
   background: linear-gradient(#eef6ff, white 35%, #f4f8ff);
   color: #13294b;
-  padding: 0 6%;
   text-align: center;
   font: 16px/1.6 var(--font-sans);
 }
-.apro-tour section,
-.apro-tour footer {
-  max-width: 1120px;
-  margin: auto;
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.apro-tour):has(:is(.apro-tour #quy-trinh, .auth-screen #auth-title):target) {
+    scroll-behavior: smooth;
+  }
+}
+.auth-screen:has(~ .apro-tour) #auth-title {
+  scroll-margin-block-start: 24px;
+}
+.apro-tour section {
+  width: min(88%, 1120px);
+  margin-inline: auto;
   padding: 68px 0;
 }
 .apro-tour h2 {
@@ -93,21 +99,69 @@
 .apro-tour details p {
   padding-bottom: 18px;
 }
-.apro-tour footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 26px 0;
-}
 .apro-tour a {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.apro-tour footer a {
+.apro-tour-footer {
+  border-top: 1px solid #d3e2f5;
+  background:
+    radial-gradient(ellipse at 18% 0, #f1f7ff, transparent 70%),
+    #e6effd;
+  text-align: start;
+}
+.apro-tour-footer-inner {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+  width: min(88%, 1120px);
+  margin-inline: auto;
+  padding-block: 28px max(28px, env(safe-area-inset-bottom));
+}
+.apro-tour-footer-brand strong {
+  font-size: 18px;
+}
+.apro-tour-footer-brand p {
+  margin-top: 2px;
+  font-size: 13px;
+}
+.apro-tour-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(14px, 2vw, 28px);
+}
+.apro-tour-footer a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
   gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.apro-tour-footer nav a:hover {
+  text-decoration: underline;
+}
+.apro-tour-footer .apro-tour-login-link {
+  justify-self: end;
+  padding-inline: 15px;
+  border: 1px solid #bed3ee;
+  border-radius: 999px;
+  background: #fff;
+}
+.apro-tour-footer .apro-tour-login-link:hover {
+  border-color: #145cc4;
+  background: #f2f7ff;
+}
+@media (max-width: 760px) {
+  .apro-tour-footer-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .apro-tour-footer .apro-tour-login-link {
+    justify-self: start;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .apro-tour button {

@@ -13,6 +13,7 @@ import {
   Search,
 } from '@/components/shared';
 import { FilterSelect } from '@/components/shared/filter-controls';
+import { DirectoryTableScroll } from '@/components/shared/directory-table-scroll';
 import { HelpPopover } from '@/components/shared/help-popover';
 import '@/components/shared/directory-page.css';
 import { useAction } from '@/components/shared/use-action';
@@ -198,12 +199,14 @@ export function People() {
         </FilterSelect>
         {hasFilters && <button type="button" className="button" onClick={clearFilters}>Xóa bộ lọc</button>}
         <span className="directory-count" role="status">
-          {!people.loading && !people.error && `${rows.length} nhân sự`}
+          {people.refreshing
+            ? 'Đang cập nhật…'
+            : !people.loading && !people.error && `${rows.length} nhân sự`}
         </span>
         <div className="toolbar-actions">{pageActions}</div>
       </div>
       <div className="panel directory-results" aria-busy={people.loading}>
-        {people.loading ? (
+        {people.initialLoading ? (
           <Loading />
         ) : people.error ? (
           <div className="directory-retry">
@@ -229,7 +232,7 @@ export function People() {
           />
         ) : (
           <>
-            <div className="table-scroll">
+            <DirectoryTableScroll label="Bảng nhân sự">
               <table>
                 <thead>
                   <tr>
@@ -329,7 +332,7 @@ export function People() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </DirectoryTableScroll>
             <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
           </>
         )}
@@ -394,11 +397,11 @@ export function People() {
             <ErrorBox message={provisioning.error} />
             <ErrorBox message={action.error} />
             <div className="modal-actions">
-              <button className="button" type="button" onClick={() => setMode(null)}>
+              <button className="button" type="button" disabled={action.busy} onClick={() => setMode(null)}>
                 Hủy
               </button>
               <button className="button primary" disabled={action.busy}>
-                Tạo và phân công <ArrowRight size={18} />
+                {action.busy ? 'Đang tạo…' : 'Thêm nhân sự'}
               </button>
             </div>
           </form>
@@ -420,8 +423,8 @@ export function People() {
             <AccountAccessLinks mailpit={createdAccount.mailpit} />
           </div>
           <div className="modal-actions">
-            <button type="button" className="button" onClick={() => setCreatedAccount(null)}>
-              Xong
+            <button type="button" className="button primary" onClick={() => setCreatedAccount(null)}>
+              Đóng
             </button>
           </div>
         </Modal>
@@ -496,11 +499,11 @@ export function People() {
             </label>
             <ErrorBox message={action.error} />
             <div className="modal-actions">
-              <button type="button" className="button" onClick={() => setMode(null)}>
+              <button type="button" className="button" disabled={action.busy} onClick={() => setMode(null)}>
                 Hủy
               </button>
               <button className="button primary" disabled={action.busy}>
-                Lưu phân công
+                {action.busy ? 'Đang lưu…' : 'Lưu phân công'}
               </button>
             </div>
           </form>

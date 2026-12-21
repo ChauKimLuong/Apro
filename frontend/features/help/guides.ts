@@ -9,6 +9,7 @@ import {
 export type GuideIllustration = { asset: PublicScreenshot; alt: string; width: number; height: number };
 
 type Guide = {
+  id?: string;
   title: string;
   icon: IconType;
   description: string;
@@ -140,7 +141,12 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
       {
         title: 'Token và hạn mức AI', icon: TbSettings,
         description: 'Theo dõi lượt gọi AI và lượng token theo thời gian.',
-        steps: ['Chọn khoảng thời gian để xem token đầu vào và đầu ra.', 'Kiểm tra hạn mức chung và hạn mức riêng của nhân viên trước khi thay đổi số lượt gọi cho phép.'],
+        steps: [
+          'Chọn khoảng thời gian để xem lượt gọi, token và chi phí ghi nhận.',
+          'Trong Cấu hình, nhập đơn giá đầu vào và đầu ra theo USD trên một triệu token. Chi phí được ghi theo đơn giá tại thời điểm gọi AI.',
+          'Trong Hạn mức riêng, bấm Thêm hạn mức, chọn Nhân viên hoặc Vai trò rồi tìm và chọn đối tượng. Chỉnh số lượt, token hoặc ngày hết hạn, sau đó bấm Lưu hạn mức trong cửa sổ chỉnh sửa.',
+          'Trong Nhật ký, tìm theo tên, mã nhân viên, đơn vị hoặc model. Kết hợp bộ lọc tác vụ và trạng thái để thu hẹp kết quả.',
+        ],
         href: '/ai-admin', action: 'Mở quản lý AI', permission: 'AI_MANAGE',
       },
       {
@@ -150,6 +156,7 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
         href: '/form-stats', action: 'Mở thống kê biểu mẫu', permission: 'FORM_STATS_VIEW',
       },
       {
+        id: 'workplace-settings',
         title: 'Lịch làm việc và lưu trữ', icon: TbSettings,
         description: 'Cấu hình lịch làm việc và rà soát dung lượng tệp.',
         steps: ['Trong Cơ cấu tổ chức, chọn Lịch và lưu trữ.', 'Kiểm tra ngày làm việc và thời gian rà soát tệp trước khi lưu.'],

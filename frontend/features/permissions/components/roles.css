@@ -377,3 +377,5 @@
 .role-permission-options:empty:after{content:'Không tìm thấy quyền.'}
 .role-permission-options section{display:grid;align-content:start;gap:6px}
 .directory-dialog-form:has(.role-permission-options) .modal-actions{position:sticky;bottom:0;z-index:2;background:var(--surface);padding-block:12px}
+.roles-expiry-control{display:flex;align-items:center;gap:6px}
+.roles-expiry-control > .date-picker{flex:1;min-width:0}

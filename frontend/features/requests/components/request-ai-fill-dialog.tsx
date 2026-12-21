@@ -7,6 +7,7 @@ import { useAiLimit } from '@/lib/api/use-ai-limit';
 import { ApiError } from '@/lib/api/errors';
 import { money } from '@/lib/format';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { TbCheck, TbRefresh, TbSparkles } from 'react-icons/tb';
 import { suggestRequestValues, type RequestAiFillResult, type RequestAiSuggestions } from '../api';
 import type { FormData } from '../types';
 
@@ -71,31 +72,31 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
   return (
     <Modal title="Điền nháp bằng AI" onClose={onClose}>
       <div className="request-ai-dialog">
-        <form onSubmit={submit} aria-busy={pending}>
+        <form id={id + '-form'} onSubmit={submit} aria-busy={pending}>
           <label className="field-label" htmlFor={id}>
             Mô tả nội dung đơn
             <textarea
               id={id}
               ref={input}
-              rows={4}
+              rows={3}
               maxLength={2000}
               value={message}
               readOnly={pending}
-              placeholder={'Mô tả thông tin cần điền, ví dụ ' + fields.slice(0,3).map(field=>field.label.toLowerCase()).join(', ') + '…'}
+              placeholder={'Mô tả thông tin cần điền, ví dụ ' + fields.slice(0, 3).map((field) => field.label.toLowerCase()).join(', ') + '…'}
               onChange={(event) => setMessage(event.target.value)}
             />
             <small>Chỉ mô tả nội dung cần điền. Tránh nhập thông tin xác thực hoặc dữ liệu nhạy cảm.</small>
           </label>
-          <button type="submit" className="button" disabled={pending || seconds > 0 || !message.trim()}>
-            {pending ? 'Đang xử lý…' : 'Đề xuất điền'}
-          </button>
           {pending && <span className="sr-only" role="status">AI đang đọc nội dung đơn.</span>}
         </form>
-        <ErrorBox message={seconds ? "Tạm giới hạn AI. Thử lại sau " + seconds + " giây." : error} />
+        <ErrorBox message={seconds ? 'Tạm giới hạn AI. Thử lại sau ' + seconds + ' giây.' : error} />
         {result?.message && <p className="request-ai-message" role="status">{result.message}</p>}
         {suggestions.length > 0 && (
-          <section aria-label="Giá trị AI đề xuất" className="request-ai-result"><Feedback feature="fill"/>
-            <h3>Giá trị đề xuất</h3>
+          <section aria-label="Giá trị AI đề xuất" className="request-ai-result">
+            <header className="request-ai-result-head">
+              <h3>Giá trị đề xuất</h3>
+              <span>{suggestions.length} trường</span>
+            </header>
             <dl>
               {suggestions.map(([key, value]) => (
                 <div key={key}>
@@ -104,17 +105,40 @@ export function RequestAiFillDialog({ templateId, templateVersion, requestId, fi
                 </div>
               ))}
             </dl>
+            <Feedback feature="fill" />
           </section>
         )}
         {Boolean(result?.missingRequired.length) && result?.status !== 'blocked' && result?.status !== 'out_of_scope' && (
           <p className="request-ai-missing">
-            Cần bổ sung: {result?.missingRequired.map((key) => byKey.get(key)?.label ?? key).join(', ')}.
+            Cần bổ sung thêm: <strong>{result?.missingRequired.map((key) => byKey.get(key)?.label ?? key).join(', ')}</strong>.
           </p>
         )}
         <div className="modal-actions">
           <button type="button" className="button" onClick={onClose}>Đóng</button>
+          <button
+            type="submit"
+            form={id + '-form'}
+            className={suggestions.length > 0 ? 'button' : 'button primary'}
+            disabled={pending || seconds > 0 || !message.trim()}
+          >
+            {suggestions.length > 0 ? (
+              <TbRefresh size={16} aria-hidden="true" />
+            ) : (
+              <TbSparkles size={17} aria-hidden="true" />
+            )}
+            {pending ? 'Đang xử lý…' : suggestions.length > 0 ? 'Đề xuất lại' : 'Đề xuất điền'}
+          </button>
           {result && suggestions.length > 0 && (
-            <button type="button" className="button primary" onClick={() => {void recordFeedback('fill','apply').catch(()=>{});onApply(result.suggestions)}}>
+            <button
+              type="button"
+              className="button primary"
+              disabled={pending}
+              onClick={() => {
+                void recordFeedback('fill', 'apply').catch(() => {});
+                onApply(result.suggestions);
+              }}
+            >
+              <TbCheck size={17} aria-hidden="true" />
               Áp dụng đề xuất
             </button>
           )}

@@ -127,13 +127,15 @@ function Alerts() {
 export function Notifications() {
   const resource = useNotifications(),
     action = useAction();
-  const [kind, setKind] = useState('');
+  const [selectedKind, setKind] = useState('');
   const [filter, setFilter] = useState('all'),
     [search, setSearch] = useState(''),
     [page, setPage] = useState(1);
   const data = resource.data || [];
   const unread = resource.unread;
   const query = normalizeSearchText(search.trim());
+  const hasTemplateNotifications = data.some((item) => Boolean(item.form_template_id));
+  const kind = selectedKind === 'templates' && !hasTemplateNotifications ? '' : selectedKind;
   const rows = data.filter(
     (item) =>
       (filter === 'all' || !item.read_at) &&
@@ -226,7 +228,7 @@ export function Notifications() {
         >
           <option value="">Tất cả nội dung</option>
           <option value="requests">Yêu cầu</option>
-          <option value="templates">Biểu mẫu</option>
+          {hasTemplateNotifications && <option value="templates">Biểu mẫu</option>}
         </select>
         {(query || kind) && <span className="directory-count" role="status">
           {!resource.loading && !resource.error && `${rows.length} thông báo`}

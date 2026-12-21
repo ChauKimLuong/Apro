@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   TbArrowRight as ArrowRight,
@@ -24,8 +24,49 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
   const [showNew, setShowNew] = useState(false);
   const [sent, setSent] = useState(false);
   const [done, setDone] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'submit' | 'resend' | null>(null);
   const [error, setError] = useState('');
+  const [resent, setResent] = useState(false);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const otpInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (sent) otpInput.current?.focus();
+  }, [sent]);
+
+  async function requestCode() {
+    await api('auth/forgot-password', 'POST', { email }, { unscoped: true });
+    setCode('');
+    setSent(true);
+  }
+
+  async function resendCode() {
+    setBusy('resend');
+    setError('');
+    setResent(false);
+    try {
+      await requestCode();
+      setResent(true);
+      otpInput.current?.focus();
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function editEmail() {
+    setSent(false);
+    setCode('');
+    setNewPassword('');
+    setShowNew(false);
+    setError('');
+    setResent(false);
+    requestAnimationFrame(() => {
+      emailInput.current?.focus();
+      emailInput.current?.select();
+    });
+  }
 
   const heading = temporary
     ? 'Đổi mật khẩu tạm thời'
@@ -64,8 +105,9 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
           className="auth-form"
           onSubmit={async (event) => {
             event.preventDefault();
-            setBusy(true);
+            setBusy('submit');
             setError('');
+            setResent(false);
             try {
               if (temporary) {
                 await api('auth/password', 'POST', { currentPassword, newPassword });
@@ -80,13 +122,12 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
                 );
                 setDone(true);
               } else {
-                await api('auth/forgot-password', 'POST', { email }, { unscoped: true });
-                setSent(true);
+                await requestCode();
               }
             } catch (failure) {
               setError((failure as Error).message);
             } finally {
-              setBusy(false);
+              setBusy(null);
             }
           }}
         >
@@ -120,6 +161,7 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
             <label className="field-label">
               Email công việc
               <input
+                ref={emailInput}
                 required
                 type="email"
                 autoComplete="username"
@@ -135,6 +177,7 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
             <label className="field-label">
               Mã OTP
               <input
+                ref={otpInput}
                 required
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -170,9 +213,10 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
           )}
 
           <ErrorBox message={error} />
+          {resent && <p className="info-banner" role="status">Đã yêu cầu gửi lại mã OTP.</p>}
 
-          <button className="button primary full-button auth-submit" disabled={busy}>
-            {busy ? (
+          <button className="button primary full-button auth-submit" disabled={busy !== null}>
+            {busy === 'submit' ? (
               <>
                 <span className="spinner" /> Đang xử lý…
               </>
@@ -183,11 +227,22 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
             )}
           </button>
 
+          {sent && !temporary && (
+            <div className="auth-reset-actions">
+              <button type="button" className="auth-secondary-action" disabled={busy !== null} onClick={resendCode}>
+                {busy === 'resend' ? 'Đang gửi lại…' : 'Gửi lại mã'}
+              </button>
+              <button type="button" className="auth-secondary-action" disabled={busy !== null} onClick={editEmail}>
+                Đổi email
+              </button>
+            </div>
+          )}
+
           {temporary && (
             <button
               type="button"
               className="auth-secondary-action"
-              disabled={busy}
+              disabled={busy !== null}
               onClick={async () => {
                 try {
                   await api('auth/logout', 'POST');

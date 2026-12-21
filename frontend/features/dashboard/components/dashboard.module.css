@@ -421,7 +421,7 @@
 }
 
 .plot {
-  --plot-height: 220px;
+  --plot-height: var(--trend-plot-height, 220px);
   position: relative;
   min-width: 0;
   padding-block: 24px 29px;
@@ -580,6 +580,9 @@
 }
 .metricScope { margin-top: 10px; }
 
+.plot:has(.compactScale) .chartGrid span { width: 36px; }
+.plot:has(.compactScale) .interactivePlot { margin-left: 44px; }
+
 @media (max-width: 1120px) {
   .openRequest > span { display: none; }
 }
@@ -628,7 +631,7 @@
   .intro .create svg { width: 15px; }
   .stats dt svg { display: none; }
   .stats dd { font-size: 20px; }
-  .plot { --plot-height: 175px; }
+  .plot { --plot-height: var(--trend-plot-height, 175px); }
   .chartGrid span { width: 19px; }
   .interactivePlot { margin-left: 27px; }
   .pointValue,
@@ -642,6 +645,11 @@
   .ledger td { padding-inline: 6px; }
   .ledger th:nth-child(3) { width: 89px; }
   .ledger :global(.badge) { font-size: 12px; padding-inline: 5px; white-space: normal; }
+  .chartTooltip {
+    width: max-content;
+    max-width: min(152px, 100%);
+    white-space: normal;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -666,17 +674,3 @@
   .intro > .stats { grid-area: 1 / 1; width: min(100%, 520px); }
   .intro > .create { grid-area: 1 / 2; }
 }
-
-.tokenTrend {
-  --desk-gap: var(--shell-gutter, 12px);
-  --desk-pad: clamp(16px, 1.2vw, 20px);
-  min-width: 0;
-}
-.tokenTrend .chartHeading h2 { margin: 0; }
-.tokenTrend .chartGrid span { width: 78px; }
-.tokenTrend .interactivePlot { margin-left: 86px; }
-.tokenTrend .chartTotal { font-size: clamp(22px, 2vw, 32px); overflow-wrap: anywhere; }
-.tokenTrend .metrics dd { overflow-wrap: anywhere; }
-.tokenTrend .plot:has(.plotTarget:nth-child(9)) .pointValue { display: none; }
-.tokenTrend .plot:has(.plotTarget:nth-child(9)) .plotTarget:nth-child(even) .axisLabel { display: none; }
-.tokenTrend button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
