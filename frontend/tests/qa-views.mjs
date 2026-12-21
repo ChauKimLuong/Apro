@@ -95,17 +95,19 @@ export default async function check({
   }
   if (m.empty) {
     await text("Đang chờ xử lý");
-    for (const id of ["metrics-from", "metrics-to"]) {
-      await p.locator("#" + id).click();
+    await main.getByRole("button", { name: "Tùy chỉnh", exact: true }).click();
+    const range = main.getByRole("form", { name: "Khoảng ngày tùy chỉnh" });
+    for (const label of ["Từ ngày", "Đến ngày"]) {
+      await range.getByLabel(label, { exact: true }).click();
       const prev = p.getByRole("button", { name: "Tháng trước", exact: true });
       await prev.click();
       await prev.click();
       await p
         .locator(".date-picker-days:visible button")
-        .nth(id === "metrics-from" ? 1 : 4)
+        .nth(label === "Từ ngày" ? 1 : 4)
         .click();
     }
-    await main.getByText("Lọc", { exact: true }).click();
+    await range.getByRole("button", { name: "Áp dụng" }).click();
     await text("Chưa có bước xử lý trong khoảng này");
     assert(!(await main.innerText()).includes("NaN"));
     return;

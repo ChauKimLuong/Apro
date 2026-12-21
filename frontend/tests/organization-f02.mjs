@@ -71,13 +71,15 @@ try {
       await form.locator("input").fill("QA-N2");
       await form.locator("select").nth(0).selectOption("TEAM");
       await form.locator("select").nth(1).selectOption(process.env.F02_PARENT);
-      const posted = page.waitForResponse(
-        (r) =>
-          r.url().endsWith("/organization/units") &&
-          r.request().method() === "POST",
-      );
-      await button("Lưu thay đổi").click();
-      assert.equal((await posted).status(), 201);
+      const [posted] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/organization/units") &&
+            r.request().method() === "POST",
+        ),
+        form.getByRole("button", { name: "Thêm đơn vị", exact: true }).click(),
+      ]);
+      assert.equal(posted.status(), 201);
       await form.waitFor({ state: "hidden" });
       const out = process.env.F02_EVIDENCE;
       if (out)
