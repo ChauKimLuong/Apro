@@ -1,17 +1,75 @@
 name: Apro staging
 on:
+  pull_request:
+    branches: [staging]
   push:
     branches: [staging]
 permissions:
   contents: read
 concurrency:
-  group: apro-staging
+  group: apro-staging-${{ github.event.pull_request.number || 'release' }}
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Compile backend
+        working-directory: backend
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install prisma generate
+          npm run build
+      - name: Compile frontend
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+  lint:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Lint frontend
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+      - name: Check backend types
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install prisma generate
+          npx --no-install tsc --project tsconfig.build.json --noEmit --incremental false
   regression:
+    needs: lint
     uses: ./.github/workflows/apro-ci.yml
   preflight:
+    needs: lint
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -32,6 +90,7 @@ jobs:
           npx --no-install prisma generate
           node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --runTestsByPath src/mail/mail.service.spec.ts
   publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
     needs: [regression, preflight]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -66,6 +125,7 @@ jobs:
             echo "- $image@$digest" >> "$GITHUB_STEP_SUMMARY"
           done
   deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
     needs: publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
