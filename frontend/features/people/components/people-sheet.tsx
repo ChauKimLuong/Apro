@@ -235,12 +235,12 @@ export function PeopleSheet({
                       const log: string[] = [];
                       for (const r of rows) {
                         try {
-                          const result = await api<{ emailDelivery: string }>('users', 'POST', r);
+                          const result = await api<{ emailDelivery: string; mailpit: boolean }>('users', 'POST', r);
                           log.push(
                             r.email +
                               (result.emailDelivery === 'SENT'
-                                ? ' · Đã tạo và gửi email'
-                                : ' · Đã tạo, cần gửi lại email'),
+                                ? (result.mailpit ? ' · Đã tạo, thư ở Mailpit' : ' · Đã tạo, máy chủ đã nhận thư')
+                                : ' · Đã tạo, gửi thư thất bại. Dùng Quên mật khẩu khi email hoạt động lại.'),
                           );
                         } catch (e) {
                           log.push(r.email + ' · ' + (e as Error).message);

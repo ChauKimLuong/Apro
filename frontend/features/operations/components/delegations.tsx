@@ -357,6 +357,7 @@ export function Delegations() {
               {!people.loading && !people.error && !people.data?.length && (
                 <p className="helper">Chưa có nhân sự phù hợp để nhận ủy quyền.</p>
               )}
+              <p className="helper">Đơn do người nhận tự lập sẽ không được chuyển cho họ.</p>
               <div className="delegation-dates">
                 <DateTimePicker
                   label="Bắt đầu"
@@ -394,7 +395,9 @@ export function Delegations() {
               </label>
               <p className="delegation-form-hint">
                 <TbCalendarTime size={16} aria-hidden="true" />
-                Hệ thống kiểm tra việc đang chờ mỗi phút và bỏ qua đơn do người nhận tự lập.
+                {person && parseLocalDateTime(starts) && parseLocalDateTime(ends)
+                  ? 'Người nhận · ' + people.data?.find(item=>item.id===person)?.name + ' · ' + fmtDate(parseLocalDateTime(starts)!.toISOString(),true) + ' – ' + fmtDate(parseLocalDateTime(ends)!.toISOString(),true)
+                  : 'Hệ thống kiểm tra yêu cầu đang chờ mỗi phút.'}
               </p>
               <ErrorBox message={action.error} />
               <div className="modal-actions">

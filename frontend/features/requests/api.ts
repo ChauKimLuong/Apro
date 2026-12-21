@@ -22,6 +22,7 @@ export async function suggestRequestValues(
   return data;
 }
 type FormSnapshot = {
+  requesterSnapshot?: Pick<Actor, 'fullName' | 'employeeCode' | 'unitName' | 'positionName'>;
   template: { description?:string; printConfig?:RequestDetail['template_snapshot']['print_config']; id: string; version: number; code?: string; name: string; fields: ApiField[]; leaveDaysConfig?: LeaveDaysConfig | null };
   values: FormData;
   computed?: { leaveDays: number };
@@ -30,6 +31,7 @@ type RequestRecord = {
   id: string; status: RequestStatus | 'NEEDS_REVISION'; templateVersion: number;
   createdAt?: string; submittedAt?: string | null; decidedAt?: string | null; currentRound?: number;
   draftVersion?: number; formData: FormSnapshot; workflow?: { id: string; version: number };
+  requesterEmployeeCode?: string; requesterPositionName?: string;
   requesterName?: string; requesterUnitName?: string; attachments?: Attachment[];
 };
 type RequestResponse = { revisionReason?:string|null; request: RequestRecord; canEdit?: boolean; canSubmit?: boolean; canCancel?: boolean };
@@ -108,13 +110,14 @@ export async function loadRequestList(path: string, actor: Actor, signal?: Abort
 }
 
 function snapshot(request: RequestRecord, actor: Actor, owned: boolean): RequestDetail {
-  const { template, values, computed } = request.formData;
+  const { template, values, computed, requesterSnapshot: profile } = request.formData;
   const summary = ownSummary({ ...request, templateName: template.name }, actor);
   return {
     ...summary, requester_assignment_id: owned ? actor.assignmentId : '',
-    requester_name: owned ? actor.fullName : request.requesterName ?? '',
-    requester_position: owned ? actor.positionName : '',
-    unit_name: owned ? actor.unitName : request.requesterUnitName ?? '',
+    requester_name: profile?.fullName ?? (owned ? actor.fullName : request.requesterName ?? ''),
+    requester_employee_code: profile?.employeeCode ?? (owned ? actor.employeeCode : request.requesterEmployeeCode),
+    requester_position: profile?.positionName ?? (owned ? actor.positionName : request.requesterPositionName ?? ''),
+    unit_name: profile?.unitName ?? (owned ? actor.unitName : request.requesterUnitName ?? ''),
     id: request.id, revision: request.draftVersion ?? 0, form_template_id: template.id,
     form_code: template.code ?? '', form_description: template.description ?? '', template_snapshot: { version: request.templateVersion,print_config:template.printConfig },
     approver_assignment_id: null, approver_position: null, workflow_id: request.workflow?.id ?? '',
@@ -151,7 +154,11 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
   const submissions: Submission[] = rounds.map((item) => ({
     id: String(item.round), round: item.round, submitted_at: item.submittedAt,
     form_data_snapshot: item.formData.values,
-    requester_snapshot: { name: actor.fullName, position: actor.positionName, unit: actor.unitName },
+    requester_snapshot: {
+      name: item.formData.requesterSnapshot?.fullName ?? actor.fullName,
+      position: item.formData.requesterSnapshot?.positionName ?? actor.positionName,
+      unit: item.formData.requesterSnapshot?.unitName ?? actor.unitName,
+    },
   }));
   const latest = rounds.find((item) => item.round === progress.currentRound);
   const steps = progress.steps.map((item) => ({

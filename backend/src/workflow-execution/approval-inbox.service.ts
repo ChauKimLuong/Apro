@@ -60,6 +60,8 @@ function formatApprovalDetail(
       }),
       currentRound,
       requesterName: requester.user.fullName,
+      requesterEmployeeCode: requester.user.employeeCode,
+      requesterPositionName: requester.position.name,
       requesterUnitName: requester.organizationalUnit.name,
     },
     canApprove: isPendingApproval(record) && dateRangeErrors.length === 0,

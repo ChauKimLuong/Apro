@@ -123,6 +123,7 @@ export type RequestDetail = RequestSummary & {
   template_snapshot: { version: number; print_config?: PrintConfig };
   form_code: string;
   form_description: string;
+  requester_employee_code?: string;
   requester_position: string;
   approver_assignment_id: string | null;
   approver_position: string | null;

@@ -13,6 +13,8 @@ export type Field = {
   type: string;
   is_required: boolean;
   full_width: boolean;
+  min?: number;
+  max?: number;
   options: string[];
   columns?: TableColumn[];
   sort_order?: number;

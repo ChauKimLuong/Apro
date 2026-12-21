@@ -18,6 +18,10 @@ import {
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 
+function isConditionalFirstStep(step: { stepIndex: number; conditions: Prisma.JsonValue }) {
+  return step.stepIndex === 1 && step.conditions !== null;
+}
+
 const stepWorkflowSelect = {
   status: true,
   templateRevision: {
@@ -282,6 +286,23 @@ export class WorkflowsRepository {
         const fields = workflowConditionFields(workflow.templateRevision);
         const steps = [];
         for (const step of workflow.steps) {
+          if (isConditionalFirstStep(step)) {
+            steps.push({
+              id: step.id,
+              name: step.name,
+              error: 'Bước đầu tiên phải luôn chạy. Vui lòng bỏ điều kiện ở bước này.',
+              assignees: [],
+              condition: { matched: false, conditions: [] },
+            });
+            continue;
+          }
+          // Only disclose missing field keys for the sender's preview, never rule values.
+          const parsed = preview && step.conditions !== null
+            ? readWorkflowConditions(step.conditions, fields) : null;
+          const missing = parsed?.kind === 'valid'
+            ? [...new Set(parsed.conditions.map(c => c.fieldKey).filter(key =>
+                input.values[key] == null || input.values[key] === ''))]
+            : [];
           const result = evaluateWorkflowConditions(
             step.conditions,
             step.conditionMode,
@@ -320,7 +341,7 @@ export class WorkflowsRepository {
             name: step.name,
             error,
             assignees,
-            condition: { matched, conditions: [] },
+            condition: { matched, conditions: [], ...(missing.length && !matched ? { missing } : {}) },
           });
         }
         return {
@@ -660,10 +681,12 @@ export class WorkflowsRepository {
         if (steps.length === 0) return { kind: 'empty' } as const;
 
         for (const [index, step] of steps.entries()) {
+          if (isConditionalFirstStep(step)) {
+            return { kind: 'conditional-first' } as const;
+          }
           const approvers = readApproverRules(step.approverRules);
           if (
             step.stepIndex !== index + 1 ||
-            (index === 0 && step.conditions !== null) ||
             approvers.kind !== 'valid' ||
             (step.conditions !== null &&
               readWorkflowConditions(step.conditions, conditionFields).kind !==

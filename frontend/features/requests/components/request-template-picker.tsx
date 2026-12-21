@@ -242,7 +242,7 @@ export function RequestTemplatePicker({
                             )}
                           </div>
                         )}
-                        {template.description && <p className="request-template-description">{template.description}</p>}
+                        {template.description && <p className="request-template-description" title={template.description}>{template.description}</p>}
                         <div className="request-template-facts">
                           <span>{template.fieldCount ?? template.fields.length} trường thông tin</span>
                         </div>

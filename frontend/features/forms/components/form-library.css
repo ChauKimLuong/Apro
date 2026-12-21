@@ -356,3 +356,6 @@
 .catalog-grid.form-list-mode .form-card-bottom{margin-inline:10px}
 .catalog-grid.form-list-mode .form-card-description{margin-block:0}
 }
+
+.form-preview-name {display:block;max-width:100%;font:inherit;text-align:start;color:inherit;cursor:pointer;border:0;padding:0;background:none;overflow-wrap:anywhere}
+.form-preview-name:hover,.form-preview-name:focus-visible {text-decoration:underline;color:var(--primary)}

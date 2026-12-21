@@ -730,3 +730,21 @@
 }
 .document-paper .document-heading h2 { text-wrap:balance; overflow-wrap:anywhere }
 .studio-print-preview header {flex-wrap:wrap;gap:8px}
+
+.print-more summary {cursor:pointer;font-weight:600}
+.print-more[open] {display:grid;gap:10px}
+
+.document-paper .requester-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5mm 6mm;
+  margin: 3mm 0 5mm;
+  padding-bottom: 3mm;
+  border-bottom: .2mm solid currentColor;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+.document-paper .requester-info dt,
+.document-paper .requester-info dd { display: inline; margin: 0; }
+.document-paper .requester-info dt { font-weight: bold; }
+.document-paper .requester-info dt::after { content: ': '; }

@@ -4,7 +4,7 @@ import { LazyDocumentPreview, PreviewPaper } from '@/features/documents/componen
 import { HelpPopover } from '@/components/shared/help-popover';
 import { FormBuilderLayout } from './form-builder-layout';
 import { FormBuilderCanvas } from './form-builder-canvas';
-import { FormInfoDialog, type FormInfo } from './form-info-dialog';
+import { formatFormTitle, FormInfoDialog, type FormInfo } from './form-info-dialog';
 import { AiFormDraftDialog } from './ai-form-draft-dialog';
 import { useAction } from '@/components/shared/use-action';
 import { useEditorHistoryShortcut } from '@/components/shared/use-editor-history-shortcut';
@@ -277,6 +277,7 @@ export function FormBuilder({ id }: { id?: string }) {
     };
     edit([...fields.slice(0, index), f, ...fields.slice(index)]);
     setSelected(f.key);
+    setLayout(old=>({...old,properties:true}));
   }
   function changePrintConfig(config: PrintConfig) {
     rememberEdit();
@@ -334,6 +335,15 @@ export function FormBuilder({ id }: { id?: string }) {
     edit(copy);
   }
   const current = fields.find((f) => f.key === selected);
+  const propertiesVisible = !!current && layout.properties;
+  const composingTitle = useRef(false);
+  function changeTitle(input: HTMLInputElement) {
+    const next = formatFormTitle(input,composingTitle.current);
+    if (next === name) return;
+    rememberEdit();
+    setName(next);
+    setDirty(true);
+  }
   const currentLabelError = current ? fieldLabelError(current.label) : '';
   const invalidLabelIndex = fields.findIndex((field) => fieldLabelError(field.label));
   const invalidField = fields[invalidLabelIndex];
@@ -342,6 +352,15 @@ export function FormBuilder({ id }: { id?: string }) {
     if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(code) || !name.trim()) {
       setPreview(false);
       setFormInfo({name,code,description,targetUnit});
+      return;
+    }
+    const reversed = fields.find(f => f.type === 'NUMBER' && f.min != null && f.max != null && f.min > f.max);
+    if (reversed) {
+      setPreview(false);
+      setStudioView('fields');
+      setSelected(reversed.key);
+      setLayout(old => ({...old, properties: true}));
+      action.setError('Giá trị nhỏ nhất không được lớn hơn giá trị lớn nhất.');
       return;
     }
     const invalid = invalidField ?? fields.find(field =>
@@ -373,7 +392,7 @@ export function FormBuilder({ id }: { id?: string }) {
         ref={studio}
         className="form-studio no-print"
         data-components-open={layout.components}
-        data-properties-open={layout.properties}
+        data-properties-open={propertiesVisible}
         data-navigation-open={!focused}
         data-dragging={Boolean(drag.source)}
         onPointerDownCapture={() => { drag.suppressClick.current = false; }}
@@ -406,6 +425,11 @@ export function FormBuilder({ id }: { id?: string }) {
             <div className="studio-document-title">
               <div className="studio-document-name">
                 <h1>
+                  <input className="studio-name-input" aria-label="Tên mẫu đang thiết kế" title={name}
+                    value={name} disabled={!loaded || action.busy} maxLength={120}
+                    onCompositionStart={()=>{composingTitle.current=true}}
+                    onCompositionEnd={e=>{composingTitle.current=false;changeTitle(e.currentTarget)}}
+                    onChange={e=>changeTitle(e.currentTarget)} />
                   <button
                     type="button"
                     className="studio-title-button"
@@ -541,12 +565,12 @@ export function FormBuilder({ id }: { id?: string }) {
               </button>
               <button
                 ref={propertiesToggle}
-                hidden={studioView !== 'fields' || layout.properties}
+                hidden={studioView !== 'fields' || !current || propertiesVisible}
                 type="button"
                 className="icon-button"
-                aria-label={layout.properties ? 'Thu gọn bảng Thuộc tính' : 'Mở bảng Thuộc tính'}
-                title={layout.properties ? 'Thu gọn bảng Thuộc tính' : 'Mở bảng Thuộc tính'}
-                aria-expanded={layout.properties}
+                aria-label={propertiesVisible ? 'Thu gọn bảng Thuộc tính' : 'Mở bảng Thuộc tính'}
+                title={propertiesVisible ? 'Thu gọn bảng Thuộc tính' : 'Mở bảng Thuộc tính'}
+                aria-expanded={propertiesVisible}
                 aria-controls="studio-properties"
                 onClick={() => toggleLayout('properties')}
               >
@@ -578,7 +602,7 @@ export function FormBuilder({ id }: { id?: string }) {
           >
             <FormBuilderLayout
               componentsOpen={layout.components}
-              propertiesOpen={layout.properties}
+              propertiesOpen={propertiesVisible}
             >
               <aside
                 id="studio-components"
@@ -662,7 +686,7 @@ export function FormBuilder({ id }: { id?: string }) {
                           type="button"
                           className="builder-field-select"
                           aria-pressed={selected === f.key}
-                          onClick={() => setSelected(f.key)}
+                          onClick={() => {setSelected(f.key);setLayout(old=>({...old,properties:true}));}}
                         >
                           <b>
                             {f.label}
@@ -743,8 +767,8 @@ export function FormBuilder({ id }: { id?: string }) {
                 id="studio-properties"
                 className="panel builder-properties"
                 aria-label="Thuộc tính thành phần"
-                aria-hidden={!layout.properties}
-                inert={!layout.properties}
+                aria-hidden={!propertiesVisible}
+                inert={!propertiesVisible}
               >
                 <div className="panel-heading compact">
                   <div>
@@ -809,6 +833,8 @@ export function FormBuilder({ id }: { id?: string }) {
                         onChange={(e) =>
                           update({
                             type: e.target.value,
+                            min: undefined,
+                            max: undefined,
                             options:
                               e.target.value === 'SELECT' ? ['Lựa chọn 1', 'Lựa chọn 2'] : [],
                             full_width: ['SECTION', 'TEXTAREA', 'TABLE'].includes(e.target.value),
@@ -827,6 +853,24 @@ export function FormBuilder({ id }: { id?: string }) {
                         ))}
                       </select>
                     </label>
+                    {current.type === 'NUMBER' && (
+                      <>
+                        {(['min', 'max'] as const).map(bound => (
+                          <label key={bound} className="field-label">
+                            {bound === 'min' ? 'Giá trị nhỏ nhất' : 'Giá trị lớn nhất'}
+                            <input
+                              type="number"
+                              step="any"
+                              placeholder="Không giới hạn"
+                              value={current[bound] ?? ''}
+                              onChange={e => update({
+                                [bound]: e.target.value === '' ? undefined : e.target.valueAsNumber,
+                              })}
+                            />
+                          </label>
+                        ))}
+                      </>
+                    )}
                     {current.type === 'TABLE' && (
                       <div className="document-column-editor">
                         <b>Các cột của bảng</b>

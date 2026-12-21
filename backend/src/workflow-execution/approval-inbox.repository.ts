@@ -81,7 +81,12 @@ const approvalTaskDetailSelect = {
             },
           },
           requester: {
-            select: { ...approvalRequesterSelect, organizationalUnitId: true },
+            select: {
+              ...approvalRequesterSelect,
+              organizationalUnitId: true,
+              user: { select: { fullName: true, employeeCode: true } },
+              position: { select: { name: true } },
+            },
           },
         },
       },

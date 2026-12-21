@@ -99,6 +99,8 @@ model FormField {
   label           String
   type            FieldType
   fullWidth       Boolean?  @map("full_width")
+  min             Float?
+  max             Float?
   isRequired      Boolean   @default(false) @map("is_required")
   sortOrder       Int       @map("sort_order")
   options         String[]  @default([])

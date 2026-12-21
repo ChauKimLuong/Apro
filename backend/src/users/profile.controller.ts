@@ -12,13 +12,11 @@ import {
   Post,
   Req,
   UseGuards,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { isEmail, isUUID } from 'class-validator';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile, unlink } from 'node:fs/promises';
+import { StorageService } from '../common/files/storage.service';
 import { resolve } from 'node:path';
-import sharp from 'sharp';
 import { DatabaseService } from '../database/database.service';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import { readActorAssignmentId } from '../authorization/assignment-context';
@@ -30,48 +28,6 @@ import {
 
 const folder = () => resolve(process.env.APRO_AVATAR_DIR || '.apro-avatars');
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-async function cloud(key: string, bytes?: Buffer) {
-  const {
-    CLOUDINARY_API_SECRET: secret,
-    CLOUDINARY_API_KEY: apiKey,
-    CLOUDINARY_CLOUD_NAME: name,
-  } = process.env;
-  if (!secret || !apiKey || !name)
-    throw new ServiceUnavailableException('Thiếu cấu hình Cloudinary.');
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = createHash('sha256')
-    .update('public_id=' + key + '&timestamp=' + timestamp + secret)
-    .digest('hex');
-  const form = new FormData();
-  for (const [k, v] of Object.entries({
-    timestamp,
-    public_id: key,
-    signature,
-    api_key: apiKey,
-  }))
-    form.append(k, v);
-  if (bytes)
-    form.append(
-      'file',
-      new Blob([new Uint8Array(bytes)], { type: 'image/webp' }),
-      'avatar.webp',
-    );
-  const response = await fetch(
-    'https://api.cloudinary.com/v1_1/' +
-      encodeURIComponent(name) +
-      '/image/' +
-      (bytes ? 'upload' : 'destroy'),
-    { method: 'POST', body: form, signal: AbortSignal.timeout(10000) },
-  );
-  if (!response.ok)
-    throw new ServiceUnavailableException(
-      'Không thể lưu ảnh. Vui lòng thử lại.',
-    );
-}
-async function remove(key: string) {
-  if (key.startsWith('apro/')) await cloud(key);
-  else if (/^[a-f0-9-]+\.webp$/.test(key)) await unlink(resolve(folder(), key));
-}
 @Controller('profile')
 @UseGuards(AuthSessionGuard)
 export class ProfileController {
@@ -193,8 +149,25 @@ export class ProfileController {
   async storage(@Req() r: R) {
     await this.manager(r);
     const { retention } = await policy(this.db);
-    return this.db
-      .$queryRaw`SELECT u.name, count(a.id)::int AS files,coalesce(sum(a.size_bytes),0)::float8 AS bytes,count(a.id) FILTER (WHERE ${retention}::int>0 AND a.created_at<now()-make_interval(days=>${retention}::int))::int AS review FROM organizational_units u LEFT JOIN employee_assignments e ON e.organizational_unit_id=u.id LEFT JOIN request_attachments a ON a.uploaded_by_assignment_id=e.id GROUP BY u.id,u.name ORDER BY bytes DESC,u.name`;
+    // Quota counts each attachment. Savings are measured within each unit,
+    // independently of any identical files uploaded by other units.
+    return this.db.$queryRaw`
+      WITH by_content AS (
+        SELECT e.organizational_unit_id AS unit_id, a.checksum, a.size_bytes,
+          count(*) AS copies,
+          count(*) FILTER (WHERE ${retention}::int > 0
+            AND a.created_at < now() - make_interval(days => ${retention}::int)) AS review
+        FROM request_attachments a
+        JOIN employee_assignments e ON a.uploaded_by_assignment_id = e.id
+        GROUP BY e.organizational_unit_id, a.checksum, a.size_bytes
+      )
+      SELECT u.id, u.name,
+        coalesce(sum(b.copies), 0)::int AS files,
+        coalesce(sum(b.copies * b.size_bytes), 0)::float8 AS bytes,
+        coalesce(sum((b.copies - 1) * b.size_bytes), 0)::float8 AS "savedBytes",
+        coalesce(sum(b.review), 0)::int AS review
+      FROM organizational_units u LEFT JOIN by_content b ON b.unit_id = u.id
+      GROUP BY u.id, u.name ORDER BY bytes DESC, u.name`;
   }
   @Get('calendar')
   async calendar(@Req() r: R) {
@@ -265,8 +238,15 @@ export class ProfileController {
   async photo(@Param('id', ParseUUIDPipe) id: string) {
     const u = await this.db.user.findFirst({
       where: { OR: [{ id }, { assignments: { some: { id } } }] },
-      select: { avatarKey: true },
+      select: { avatarKey: true, avatar: { select: { content: true } } },
     });
+    if (u?.avatar)
+      return {
+        url:
+          'data:image/webp;base64,' +
+          Buffer.from(u.avatar.content).toString('base64'),
+      };
+    // Read-only compatibility for accounts created before PostgreSQL storage.
     const key = u?.avatarKey;
     if (!key) return { url: null };
     if (key.startsWith('apro/'))
@@ -289,64 +269,31 @@ export class ProfileController {
   async change(@Req() r: R, @Body('image') image: unknown) {
     const actorAssignmentId = await this.actor(r);
     const id = r.authUser.id;
-    let avatarKey: string | null = null;
-    if (image !== null) {
-      if (
-        typeof image !== 'string' ||
-        !/^data:image\/(webp|jpeg|png);base64,/.test(image) ||
-        image.length > 96000
-      )
-        throw new BadRequestException('Ảnh không hợp lệ hoặc quá lớn.');
-      const src = sharp(Buffer.from(image.split(',')[1], 'base64'), {
-        limitInputPixels: 1024 * 1024,
+    const avatar =
+      image === null ? null : await StorageService.encodeAvatar(image);
+    const avatarKey = avatar ? 'db/' + randomUUID() : null;
+    await this.db.$transaction(async (tx) => {
+      const before = await tx.user.findUniqueOrThrow({
+        where: { id },
+        select: { avatarKey: true },
       });
-      const meta = await src.metadata().catch(() => null);
-      if (!meta || !['jpeg', 'webp', 'png'].includes(meta.format))
-        throw new BadRequestException('Ảnh không hợp lệ.');
-      const bytes = await src
-        .resize(320, 320)
-        .webp({ quality: 85 })
-        .toBuffer()
-        .catch(() => null);
-      if (!bytes) throw new BadRequestException('Không đọc được ảnh.');
-      if (process.env.CLOUDINARY_API_SECRET) {
-        avatarKey = 'apro/' + randomUUID();
-        await cloud(avatarKey, bytes);
-      } else {
-        avatarKey = randomUUID() + '.webp';
-        await mkdir(folder(), { recursive: true });
-        await writeFile(resolve(folder(), avatarKey), bytes, { flag: 'wx' });
-      }
-    }
-    const old = await this.db
-      .$transaction(async (tx) => {
-        const before = await tx.user.findUniqueOrThrow({
-          where: { id },
-          select: { avatarKey: true },
-        });
-        const result = await tx.user.updateMany({
-          where: { id, avatarKey: before.avatarKey },
-          data: { avatarKey },
-        });
-        if (!result.count)
-          throw new ConflictException('Ảnh vừa thay đổi. Vui lòng tải lại.');
-        await tx.auditLog.create({
-          data: {
-            actorAssignmentId,
-            eventType: 'ACCOUNT_CHANGED',
-            details: {
-              action: avatarKey ? 'Đổi ảnh đại diện' : 'Gỡ ảnh đại diện',
-            },
+      const result = await tx.user.updateMany({
+        where: { id, avatarKey: before.avatarKey },
+        data: { avatarKey },
+      });
+      if (!result.count)
+        throw new ConflictException('Ảnh vừa thay đổi. Vui lòng tải lại.');
+      await StorageService.saveAvatar(tx, id, avatar);
+      await tx.auditLog.create({
+        data: {
+          actorAssignmentId,
+          eventType: 'ACCOUNT_CHANGED',
+          details: {
+            action: avatarKey ? 'Đổi ảnh đại diện' : 'Gỡ ảnh đại diện',
           },
-        });
-        return before.avatarKey;
-      })
-      .catch(async (e) => {
-        if (avatarKey) await remove(avatarKey).catch(() => undefined);
-        throw e;
+        },
       });
-    if (old)
-      await remove(old).catch(() => console.warn('Không dọn được ảnh cũ'));
+    });
     return { updated: true };
   }
   @Patch('phone')

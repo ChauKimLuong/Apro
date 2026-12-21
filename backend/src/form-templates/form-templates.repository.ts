@@ -43,6 +43,8 @@ const formFieldSelect = {
   type: true,
   isRequired: true,
   fullWidth: true,
+  min: true,
+  max: true,
   sortOrder: true,
   options: true,
 } satisfies Prisma.FormFieldSelect;
@@ -220,7 +222,7 @@ export class FormTemplatesRepository {
             status: true,
             currentRevision: { select: revisionSummary },
             workingDraft: {
-              select: { version: true, status: true, authorAssignmentId: true },
+              select: { version: true, status: true, authorAssignmentId: true, reviewComment: true },
             },
           },
         });
@@ -908,6 +910,7 @@ export class FormTemplatesRepository {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
         ...draftSelect,
+        reviewComment: true,
         currentRevision: {
           select: {
             name: true,
@@ -1462,6 +1465,8 @@ export class FormTemplatesRepository {
             type: field.type,
             isRequired: field.isRequired ?? false,
             fullWidth: field.fullWidth,
+            min: field.min,
+            max: field.max,
             sortOrder: index + 1,
             options: field.options ?? [],
           })),

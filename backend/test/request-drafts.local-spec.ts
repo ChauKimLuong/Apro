@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -51,7 +52,7 @@ const editableFields = [
   },
   { key: 'effective_date', label: 'Ngày hiệu lực', type: 'DATE' },
 ];
-const firstName = 'Đề nghị điều chỉnh lương';
+const firstName = 'Đề nghị điều chỉnh lương'.toLocaleUpperCase('vi-VN');
 const requestsPath = '/requests';
 const templatesPath = '/form-templates';
 const workflowsPath = '/workflows';
@@ -110,7 +111,7 @@ describe('Request drafts (local e2e)', () => {
       .set(assignmentHeader, accounts.an)
       .send({
         code: `REQUEST_${randomUUID().replaceAll('-', '').toUpperCase()}`,
-        name: firstName,
+        name: firstName.toLocaleLowerCase('vi-VN'),
         targetOrganizationalUnitId: companyId,
         fields: templateFields,
         leaveDaysConfig,
@@ -487,8 +488,18 @@ describe('Request drafts (local e2e)', () => {
         await tx.submissionAttachment.deleteMany({
           where: { submission: { request: { formTemplateId: ids } } },
         });
+        const attachments = await tx.requestAttachment.findMany({
+          where: { request: { formTemplateId: ids } },
+          select: { checksum: true },
+        });
         await tx.requestAttachment.deleteMany({
           where: { request: { formTemplateId: ids } },
+        });
+        await tx.attachmentBlob.deleteMany({
+          where: {
+            checksum: { in: attachments.map((a) => a.checksum) },
+            attachments: { none: {} },
+          },
         });
         await tx.request.deleteMany({ where: { formTemplateId: ids } });
         await tx.workflowStep.deleteMany({
@@ -753,9 +764,13 @@ describe('Request drafts (local e2e)', () => {
       templateVersion: 1,
       workflowVersion: 1,
     };
-    await getRequestAuditLogs('an', haRequest.id).expect(200, {
+    expect(
+      (await getRequestAuditLogs('an', haRequest.id).expect(200)).body,
+    ).toMatchObject({
       request: { ...versionInfo, id: haRequest.id },
-      data: [],
+      data: [
+        { eventType: 'REQUEST_SUBMITTED', actorAssignmentId: accounts.ha },
+      ],
     });
 
     const dungTask = await findTask(haRequest.id, 'dung');
@@ -785,6 +800,7 @@ describe('Request drafts (local e2e)', () => {
             await findTask(haRequest.id, 'dung')
           ).decidedAt?.toISOString(),
         },
+        { eventType: 'REQUEST_SUBMITTED', actorAssignmentId: accounts.ha },
       ],
     });
 
@@ -811,9 +827,13 @@ describe('Request drafts (local e2e)', () => {
       })
       .expect(201);
     await findTask(companyRequestId, 'binh');
-    await getRequestAuditLogs('an', companyRequestId).expect(200, {
+    expect(
+      (await getRequestAuditLogs('an', companyRequestId).expect(200)).body,
+    ).toMatchObject({
       request: { ...versionInfo, id: companyRequestId },
-      data: [],
+      data: [
+        { eventType: 'REQUEST_SUBMITTED', actorAssignmentId: accounts.an },
+      ],
     });
 
     const permission = await database.permission.findUniqueOrThrow({
@@ -1880,7 +1900,7 @@ describe('Request drafts (local e2e)', () => {
   });
 
   it.each(['ALL', 'ANY'] as const)(
-    'checks the first %s step before committing a submission',
+    'persists the first %s step when only one source can assign an approver',
     async (mode) => {
       const template = await publishCompanyTemplate(1, editableFields);
       await activateWorkflow(template, 1, [
@@ -1894,19 +1914,26 @@ describe('Request drafts (local e2e)', () => {
         },
       ]);
       const { id, draftVersion } = await openReadyDraft(template);
-      const response = await submitDraft('ha', id, draftVersion).expect(
-        mode === 'ALL' ? 409 : 200,
-      );
+      const response = await submitDraft('ha', id, draftVersion).expect(200);
+      expect(
+        await database.request.findUnique({ where: { id } }),
+      ).toMatchObject({ status: 'PENDING', currentRound: 1 });
+      expect(
+        await database.requestSubmission.count({ where: { requestId: id } }),
+      ).toBe(1);
+      expect(
+        await database.workflowStepRun.count({ where: { requestId: id } }),
+      ).toBe(1);
       if (mode === 'ALL') {
-        expect(response.body).toMatchObject({ code: 'NO_ELIGIBLE_APPROVER' });
+        expect(response.body).toMatchObject({
+          stepRun: {
+            status: 'BLOCKED',
+            blockedReason: 'NO_ELIGIBLE_APPROVER',
+            taskCount: 0,
+          },
+        });
         expect(
-          await database.request.findUnique({ where: { id } }),
-        ).toMatchObject({ status: 'DRAFT', draftVersion, currentRound: 0 });
-        expect(
-          await database.requestSubmission.count({ where: { requestId: id } }),
-        ).toBe(0);
-        expect(
-          await database.workflowStepRun.count({ where: { requestId: id } }),
+          await database.approvalTask.count({ where: { requestId: id } }),
         ).toBe(0);
       } else
         expect(response.body).toMatchObject({
@@ -3006,7 +3033,7 @@ describe('Request drafts (local e2e)', () => {
     await approveTask('dung', dungTask.id, {
       comment: 'x'.repeat(1001),
     }).expect(400);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
     const first = await approveTask('dung', dungTask.id, {
       comment: '  Đủ hồ sơ  ',
     }).expect(200);
@@ -3121,7 +3148,7 @@ describe('Request drafts (local e2e)', () => {
         where: { approvalTaskId: dungTask.id },
       }),
     ).toEqual(log);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(3);
     expect(
       await database.workflowStepRun.count({ where: { requestId: id } }),
     ).toBe(1);
@@ -3341,6 +3368,135 @@ describe('Request drafts (local e2e)', () => {
         })
       ).status,
     ).toBe(outcome);
+  });
+
+  it('stores and removes a single optimized avatar and rejects invalid replacements', async () => {
+    const { userId } = await database.employeeAssignment.findUniqueOrThrow({
+      where: { id: accounts.chi },
+      select: { userId: true },
+    });
+    const initial = await database.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { avatarKey: true },
+    });
+    expect(initial.avatarKey).toBeNull();
+    const post = (image: string | null) =>
+      agent('chi')
+        .post('/profile/photo')
+        .set(assignmentHeader, accounts.chi)
+        .send({ image });
+    const png = async (background: string) =>
+      'data:image/png;base64,' +
+      (
+        await sharp({
+          create: { width: 400, height: 380, channels: 3, background },
+        })
+          .png()
+          .toBuffer()
+      ).toString('base64');
+    await request(app.getHttpServer())
+      .get('/profile/photo/' + userId)
+      .expect(401);
+    await post(await png('white')).expect(201);
+    try {
+      const first = await database.userAvatar.findUniqueOrThrow({
+        where: { userId },
+      });
+      expect(await sharp(first.content).metadata()).toMatchObject({
+        format: 'webp',
+        width: 320,
+        height: 320,
+      });
+      expect(first.sizeBytes).toBe(first.content.length);
+      expect(first.checksum).toBe(
+        createHash('sha256').update(first.content).digest('hex'),
+      );
+      await post('data:image/png;base64,ZmFrZQ==').expect(400);
+      const url =
+        'data:image/webp;base64,' +
+        Buffer.from(first.content).toString('base64');
+      for (const id of [userId, accounts.chi])
+        await agent('chi')
+          .get('/profile/photo/' + id)
+          .expect(200, { url });
+      await post(await png('blue')).expect(201);
+      const rows = await database.userAvatar.findMany({ where: { userId } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].checksum).not.toBe(first.checksum);
+    } finally {
+      await post(null).expect(201);
+    }
+    expect(await database.userAvatar.count({ where: { userId } })).toBe(0);
+    await agent('chi')
+      .get('/profile/photo/' + userId)
+      .expect(200, { url: null });
+  });
+
+  it('shares attachment bytes across drafts but never shares download authority', async () => {
+    const formTemplateId = await publishCompanyTemplate(1, editableFields);
+    await activateWorkflow(formTemplateId, 1);
+    const bytes = Buffer.from('%PDF-1.4\n' + randomUUID() + '\n%%EOF');
+    const checksum = createHash('sha256').update(bytes).digest('hex');
+    const ids: string[] = [];
+    for (const name of ['a.pdf', 'b.pdf']) {
+      const response = await agent('ha')
+        .post('/requests/drafts-with-attachments')
+        .set(assignmentHeader, accounts.ha)
+        .field(
+          'payload',
+          JSON.stringify({
+            formTemplateId,
+            templateVersion: 1,
+            values: readyValues,
+          }),
+        )
+        .attach('files', bytes, name)
+        .expect(201);
+      expect(response.text).not.toMatch(/"checksum"|"content"|"blob"/);
+      ids.push((response.body as DraftResponse).request.id);
+    }
+    const files = await database.requestAttachment.findMany({
+      where: { checksum },
+    });
+    expect(files).toHaveLength(2);
+    expect(await database.attachmentBlob.count({ where: { checksum } })).toBe(
+      1,
+    );
+    const file = files.find((f) => f.requestId === ids[0])!;
+    const path = (id: string) => '/requests/' + id + '/attachments/' + file.id;
+    await agent('ha')
+      .get(path(ids[1]))
+      .set(assignmentHeader, accounts.ha)
+      .expect(404);
+    await agent('dung')
+      .get(path(ids[0]))
+      .set(assignmentHeader, accounts.dung)
+      .expect(404);
+    const data = await agent('ha')
+      .get(path(ids[0]))
+      .set(assignmentHeader, accounts.ha)
+      .buffer(true)
+      .parse(readBinary)
+      .expect(200);
+    expect(data.body).toEqual(bytes);
+    await agent('ha')
+      .get('/profile/storage')
+      .set(assignmentHeader, accounts.ha)
+      .expect(403);
+    const usage = await agent('an')
+      .get('/profile/storage')
+      .set(assignmentHeader, accounts.an)
+      .expect(200);
+    expect(usage.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ savedBytes: expect.any(Number) }),
+      ]),
+    );
+    expect(
+      (usage.body as { savedBytes: number }[]).some(
+        (u) => u.savedBytes >= bytes.length,
+      ),
+    ).toBe(true);
   });
 
   it('pins attachments to each submission round and checks owner and task access', async () => {
@@ -4029,7 +4185,7 @@ describe('Request drafts (local e2e)', () => {
         where: { approvalTaskId: dungTask.id },
       }),
     ).toEqual(log);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(3);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
@@ -4197,8 +4353,12 @@ describe('Request drafts (local e2e)', () => {
         outcome === 'APPROVED' ? 'Đã kiểm tra' : 'Thiếu chứng từ',
     });
     expect(
-      await database.auditLog.findMany({ where: { requestId: id } }),
+      await database.auditLog.findMany({
+        where: { requestId: id },
+        orderBy: { occurredAt: 'asc' },
+      }),
     ).toMatchObject([
+      { eventType: 'REQUEST_SUBMITTED' },
       {
         requestId: id,
         approvalTaskId: task.id,
@@ -4252,11 +4412,11 @@ describe('Request drafts (local e2e)', () => {
     expect(
       await database.request.findUniqueOrThrow({ where: { id } }),
     ).toMatchObject({ status: 'PENDING', decidedAt: null });
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(0);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
     expect(await listResultNotifications(id)).toEqual([]);
 
     await approveTask('dung', task.id).expect(200);
-    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(1);
+    expect(await database.auditLog.count({ where: { requestId: id } })).toBe(2);
     expect(await listResultNotifications(id)).toMatchObject([
       { recipientAssignmentId: accounts.ha, type: 'REQUEST_APPROVED' },
     ]);
@@ -4572,25 +4732,34 @@ describe('Request drafts (local e2e)', () => {
       await approveTask('ha', task.id, { comment: 'Đồng ý' }).expect(200);
       await approveTask('ha', task.id, { comment: 'Đồng ý' }).expect(200);
       const history = await getRequestAuditLogs('an', id).expect(200);
-      expect(history.body).toMatchObject({
-        data: [
-          {
+      const events = (history.body as { data: { eventType: string }[] }).data;
+      expect(events).toHaveLength(3);
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
             actorName: 'Hà',
             eventType: 'APPROVAL_TASK_APPROVED',
-            details: {
+            details: expect.objectContaining({
               delegationId: sid,
               delegatedBy: 'Dũng',
               actingName: 'Hà',
               comment: 'Đồng ý',
-            },
-          },
-          {
+            }),
+          }),
+          expect.objectContaining({
+            eventType: 'REQUEST_SUBMITTED',
+            actorAssignmentId: accounts.minh,
+          }),
+          expect.objectContaining({
             actorName: 'Dũng',
             eventType: 'TASK_TRANSFERRED',
-            details: { taskId: task.id, delegatedTo: 'Hà' },
-          },
-        ],
-      });
+            details: expect.objectContaining({
+              taskId: task.id,
+              delegatedTo: 'Hà',
+            }),
+          }),
+        ]),
+      );
       for (const [who, side] of [
         ['dung', 'given'],
         ['ha', 'received'],

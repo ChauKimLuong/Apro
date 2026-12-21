@@ -6,6 +6,7 @@ import { ErrorBox } from '@/components/shared';
 import { useUnsavedChanges } from '@/components/shared/unsaved-changes-provider';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { getSession } from '@/features/auth/api';
+import { assignmentLabel } from '../assignment-label';
 
 export default function AssignmentSwitcher() {
   const { actor, session, signIn, notify } = useSession();
@@ -51,6 +52,7 @@ export default function AssignmentSwitcher() {
         {assignments.map((assignment) => (
           <option key={assignment.id} value={assignment.id}>
             {assignment.positionName} · {assignment.unitName}
+            {assignmentLabel(assignment) && ' · ' + assignmentLabel(assignment)}
             {assignment.id === actor.assignmentId ? ' (đang sử dụng)' : ''}
           </option>
         ))}

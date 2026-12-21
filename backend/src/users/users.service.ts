@@ -492,6 +492,7 @@ export class UsersService {
       code: 'EMPLOYEE_ACCOUNT_CREATED',
       message: 'Cấp tài khoản nhân viên thành công',
       emailDelivery,
+      mailpit: this.mail.mailpit,
       data: result.user,
     };
   }

@@ -91,7 +91,7 @@ export function Dashboard() {
         <section className={styles.focus} aria-labelledby="desk-focus-title">
           <div className={styles.sectionHead}>
             <h2 id="desk-focus-title">
-              {approver ? 'Hồ sơ chờ duyệt' : 'Yêu cầu đang theo dõi'}
+              {approver ? 'Yêu cầu chờ duyệt' : 'Yêu cầu đang theo dõi'}
             </h2>
             <Link className={styles.textLink} href={approver ? '/inbox' : '/requests'}>
               {approver ? 'Mở hộp duyệt' : 'Xem yêu cầu'}{' '}
@@ -145,7 +145,7 @@ export function Dashboard() {
               </h3>
               <p>
                 {approver
-                  ? 'Khi có yêu cầu cần bạn duyệt, hồ sơ sẽ xuất hiện ở đây.'
+                  ? 'Các yêu cầu cần bạn duyệt sẽ xuất hiện ở đây.'
                   : 'Mở danh sách yêu cầu để xem toàn bộ hồ sơ của bạn.'}
               </p>
               <Link className={styles.textLink} href="/requests">
@@ -175,7 +175,7 @@ export function Dashboard() {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Hồ sơ yêu cầu</th>
+                  <th scope="col">Yêu cầu</th>
                   <th scope="col">Người gửi</th>
                   <th scope="col">Trạng thái</th>
                   <th scope="col">Ngày tạo</th>
@@ -229,7 +229,7 @@ export function Dashboard() {
           </dl>}
           <section aria-labelledby="desk-shortcuts-title">
             <h2 id="desk-shortcuts-title" className={styles.railTitle}>
-              Tiếp tục từ đây
+              Truy cập nhanh
             </h2>
             <nav className={styles.shortcuts} aria-label="Lối tắt công việc">
               <Link href="/requests">

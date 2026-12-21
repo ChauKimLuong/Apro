@@ -372,3 +372,10 @@
 .directory-toolbar[aria-label="Tìm và lọc nhân sự"] .filter-select {flex:0 1 184px;min-width:140px}
 .directory-toolbar[aria-label="Tìm và lọc nhân sự"] .icon-button{font-size:22px}
 .employee-actions>button:first-child{margin-inline-end:auto}
+
+.people-directory .panel table tbody td {padding-block:12px}
+.people-directory .person-cell .subtext {display:block;font-size:13px;margin-top:3px}
+.people-directory .person-name-row {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.directory-person-profile .people-access {padding:12px 16px;border:1px solid var(--border);border-radius:14px}
+.directory-person-profile .people-access summary {cursor:pointer;font-weight:600}
+.roles-page .roles-revoke {margin-inline-start:12px}

@@ -105,6 +105,8 @@ export function FormInputs({
                 id={'field-' + f.key}
                 type={f.type === 'NUMBER' ? 'number' : 'text'}
                 step={f.type === 'NUMBER' ? 'any' : undefined}
+                min={f.min}
+                max={f.max}
                 maxLength={500}
                 value={values[f.key] ?? ''}
                 aria-invalid={!!errors[f.key]}

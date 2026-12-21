@@ -1,6 +1,6 @@
 'use client';
 import {Avatar} from '@/components/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Background,
   Controls,
@@ -50,6 +50,17 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
   const [search, setSearch] = useState('');
   const [flow, setFlow] = useState<ReactFlowInstance>();
   const [large, setLarge] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!flow || !area.current) return;
+    let timer: number;
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void flow.fitView({padding:0.12,maxZoom:1}), 180);
+    });
+    observer.observe(area.current);
+    return () => { observer.disconnect(); window.clearTimeout(timer); };
+  }, [flow]);
   const units = flatten(roots),
     current = units.find((u) => u.id === selected);
   const matches = units.filter((u) =>
@@ -215,7 +226,7 @@ export function OrgChart({ roots, add }: { roots: Chart[]; add?: (u: Chart) => v
           {large ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
         </button>
       </div>
-      <div className="org-area">
+      <div className="org-area" ref={area}>
         <ReactFlow
           ariaLabelConfig={{'controls.zoomIn.ariaLabel':'Phóng to','controls.zoomOut.ariaLabel':'Thu nhỏ','controls.fitView.ariaLabel':'Vừa khung'}}
           nodes={nodes}

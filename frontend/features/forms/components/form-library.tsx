@@ -158,7 +158,9 @@ export function FormLibrary() {
   const query = normalizeSearchText(search.trim());
   const templates = (resource.data ?? []).filter(
     (template) =>
-      (filter === 'all' || template.status === filter || (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
+      (filter === 'all' || template.status === filter ||
+        (filter === 'RETURNED' && template.workingDraft?.isOwner && template.workingDraft.status === 'RETURNED') ||
+        (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
       normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(query),
   );
   const activePage = Math.min(page, Math.max(1, Math.ceil(templates.length / PAGE_SIZE)));
@@ -237,7 +239,7 @@ export function FormLibrary() {
             {visibleTemplates.map((f) => (
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
                 {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
-                <h2 title={f.name}>{f.name}</h2>
+                <h2 title={f.name}><button type="button" className="form-preview-name" onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}>{f.name}</button></h2>
                 {(listView || f.targetUnitName || f.reviewed_at) && <span className="subtext">{[f.targetUnitName, listView && 'v' + f.version, f.reviewed_at && 'Duyệt '+new Date(f.reviewed_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})].filter(Boolean).join(' · ')}</span>}
                 {f.description && <p className="form-card-description">{f.description}</p>}
                 <div className="form-card-facts">
@@ -264,7 +266,8 @@ export function FormLibrary() {
                 {f.status === 'PENDING_REVIEW' && f.reviewer_name && (
                   <p className="form-card-note">Đang chờ: {f.reviewer_name}</p>
                 )}
-                {f.review_comment && f.status === 'RETURNED' && (
+                {f.review_comment && (f.status === 'RETURNED' ||
+                  (f.workingDraft?.isOwner && f.workingDraft.status === 'RETURNED')) && (
                   <p className="form-card-feedback">
                     <b>Góp ý</b>
                     {f.review_comment}
@@ -281,7 +284,7 @@ export function FormLibrary() {
                       {f.status === 'ACTIVE' && f.workflow_status === 'ACTIVE' && can(actor, 'REQUEST_CREATE') && (
                         <Link
                           href={'/requests/new?template=' + f.id}
-                          className="button primary small-button"
+                          className="button small-button"
                           title={f.workingDraft ? `Sử dụng phiên bản ${f.version} đang hoạt động` : undefined}
                         >
                           Sử dụng <ArrowRight size={16} aria-hidden="true" />

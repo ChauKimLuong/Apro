@@ -34,7 +34,7 @@ export const navigation = [
       },
       {
         path: '/metrics',
-        label: 'Thời hạn & điểm chậm',
+        label: 'Báo cáo thời hạn',
         icon: Timer,
         permission: 'METRICS_VIEW',
       },

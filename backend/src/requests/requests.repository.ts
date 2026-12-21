@@ -1,3 +1,4 @@
+import { StorageService } from '../common/files/storage.service';
 import {checkStorage} from './storage';
 import {policy} from '../common/workday';
 import { historyFields } from '../workflow-execution/delegation-policy';
@@ -5,7 +6,7 @@ import type { ListAuditDto } from './dto/list-audit.dto';
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import {
-  attachmentDownloadSelect,
+  attachmentFingerprintSelect,
   draftAttachmentSelection,
   matchesAttachments,
   submissionAttachmentSelection,
@@ -61,6 +62,8 @@ const requestTemplateSelect = {
           type: true,
           isRequired: true,
           fullWidth: true,
+          min: true,
+          max: true,
           sortOrder: true,
           options: true,
         },
@@ -68,6 +71,19 @@ const requestTemplateSelect = {
     },
   },
 } satisfies Prisma.FormTemplateSelect;
+
+// Capture the active assignment for each submission independently of editable fields.
+async function requesterSnapshot(tx: Prisma.TransactionClient, id: string) {
+  const { user, position, organizationalUnit } = await tx.employeeAssignment.findUniqueOrThrow({
+    where: { id },
+    select: {
+      user: { select: { fullName: true, employeeCode: true } },
+      position: { select: { name: true } },
+      organizationalUnit: { select: { name: true } },
+    },
+  });
+  return { ...user, unitName: organizationalUnit.name, positionName: position.name };
+}
 
 function requestFormData(
   template: Prisma.FormTemplateGetPayload<{
@@ -861,7 +877,8 @@ export class RequestsRepository {
         );
         if (errors.length) return { kind: 'invalid_values', errors } as const;
 
-        await checkStorage(tx,actorAssignmentId,files);
+        await checkStorage(tx, actorAssignmentId, files);
+        const storedFiles = await StorageService.storeAttachments(tx, files);
         const draft = await tx.request.create({
           data: {
             formTemplateId: template.id,
@@ -871,7 +888,7 @@ export class RequestsRepository {
             ...(files.length && {
               attachments: {
                 createMany: {
-                  data: files.map((file) => ({
+                  data: storedFiles.map((file) => ({
                     ...file,
                     uploadedByAssignmentId: actorAssignmentId,
                   })),
@@ -931,7 +948,7 @@ export class RequestsRepository {
               select: {
                 leaveDaysConfig: true,
                 fields: {
-                  select: { key: true, label: true, type: true, options: true },
+                  select: { key: true, label: true, type: true, options: true, min: true, max: true },
                 },
               },
             },
@@ -1012,6 +1029,8 @@ export class RequestsRepository {
                     label: true,
                     type: true,
                     options: true,
+                    min: true,
+                    max: true,
                     isRequired: true,
                   },
                 },
@@ -1070,6 +1089,7 @@ export class RequestsRepository {
             submittedAt,
             formData: {
               ...formData,
+              requesterSnapshot: await requesterSnapshot(tx, actorAssignmentId),
               values,
               ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
@@ -1249,7 +1269,7 @@ export class RequestsRepository {
             ) {
               const links = await tx.submissionAttachment.findMany({
                 where: { requestId: existing.id, round: 1 },
-                select: { attachment: { select: attachmentDownloadSelect } },
+                select: { attachment: { select: attachmentFingerprintSelect } },
               });
               if (
                 !matchesAttachments(
@@ -1296,7 +1316,8 @@ export class RequestsRepository {
         if (!workflow) return { kind: 'workflow_unavailable' } as const;
 
         const submittedAt = new Date();
-        await checkStorage(tx,actorAssignmentId,files);
+        await checkStorage(tx, actorAssignmentId, files);
+        const storedFiles = await StorageService.storeAttachments(tx, files);
         const request = await tx.request.create({
           data: {
             ...(input.requestId ? { id: input.requestId } : {}),
@@ -1310,12 +1331,13 @@ export class RequestsRepository {
             submittedAt,
             formData: {
               ...requestFormData(publication, values),
+              requesterSnapshot: await requesterSnapshot(tx, actorAssignmentId),
               ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
             },
             ...(files.length && {
               attachments: {
                 createMany: {
-                  data: files.map((file) => ({
+                  data: storedFiles.map((file) => ({
                     ...file,
                     uploadedByAssignmentId: actorAssignmentId,
                   })),

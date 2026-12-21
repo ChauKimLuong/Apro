@@ -388,6 +388,10 @@ export class FormTemplatesService {
         description: currentRevision.description,
         workflowReady: !!currentRevision.workflows.length,
         approvalPath: currentRevision.workflows[0]?.steps.map((s) => s.name) ?? [],
+        ...(workingDraft?.status === 'RETURNED' &&
+          workingDraft.authorAssignmentId === actorAssignmentId && {
+            reviewComment: workingDraft.reviewComment,
+          }),
         workingDraft: workingDraft && {
           version: workingDraft.version,
           status: workingDraft.status,

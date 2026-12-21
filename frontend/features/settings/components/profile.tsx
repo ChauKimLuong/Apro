@@ -5,6 +5,7 @@ import {Photo,Phone} from './account-tools';
 import { PageHeader } from '@/components/shared';
 import { useSession } from '@/features/auth/hooks/use-session';
 import AssignmentSwitcher from './assignment-switcher';
+import { assignmentLabel } from '../assignment-label';
 import '@/components/shared/directory-page.css';
 import './settings.css';
 
@@ -29,7 +30,7 @@ export function Profile() {
                 <TbUser size={20} aria-hidden="true" />
               </span>
               <div>
-                <h2 id="profile-title">Thông tin cá nhân</h2>
+                <h2 id="profile-title">Thông tin liên hệ</h2>
               </div>
             </div>
             {canSwitch && <dl className="account-profile-facts">
@@ -43,16 +44,15 @@ export function Profile() {
               </div>
             </dl>}<Phone/>
           </section>
-        </div>
-        <div className="profile-details-grid">
-          <section className="account-panel" aria-labelledby="assignments-title">
+
+          <section className="profile-work" aria-labelledby="assignments-title">
             <div className="account-section-heading">
               <span className="account-section-icon">
                 <TbBriefcase size={20} aria-hidden="true" />
               </span>
               <div>
                 <h2 id="assignments-title">{canSwitch ? 'Chuyển phân công làm việc' : 'Phân công làm việc'}</h2>
-                <p>Các vị trí đang được cấp cho tài khoản của bạn</p>
+
               </div>
             </div>
             <ul className="profile-assignments">
@@ -74,7 +74,7 @@ export function Profile() {
                   <div>
                     <strong>{assignment.positionName}</strong>
                     <span>{assignment.unitName}</span>
-                    {assignment.isPrimary && <small>Phân công chính</small>}
+                    {assignmentLabel(assignment) && <small>{assignmentLabel(assignment)}</small>}
                     {assignment.id === actor.assignmentId && (
                       <div className="tag-wrap" aria-label="Vai trò hiện tại">
                         {actor.roles.length ? actor.roles.map(role => <span key={role} className="tag">{role}</span>) : 'Chưa được cấp vai trò'}

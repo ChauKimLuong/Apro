@@ -1,0 +1,98 @@
+import { ConfigService } from '@nestjs/config';
+import { createTransport } from 'nodemailer';
+import { MailService } from './mail.service';
+import { mailSettings } from './smtp';
+
+jest.mock('nodemailer', () => ({ createTransport: jest.fn() }));
+
+const config = (values: Record<string, string>) =>
+  new ConfigService({
+    NODE_ENV: 'development',
+    JEST_WORKER_ID: '',
+    SMTP_FROM: '',
+    SMTP_PORT: '',
+    ...values,
+  });
+const remote = {
+  SMTP_HOST: 'smtp.example.com',
+  SMTP_USER: 'sender@example.com',
+  SMTP_PASS: 'dummy',
+  APP_LOGIN_URL: 'https://apro.example.com/login',
+};
+
+describe('Apro email', () => {
+  it.each([
+    ['465', true],
+    ['587', false],
+  ])('uses TLS on port %s', (port, secure) => {
+    const settings = mailSettings(config({ ...remote, SMTP_PORT: port }));
+    expect(settings.mailpit).toBe(false);
+    expect(settings.transport).toMatchObject({
+      secure,
+      requireTLS: !secure,
+      auth: { user: remote.SMTP_USER, pass: remote.SMTP_PASS },
+    });
+  });
+  it.each([
+    { SMTP_PORT: '0' },
+    { SMTP_PASS: '' },
+    { SMTP_USER: '' },
+    { SMTP_FROM: 'bad' },
+    { APP_LOGIN_URL: 'javascript:void(0)' },
+    { APP_LOGIN_URL: 'http://apro.example.com/login' },
+    { APP_LOGIN_URL: '' },
+  ])('rejects invalid SMTP settings %#', (change) => {
+    expect(() => mailSettings(config({ ...remote, ...change }))).toThrow();
+  });
+  it('forces Mailpit in Jest even when remote settings exist', () => {
+    const settings = mailSettings(config({ ...remote, JEST_WORKER_ID: '1' }));
+    expect(settings.mailpit).toBe(true);
+    expect(settings.transport).toMatchObject({ host: '127.0.0.1', port: 1025 });
+    expect(settings.transport.auth).toBeUndefined();
+  });
+  const sendMail = jest.fn();
+  beforeEach(() => {
+    sendMail.mockReset();
+    (createTransport as jest.Mock).mockReturnValue({ sendMail });
+  });
+  it('escapes employee data and includes the login link in both formats', async () => {
+    const mail = new MailService(config(remote));
+    await mail.sendEmployeeWelcome(
+      'employee@example.com',
+      '<b>A & B</b>',
+      'fake-pass',
+      24,
+    );
+    const message = sendMail.mock.calls[0][0];
+    expect(message.html).toContain('&lt;b&gt;A &amp; B&lt;/b&gt;');
+    expect(message.html).not.toContain('<b>A & B</b>');
+    for (const body of [message.text, message.html]) {
+      expect(body).toContain('fake-pass');
+      expect(body).toContain('24 giờ');
+      expect(body).toContain(remote.APP_LOGIN_URL);
+    }
+  });
+  it('preserves leading zeroes in the OTP and its expiry', async () => {
+    await new MailService(config(remote)).sendPasswordResetCode(
+      'employee@example.com',
+      '000123',
+    );
+    const message = sendMail.mock.calls[0][0];
+    for (const body of [message.text, message.html]) {
+      expect(body).toContain('000123');
+      expect(body).toContain('10 phút');
+    }
+    expect(message.subject).not.toContain('000123');
+  });
+  it('reports SMTP failure to the account service', async () => {
+    sendMail.mockRejectedValueOnce(new Error('SMTP unavailable'));
+    await expect(
+      new MailService(config(remote)).sendEmployeeWelcome(
+        'employee@example.com',
+        'A',
+        'fake-pass',
+        24,
+      ),
+    ).rejects.toThrow('SMTP unavailable');
+  });
+});

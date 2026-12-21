@@ -8,6 +8,8 @@ checks = 0
 for name in ('short', 'long', 'formal', 'business', 'band', 'geometric', 'frame', 'geometric-long', 'economy', 'economy-override', 'color-override'):
     document = pymupdf.open(root / f'{name}.pdf')
     content = '\n'.join(page.get_text() for page in document)
+    assert 'PGN-2026-00128' not in content and 'Số:' not in content, (name, 'reference should be opt-in')
+    checks += 1
     expected = 45 if name in ('long', 'geometric-long') else 3
     assert re.findall(r'HH-\d{3}', content) == [f'HH-{i:03}' for i in range(1, expected + 1)], name
     assert 'NGƯỜI NHẬN HÀNG' in content, name

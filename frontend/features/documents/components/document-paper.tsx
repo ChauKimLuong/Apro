@@ -12,6 +12,7 @@ import {
   type PrintConfig,
 } from '../types';
 import './documents.css';
+import { RequesterInfo, type RequesterInfoData } from '@/features/requests/components/requester-info';
 import { DocumentDecoration } from './document-decoration';
 import { useDocumentEconomy } from './document-appearance';
 
@@ -22,6 +23,7 @@ export function DocumentPaper({
   fields,
   values,
   request,
+  requester,
   context,
   printConfig,
   showNumber = false,
@@ -33,11 +35,18 @@ export function DocumentPaper({
   fields: Field[];
   values: Record<string, unknown>;
   request?: RequestItem;
+  requester?: RequesterInfoData;
   context?: DocumentContext;
   printConfig?: Partial<PrintConfig>;
   showNumber?: boolean;
   includeHistory?: boolean;
 }) {
+  const profile = requester ?? (request && {
+    fullName: request.requester_name,
+    employeeCode: request.requester_employee_code,
+    unitName: request.unit_name,
+    positionName: request.requester_position,
+  });
   const config = resolvePrintConfig(printConfig ?? request?.template_snapshot.print_config);
   const info = context ?? (request ? requestDocumentContext(request) : {});
   const economy = useDocumentEconomy(config.economy);
@@ -76,6 +85,7 @@ export function DocumentPaper({
           </p>
         )}
         {config.introduction && <p className="document-introduction">{config.introduction}</p>}
+        {profile && <RequesterInfo profile={profile} />}
         <div className="document-fields">
           {fields.map((field) => {
             if (field.type === 'SECTION')

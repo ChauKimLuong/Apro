@@ -2,3 +2,6 @@
 *.tsbuildinfo
 next-env.d.ts
 test-results/
+# Disposable Next.js copies created by the Playwright runners
+/apro-f0[123]-ui-*/
+/apro-qa-ui-*/

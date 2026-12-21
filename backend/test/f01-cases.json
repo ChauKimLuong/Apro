@@ -1,0 +1,551 @@
+[
+  {
+    "id": "TC-US-01-01",
+    "title": "Cấp tài khoản nhân viên hợp lệ",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-02",
+    "title": "Từ chối email đã tồn tại",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.2"
+    ]
+  },
+  {
+    "id": "TC-US-01-03",
+    "title": "Từ chối email sai định dạng",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-04",
+    "title": "Từ chối đơn vị không tồn tại",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-05",
+    "title": "Từ chối chức danh đã ngừng hoạt động",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-06",
+    "title": "Từ chối người thiếu quyền cấp tài khoản",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-07",
+    "title": "Đăng nhập lần đầu và đổi mật khẩu tạm",
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-08",
+    "title": "Kiểm tra đúng thời điểm hết hạn mật khẩu tạm",
+    "level": "Unit",
+    "type": "Biên",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-09",
+    "title": "Chặn truy cập trước khi đổi mật khẩu tạm",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.1"
+    ]
+  },
+  {
+    "id": "TC-US-01-10",
+    "title": "Khóa tài khoản đang hoạt động",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-01.2"
+    ]
+  },
+  {
+    "id": "TC-US-01-11",
+    "title": "Từ chối đăng nhập sau khi khóa",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.2"
+    ]
+  },
+  {
+    "id": "TC-US-01-12",
+    "title": "Thu hồi mọi phiên khi khóa tài khoản",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-01.2"
+    ]
+  },
+  {
+    "id": "TC-US-01-13",
+    "title": "Mở khóa và đăng nhập lại",
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-01.2"
+    ]
+  },
+  {
+    "id": "TC-US-01-14",
+    "title": "Cập nhật tài khoản không tồn tại",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-01.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-01",
+    "title": "Đăng nhập đúng thông tin và xác nhận chủ phiên",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-02",
+    "title": "Từ chối mật khẩu sai",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-03",
+    "title": "Từ chối email chưa đăng ký",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-04",
+    "title": "Không nhập email",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-05",
+    "title": "Không nhập mật khẩu",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-06",
+    "title": "Đăng xuất phiên đang hoạt động",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-07",
+    "title": "Dùng lại phiên đã đăng xuất để đọc hồ sơ",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-08",
+    "title": "Đọc hồ sơ bằng phiên đã quá hạn",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-09",
+    "title": "Kiểm tra phiên ngay trước mốc hết hạn",
+    "level": "Unit",
+    "type": "Biên",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-10",
+    "title": "Kiểm tra phiên đúng mốc hết hạn",
+    "level": "Unit",
+    "type": "Biên",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-11",
+    "title": "Chuẩn hóa chữ hoa và khoảng trắng trong email",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-12",
+    "title": "Từ chối email sai định dạng",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-13",
+    "title": "Từ chối tài khoản chưa hoạt động",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-02-14",
+    "title": "Đăng xuất một trong hai phiên cùng tài khoản",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-15",
+    "title": "Đọc hồ sơ khi không gửi cookie phiên",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-16",
+    "title": "Đăng xuất rồi mở lại trang được bảo vệ",
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-02.2"
+    ]
+  },
+  {
+    "id": "TC-US-02-17",
+    "title": "Thời hạn mặc định của phiên thông thường",
+    "level": "Unit",
+    "type": "Biên",
+    "ac": [
+      "AC-02.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-01",
+    "title": "Đổi mật khẩu và đăng nhập lại",
+    "level": "API",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-02",
+    "title": "Nhập sai mật khẩu hiện tại",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-03",
+    "title": "Dùng lại mật khẩu hiện tại",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-04",
+    "title": "Đổi mật khẩu khi chưa đăng nhập",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-05",
+    "title": "Mật khẩu mới dài 11 ký tự",
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-06",
+    "title": "Mật khẩu mới dài 12 ký tự",
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-07",
+    "title": "Mật khẩu mới dài 13 ký tự",
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-08",
+    "title": "Mật khẩu mới dài 71 byte UTF-8",
+    "level": "Unit",
+    "type": "Biên",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-09",
+    "title": "Mật khẩu mới dài 72 byte UTF-8",
+    "level": "Unit",
+    "type": "Biên",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-10",
+    "title": "Mật khẩu mới dài 73 byte UTF-8",
+    "level": "Unit",
+    "type": "Biên",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-11",
+    "title": "Thu hồi các phiên và OTP sau khi đổi",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-12",
+    "title": "Phát hiện xung đột khi lưu mật khẩu",
+    "level": "Unit",
+    "type": "Đồng thời",
+    "ac": [
+      "AC-03.1"
+    ]
+  },
+  {
+    "id": "TC-US-03-13",
+    "title": "Cấp mã khôi phục qua email",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-14",
+    "title": "Yêu cầu OTP cho email chưa đăng ký",
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-15",
+    "title": "Yêu cầu OTP cho tài khoản bị khóa",
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-16",
+    "title": "Yêu cầu gửi lại sau 59 giây",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-17",
+    "title": "Yêu cầu gửi lại sau 60 giây",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-18",
+    "title": "Khôi phục mật khẩu từ giao diện",
+    "level": "E2E/UI",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-19",
+    "title": "Từ chối OTP sai định dạng",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-20",
+    "title": "Nhập sai một mã đủ 6 chữ số",
+    "level": "Integration",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-21",
+    "title": "Dùng OTP đúng sau 4 lần sai",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-22",
+    "title": "Vô hiệu hóa mã sau lần sai thứ năm",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-23",
+    "title": "Hiệu lực OTP tại T + 10 phút − 1 ms",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-24",
+    "title": "Hiệu lực OTP tại T + 10 phút",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-25",
+    "title": "Hiệu lực OTP tại T + 10 phút + 1 ms",
+    "level": "Integration",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-26",
+    "title": "Không cho dùng lại OTP đã khôi phục",
+    "level": "API",
+    "type": "Không hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-27",
+    "title": "Thu hồi mọi phiên sau khi khôi phục",
+    "level": "Integration",
+    "type": "Hợp lệ",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-28",
+    "title": "Giới hạn yêu cầu cấp OTP trong 60 giây",
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-29",
+    "title": "Mật khẩu khôi phục ngắn hơn 12 ký tự",
+    "level": "API",
+    "type": "Biên",
+    "ac": [
+      "AC-03.2"
+    ]
+  },
+  {
+    "id": "TC-US-03-30",
+    "title": "Hai yêu cầu đồng thời dùng cùng OTP",
+    "level": "Integration",
+    "type": "Đồng thời",
+    "ac": [
+      "AC-03.2"
+    ]
+  }
+]

@@ -145,7 +145,7 @@ export function buildWorkflowGraph(
         ...base,
         kind: 'condition',
         title: `Điều kiện bước ${index + 1}`,
-        subtitle: workflowStepName(s.name) + (s.when.mode === 'ALL' ? ' · AND' : ' · OR'),
+        subtitle: workflowStepName(s.name) + (s.when.conditions.length < 2 ? '' : s.when.mode === 'ALL' ? ' · Đồng thời thỏa tất cả' : ' · Thỏa ít nhất một'),
         lines: s.when.conditions
           .slice(0, 2)
           .map((r) => conditionTitle(r, fields))
@@ -166,7 +166,7 @@ export function buildWorkflowGraph(
           ...base,
           kind: 'skip',
           title: `Bỏ qua bước ${index + 1}`,
-          subtitle: 'Tiếp tục bước kế tiếp',
+          subtitle: index + 1 < definition.steps.length ? 'Đến bước ' + (index + 2) : 'Đến cuối quy trình',
           selected: false,
           state: result && !result.condition.matched ? 'matched' : undefined,
         },
@@ -197,8 +197,8 @@ export function buildWorkflowGraph(
       policy: parallel
         ? `${s.mode} · Duyệt song song`
         : s.mode === 'ALL'
-          ? 'ALL · Tất cả đồng ý'
-          : 'ANY · Một đồng ý',
+          ? 'Tất cả cùng duyệt'
+          : 'Một người duyệt là đủ',
       sla: s.sla
         ? `${s.sla.minutes >= 60 ? (s.sla.minutes / 60).toLocaleString('vi-VN') + ' giờ' : s.sla.minutes + ' phút'} · nhắc trước ${s.sla.remindBeforeMinutes} phút`
         : undefined,

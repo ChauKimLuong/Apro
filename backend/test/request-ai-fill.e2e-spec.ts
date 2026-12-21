@@ -193,6 +193,27 @@ describe('AI request fill (e2e)', () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps all four empty employee fields out of the prompt and rejects invented values', async () => {
+    const identity = ['Họ và tên', 'Mã nhân viên', 'Phòng ban', 'Chức danh'].map(
+      (label, i) => ({ ...revision.fields[0], type: 'TEXT', key: 'custom_' + i, label, isRequired: true }),
+    );
+    activeRevision = { ...revision, fields: [...revision.fields, ...identity] };
+    generate.mockResolvedValueOnce({
+      status: 'draft',
+      suggestions: [
+        { fieldKey: 'item', value: 'máy chiếu' },
+        ...identity.map(({ key }) => ({ fieldKey: key, value: 'Không hợp lệ' })),
+      ],
+    });
+    const response = await post()
+      .send({ ...body, values: Object.fromEntries(identity.map(({ key }) => [key, ''])) })
+      .expect(200);
+    expect(response.body.data.suggestions).toEqual({ item: 'máy chiếu' });
+    expect(generate.mock.calls[0][1].editableFields).toEqual(
+      revision.fields.filter(({ key }) => key !== 'requester_name'),
+    );
+  });
+
   it('filters out filled, identity, and unknown fields and preserves false', async () => {
     generate.mockResolvedValueOnce({
       status: 'draft',
@@ -215,6 +236,7 @@ describe('AI request fill (e2e)', () => {
         },
       });
     expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({ assignment: actorAssignment, feature: 'fill' }),
       {
         formName: revision.name,
         message: body.message,
@@ -260,6 +282,7 @@ describe('AI request fill (e2e)', () => {
         },
       });
     expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({ assignment: actorAssignment, feature: 'fill' }),
       {
         formName: revision.name,
         message: body.message,
@@ -308,6 +331,7 @@ describe('AI request fill (e2e)', () => {
           },
         });
       expect(generate).toHaveBeenCalledWith(
+        expect.objectContaining({ assignment: actorAssignment, feature: 'fill' }),
         expect.objectContaining({
           dateContext: {
             today: '2027-01-01',
@@ -576,6 +600,7 @@ describe('AI request fill (e2e)', () => {
           },
         });
       expect(generate).toHaveBeenCalledWith(
+        expect.objectContaining({ assignment: actorAssignment, feature: 'fill' }),
         {
           formName: revision.name,
           message: body.message,

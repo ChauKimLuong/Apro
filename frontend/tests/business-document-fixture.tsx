@@ -17,6 +17,7 @@ export function BusinessDocument({
     <DocumentPaper
       name={sample.name}
       code={`BM-${kind.toUpperCase()}-01`}
+      showNumber
       fields={sample.fields}
       values={sample.values}
       printConfig={{ ...sample.printConfig, economy }}

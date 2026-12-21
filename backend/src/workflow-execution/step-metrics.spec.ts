@@ -10,6 +10,9 @@ describe('step SLA report', () => {
     step: { id: 'step', name: 'Review', slaMinutes: 60 },
     request: {
       requesterAssignmentId: 'owner',
+      status: 'APPROVED',
+      submittedAt: start,
+      decidedAt: after(120),
       templateRevision: { name: 'Form' },
     },
   };
@@ -29,6 +32,9 @@ describe('step SLA report', () => {
       after(120),
     );
     expect(data.summary).toEqual({
+      requests: 1,
+      byStatus: { APPROVED: 1 },
+      avg_request_minutes: 120,
       steps: 4,
       active: 1,
       breached: 2,
@@ -49,6 +55,17 @@ describe('step SLA report', () => {
       canOpen: false,
     });
   });
+  it('weights each decided request once and excludes pending durations', () => {
+    const run = { ...row, completedAt: after(60) };
+    const data = summarizeRuns([
+      run, { ...run, id: 'second' },
+      { ...run, requestId: 'b', request: { ...row.request, status: 'REJECTED', decidedAt: after(30) } },
+      { ...run, requestId: 'c', completedAt: null, request: { ...row.request, status: 'PENDING', decidedAt: null } },
+    ], 'viewer', after(130));
+    expect(data.summary).toMatchObject({
+      requests: 3, byStatus: { APPROVED: 1, REJECTED: 1, PENDING: 1 }, avg_request_minutes: 75,
+    });
+  });
   it('uses nearest rank for p95', () => {
     const rows = Array.from({ length: 20 }, (_, i) => ({
       ...row,
@@ -61,7 +78,7 @@ describe('step SLA report', () => {
   });
   it('keeps an empty period empty', () => {
     expect(summarizeRuns([], 'owner', start)).toMatchObject({
-      summary: { steps: 0, sla_completed: 0 },
+      summary: { steps: 0, sla_completed: 0, requests: 0, byStatus: {}, avg_request_minutes: null },
       bottlenecks: [],
       pending: [],
     });

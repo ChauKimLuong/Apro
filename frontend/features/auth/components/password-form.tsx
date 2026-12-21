@@ -262,6 +262,7 @@ export function PasswordForm({ temporary = false }: { temporary?: boolean }) {
 
       {!temporary && !done && (
         <p className="auth-switch">
+          {!sent && <span>Nhập email công việc đã được cấp tài khoản. </span>}
           <Link href="/login">Quay lại đăng nhập</Link>
         </p>
       )}
