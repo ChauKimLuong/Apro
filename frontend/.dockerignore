@@ -1,6 +1,27 @@
+# Dependencies
 node_modules
+
+# Build outputs and cache
 .next
 dist
-src
 *.tsbuildinfo
-public/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Test reports
+coverage
+test-results
+playwright-report
+
+# Development tools
+.git
+.vscode
+.idea
+*.log
+
+# Separate preview applications
+orva-preview/
+auth-playground/

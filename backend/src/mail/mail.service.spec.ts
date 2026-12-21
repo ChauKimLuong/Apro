@@ -21,6 +21,32 @@ const remote = {
 };
 
 describe('Apro email', () => {
+  const sandbox = {
+    APRO_DOCKER_MAILPIT: '1',
+    SMTP_HOST: 'mailpit',
+    SMTP_PORT: '1025',
+    SMTP_USER: '',
+    SMTP_PASS: '',
+    APP_LOGIN_URL: 'http://localhost:3101/login',
+  };
+  it('allows unauthenticated SMTP for the explicit Docker Mailpit service', () => {
+    const settings = mailSettings(config(sandbox));
+    expect(settings.mailpit).toBe(true);
+    expect(settings.transport).toMatchObject({
+      host: 'mailpit',
+      port: 1025,
+      requireTLS: false,
+    });
+    expect(settings.loginUrl).toBe(sandbox.APP_LOGIN_URL);
+  });
+  it.each([
+    { APRO_DOCKER_MAILPIT: '0' },
+    { SMTP_HOST: 'smtp.example.com' },
+    { SMTP_PORT: '587' },
+    { SMTP_USER: 'sender', SMTP_PASS: 'dummy' },
+  ])('rejects unsafe Docker Mailpit settings %#', (change) => {
+    expect(() => mailSettings(config({ ...sandbox, ...change }))).toThrow();
+  });
   it.each([
     ['465', true],
     ['587', false],

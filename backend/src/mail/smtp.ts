@@ -8,7 +8,12 @@ export function mailSettings(config: ConfigService) {
   // Never let credentials or a remote host from .env reach a test run.
   const test = get('NODE_ENV') === 'test' || !!get('JEST_WORKER_ID');
   const host = test ? '127.0.0.1' : get('SMTP_HOST') || '127.0.0.1';
-  const local = loopback.has(host);
+  const dockerMailpit = !test && get('APRO_DOCKER_MAILPIT') === '1';
+  if (dockerMailpit && (host !== 'mailpit' || get('SMTP_PORT') !== '1025' ||
+      get('SMTP_USER') || get('SMTP_PASS'))) {
+    throw new Error('Docker Mailpit chỉ dùng mailpit:1025 và không dùng tài khoản SMTP.');
+  }
+  const local = loopback.has(host) || dockerMailpit;
   const port = test ? 1025 : Number(get('SMTP_PORT') || (local ? 1025 : 587));
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('SMTP_PORT phải nằm trong khoảng 1–65535.');
