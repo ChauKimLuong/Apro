@@ -30,7 +30,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx --no-install prisma generate
-          npm test -- --runInBand --runTestsByPath src/mail/mail.service.spec.ts
+          node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --runTestsByPath src/mail/mail.service.spec.ts
   publish:
     needs: [regression, preflight]
     runs-on: ubuntu-24.04
