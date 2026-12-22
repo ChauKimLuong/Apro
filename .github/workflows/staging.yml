@@ -83,7 +83,9 @@ jobs:
       - name: Check approved rollback tag and schema compatibility
         run: bash .github/scripts/approved-release.sh
       - name: Test registry retries and deployment safeguards
-        run: bash .github/scripts/test-publish.sh
+        run: |
+          bash .github/scripts/test-publish.sh
+          bash .github/scripts/test-staging.sh
       - name: Require a reviewed database upgrade for schema changes
         run: |
           test "$(git rev-parse HEAD:backend/prisma/migrations)" = a6616971f81277f333208f91fc95a4b2fe629b2f
@@ -193,15 +195,26 @@ jobs:
           API_IMAGE: ${{ needs.publish.outputs.backend }}
           WEB_IMAGE: ${{ needs.publish.outputs.frontend }}
         run: |
-          bash .github/scripts/deploy-pinned.sh
+          evidence="$RUNNER_TEMP/apro-release.txt"
+          trap 'printf "deploy_exit=%s\n" "$?" >> "$evidence"' EXIT
+          printf 'run=%s attempt=%s sha=%s commit=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$COMMITTED_AT" > "$evidence"
+          printf 'api=%s\nweb=%s\n' "$API_IMAGE" "$WEB_IMAGE" >> "$evidence"
+          STAGING_EVIDENCE="$evidence" bash .github/scripts/deploy-pinned.sh
           verified=$(date -u +%s)
-          printf 'Staging healthy at %s UTC for %s\n' "$(date -u -d "@$verified" '+%F %T')" "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'Staging healthy at %s UTC for %s\n' "$(date -u -d "@$verified" '+%F %T')" "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY" "$evidence"
           if start=$(date -u -d "$COMMITTED_AT" +%s) && [[ -n "$COMMITTED_AT" && $verified -ge $start ]]; then
             seconds=$((verified - start))
-            echo "Commit to healthy staging: $seconds seconds" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Commit to healthy staging: $seconds seconds" | tee -a "$GITHUB_STEP_SUMMARY" "$evidence"
             if (( seconds > 900 )); then
               echo "::warning::Commit to staging exceeded 15 minutes"
             fi
           else
             echo "::warning::Missing or inconsistent commit timestamp"
           fi
+      - name: Archive staging health evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: staging-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/apro-release.txt
+          if-no-files-found: error
