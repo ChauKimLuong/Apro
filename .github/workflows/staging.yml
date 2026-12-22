@@ -79,6 +79,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check approved rollback tag and schema compatibility
+        run: bash .github/scripts/approved-release.sh
       - name: Test registry retries and deployment safeguards
         run: bash .github/scripts/test-publish.sh
       - name: Require a reviewed database upgrade for schema changes
@@ -144,10 +147,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/publish-staging.sh
+  rollback-check:
+    name: 06 - Isolated Rollback Check
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test recovery with a disposable Postgres marker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_IMAGE: ${{ needs.publish.outputs.backend }}
+          WEB_IMAGE: ${{ needs.publish.outputs.frontend }}
+        run: bash .github/scripts/drill-rollback.sh
   deploy:
     name: 06 - Deploy to Staging
     if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
-    needs: publish
+    needs: [publish, rollback-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
@@ -157,8 +179,12 @@ jobs:
       packages: read
       contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Deploy pinned images to staging
         env:
+          RELEASE_SHA: ${{ github.sha }}
           COMMITTED_AT: ${{ github.event.head_commit.timestamp }}
           SSH_KEY: ${{ secrets.DEPLOY_KEY }}
           HOST: ${{ secrets.DEPLOY_HOST }}
@@ -167,18 +193,7 @@ jobs:
           API_IMAGE: ${{ needs.publish.outputs.backend }}
           WEB_IMAGE: ${{ needs.publish.outputs.frontend }}
         run: |
-          set -euo pipefail
-          umask 077
-          dir=$(mktemp -d)
-          trap 'rm -rf "$dir"' EXIT
-          printf '%s\n' "$SSH_KEY" > "$dir/key"
-          printf '%s\n' "$HOST_KEY" > "$dir/known_hosts"
-          printf '%s\n' "$GITHUB_SHA" "$API_IMAGE" "$WEB_IMAGE" "$GITHUB_ACTOR" "$REGISTRY_TOKEN" |
-            ssh -T -i "$dir/key" -p 26266 -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
-            -o ConnectTimeout=20 -o ServerAliveInterval=15 "aprodeploy@$HOST" release
-          curl --retry 4 --fail --silent --show-error https://staging.aproapro.cv/api/health/db | jq -e '.status == "ok"'
-          curl -fsS -o /dev/null https://staging.aproapro.cv/login
+          bash .github/scripts/deploy-pinned.sh
           verified=$(date -u +%s)
           printf 'Staging healthy at %s UTC for %s\n' "$(date -u -d "@$verified" '+%F %T')" "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
           if start=$(date -u -d "$COMMITTED_AT" +%s) && [[ -n "$COMMITTED_AT" && $verified -ge $start ]]; then
