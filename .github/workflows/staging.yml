@@ -218,3 +218,24 @@ jobs:
           name: staging-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/apro-release.txt
           if-no-files-found: error
+  report:
+    name: Operations report
+    if: always()
+    needs: [build, lint, regression, preflight, security, publish, rollback-check, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Summarize this attempt
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/report.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: metrics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: metrics.json
+          if-no-files-found: error
