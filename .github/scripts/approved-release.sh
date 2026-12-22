@@ -14,4 +14,5 @@ if ! git diff --quiet "$revision" HEAD -- backend/prisma backend/prisma.config.t
   echo 'Rollback blocked: review database compatibility and refresh the approved release.' >&2
   exit 1
 fi
+python3 .github/scripts/compatibility.py
 echo "Approved rollback $version $revision"

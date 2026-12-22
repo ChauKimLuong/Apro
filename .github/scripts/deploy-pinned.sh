@@ -10,4 +10,5 @@ printf '%s\n' "$RELEASE_SHA" "$API_IMAGE" "$WEB_IMAGE" "$GITHUB_ACTOR" "$REGISTR
   -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
   -o ConnectTimeout=20 -o ServerAliveInterval=15 "aprodeploy@$HOST" release
 bash .github/scripts/check-staging.sh
+python3 .github/scripts/smoke.py | tee -a "${STAGING_EVIDENCE:-/dev/null}"
 echo "Verified staging revision $RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"
