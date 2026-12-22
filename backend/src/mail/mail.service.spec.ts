@@ -5,7 +5,7 @@ import { mailSettings } from './smtp';
 
 jest.mock('nodemailer', () => ({ createTransport: jest.fn() }));
 
-const config = (values: Record<string, string>) =>
+const config = (values: Record<string, string | undefined>) =>
   new ConfigService({
     NODE_ENV: 'development',
     JEST_WORKER_ID: '',
@@ -76,7 +76,10 @@ describe('Apro email', () => {
     expect(settings.transport).toMatchObject({ host: '127.0.0.1', port: 1025 });
     expect(settings.transport.auth).toBeUndefined();
   });
-  const sendMail = jest.fn();
+  const sendMail = jest.fn<
+    Promise<unknown>,
+    [{ text: string; html: string; subject: string }]
+  >();
   beforeEach(() => {
     sendMail.mockReset();
     (createTransport as jest.Mock).mockReturnValue({ sendMail });

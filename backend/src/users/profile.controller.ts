@@ -363,8 +363,8 @@ export class ProfileController {
         });
         return { updated: true };
       })
-      .catch((e) => {
-        if (e.code === 'P2002')
+      .catch((e: unknown) => {
+        if (e && typeof e === 'object' && 'code' in e && e.code === 'P2002')
           throw new ConflictException('Email này đã được sử dụng.');
         throw e;
       });

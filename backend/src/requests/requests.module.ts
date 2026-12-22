@@ -21,7 +21,11 @@ import { RequestAiFillService } from './ai/request-ai-fill.service';
     GeminiAiModule,
     WorkflowExecutionModule,
   ],
-  controllers: [CommentsController, RequestsController, RequestAttachmentsController],
+  controllers: [
+    CommentsController,
+    RequestsController,
+    RequestAttachmentsController,
+  ],
   providers: [
     RequestsService,
     RequestAiFillService,

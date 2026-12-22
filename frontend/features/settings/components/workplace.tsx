@@ -87,7 +87,7 @@ function Editor() {
                   return;
                 }
                 setDateError('');
-                setCalendar({ ...days, [k]: [...days[k], day].sort() });
+                setCalendar({ ...days, [k]: [...days[k], day].sort((a, b) => a.localeCompare(b)) });
               }}
             />
             <div className="day-chips">

@@ -22,7 +22,7 @@ function availableTimes(min: string, selected: string) {
       String(Math.floor(next / 60)).padStart(2, '0') + ':' + String(next % 60).padStart(2, '0'),
     );
   }
-  return [...options].sort();
+  return [...options].sort((a, b) => a.localeCompare(b));
 }
 
 function civilDate(year: number, month: number, day: number) {

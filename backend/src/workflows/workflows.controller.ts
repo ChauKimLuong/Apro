@@ -87,11 +87,21 @@ export class WorkflowsController {
   }
 
   @Post(':templateId/preview')
- preview(@Param('templateId',workflowIdPipe) id:string,@Body() body:SimulateWorkflowDto,@Req() req:AuthenticatedRequest){
- const actor=readActorAssignmentId(req);
- return this.workflows.simulate(id,{values:body.values,requesterAssignmentId:actor},req.authUser.id,actor,true);
- }
- @Post(':workflowId/simulate')
+  preview(
+    @Param('templateId', workflowIdPipe) id: string,
+    @Body() body: SimulateWorkflowDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const actor = readActorAssignmentId(req);
+    return this.workflows.simulate(
+      id,
+      { values: body.values, requesterAssignmentId: actor },
+      req.authUser.id,
+      actor,
+      true,
+    );
+  }
+  @Post(':workflowId/simulate')
   @Header('Cache-Control', 'no-store')
   simulate(
     @Param('workflowId', workflowIdPipe) id: string,

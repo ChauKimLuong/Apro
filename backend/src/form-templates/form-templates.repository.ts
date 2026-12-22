@@ -64,7 +64,9 @@ const revisionSummary = {
   description: true,
   workflows: {
     ...workflowAvailability,
-    select: { steps: { orderBy: { stepIndex: 'asc' }, take: 2, select: { name: true } } },
+    select: {
+      steps: { orderBy: { stepIndex: 'asc' }, take: 2, select: { name: true } },
+    },
   },
   _count: { select: { fields: true } },
 } as const;
@@ -222,7 +224,12 @@ export class FormTemplatesRepository {
             status: true,
             currentRevision: { select: revisionSummary },
             workingDraft: {
-              select: { version: true, status: true, authorAssignmentId: true, reviewComment: true },
+              select: {
+                version: true,
+                status: true,
+                authorAssignmentId: true,
+                reviewComment: true,
+              },
             },
           },
         });
@@ -768,10 +775,12 @@ export class FormTemplatesRepository {
                 ...revisionDetailSelect,
                 workflows: {
                   ...workflowAvailability,
-                  select: { steps: {
-                    orderBy: { stepIndex: 'asc' },
-                    select: { name: true, conditions: true },
-                  } },
+                  select: {
+                    steps: {
+                      orderBy: { stepIndex: 'asc' },
+                      select: { name: true, conditions: true },
+                    },
+                  },
                 },
               },
             },

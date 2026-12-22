@@ -57,7 +57,13 @@ export class GeminiStructuredClient {
     const model =
       this.config.get<string>('GEMINI_FORM_MODEL')?.trim() ||
       'gemini-3.5-flash-lite';
-    const ticket = await this.meter.reserve(caller, model,Buffer.byteLength(JSON.stringify({instructions,context,responseJsonSchema}))+256);
+    const ticket = await this.meter.reserve(
+      caller,
+      model,
+      Buffer.byteLength(
+        JSON.stringify({ instructions, context, responseJsonSchema }),
+      ) + 256,
+    );
     const started = Date.now();
     let usage: Usage | undefined;
     let status = 'ERROR';

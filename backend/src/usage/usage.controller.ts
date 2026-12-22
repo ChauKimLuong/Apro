@@ -19,7 +19,11 @@ import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import type { AuthenticatedRequest } from '../auth/auth-session';
 import { AiMeter, type AiReportPeriod } from '../common/ai/ai-meter';
 
-function aiReportPeriod(days: string, start: string, end: string): AiReportPeriod {
+function aiReportPeriod(
+  days: string,
+  start: string,
+  end: string,
+): AiReportPeriod {
   if (start === '' && end === '') {
     if (!['1', '7', '30', '90'].includes(days)) throw new BadRequestException();
     return Number(days);
@@ -30,7 +34,11 @@ function aiReportPeriod(days: string, start: string, end: string): AiReportPerio
       throw new BadRequestException('Chọn đủ ngày bắt đầu và ngày kết thúc.');
     }
     const utc = new Date(date);
-    if (!Number.isFinite(+utc) || utc.toISOString().slice(0, 10) !== date || date.startsWith('0000')) {
+    if (
+      !Number.isFinite(+utc) ||
+      utc.toISOString().slice(0, 10) !== date ||
+      date.startsWith('0000')
+    ) {
       throw new BadRequestException('Ngày không hợp lệ.');
     }
   }
@@ -133,7 +141,7 @@ export class UsageController {
         throw new BadRequestException('Ngày không hợp lệ');
     if (start && end && end < start)
       throw new BadRequestException('Kiểm tra lại khoảng ngày.');
-    const data = (await this.db.$queryRaw`
+    const data = await this.db.$queryRaw<{ report: unknown }[]>`
  WITH records AS (
  SELECT q.form_template_id,q.template_version,q.status,a.user_id,s.submitted_at AS sent,q.decided_at
  FROM requests q JOIN request_submissions s ON s.request_id=q.id AND s.round=1
@@ -166,7 +174,7 @@ export class UsageController {
    ORDER BY r.form_template_id, r.version DESC
  ) d),
  'trend',(SELECT coalesce(json_agg(d),'[]') FROM (SELECT to_char(sent AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM') AS month,count(*) AS uses FROM records JOIN stats ON stats.id=records.form_template_id GROUP BY 1 ORDER BY 1)d)
- ) AS report`) as { report: unknown }[];
+ ) AS report`;
     return {
       report: data[0].report,
       units: await this.db.organizationalUnit.findMany({
@@ -185,12 +193,12 @@ export class UsageController {
     @Query('summary') summary = '',
   ) {
     await this.admin(r, 'AI_MANAGE');
-    if (
-      !/^\d{1,6}$/.test(page) ||
-      +page < 1
-    )
-      throw new BadRequestException();
-    return this.meter.report(aiReportPeriod(days, start, end), +page, summary !== '1');
+    if (!/^\d{1,6}$/.test(page) || +page < 1) throw new BadRequestException();
+    return this.meter.report(
+      aiReportPeriod(days, start, end),
+      +page,
+      summary !== '1',
+    );
   }
 
   @Get('ai/logs')
@@ -206,12 +214,31 @@ export class UsageController {
   ) {
     await this.admin(r, 'AI_MANAGE');
     if (
-      !/^\d{1,6}$/.test(page) || +page < 1 ||
+      !/^\d{1,6}$/.test(page) ||
+      +page < 1 ||
       !['', 'form', 'fill'].includes(feature) ||
-      !['', 'OK', 'ERROR', 'INVALID', 'LIMIT', 'DISABLED', 'PENDING', 'BLOCKED', 'TIMEOUT'].includes(status) ||
-      typeof q !== 'string' || q.length > 120
-    ) throw new BadRequestException();
-    return this.meter.logs(aiReportPeriod(days, start, end), +page, feature, status, q.trim());
+      ![
+        '',
+        'OK',
+        'ERROR',
+        'INVALID',
+        'LIMIT',
+        'DISABLED',
+        'PENDING',
+        'BLOCKED',
+        'TIMEOUT',
+      ].includes(status) ||
+      typeof q !== 'string' ||
+      q.length > 120
+    )
+      throw new BadRequestException();
+    return this.meter.logs(
+      aiReportPeriod(days, start, end),
+      +page,
+      feature,
+      status,
+      q.trim(),
+    );
   }
   @Post('ai')
   async save(@Req() r: AuthenticatedRequest, @Body() body: unknown) {
