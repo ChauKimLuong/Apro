@@ -14,6 +14,11 @@ from watch import check, notice
 
 
 class Operations(unittest.TestCase):
+    def test_summary_encoding(self):
+        source = Path(__file__).with_name('report.py').read_text(encoding='utf-8')
+        self.assertIn('Tác vụ | Kết quả', source)
+        self.assertIn('Xem các tác vụ', source)
+
     def test_pr_and_deploy(self):
         needs = {n: {'result': 'success'} for n in ['build','lint','regression','preflight','security']}
         self.assertTrue(summarize(needs, 'pull_request')['passed'])
