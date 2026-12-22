@@ -79,6 +79,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Test registry retries and deployment safeguards
+        run: bash .github/scripts/test-publish.sh
       - name: Require a reviewed database upgrade for schema changes
         run: |
           test "$(git rev-parse HEAD:backend/prisma/migrations)" = a6616971f81277f333208f91fc95a4b2fe629b2f
@@ -137,26 +139,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build runtime images and publish by commit
+      - name: Build, publish and read back both runtime images
         id: push
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          export DOCKER_CONFIG="$(mktemp -d)"
-          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for service in backend frontend; do
-            image="ghcr.io/chaukimluong/apro-$service"
-            docker buildx build --push --platform linux/amd64 --target runtime \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --metadata-file "$RUNNER_TEMP/$service.json" -t "$image:$GITHUB_SHA" "$service"
-            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/$service.json")
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-            echo "$service=$digest" >> "$GITHUB_OUTPUT"
-            echo "- $image@$digest" >> "$GITHUB_STEP_SUMMARY"
-          done
+        run: bash .github/scripts/publish-staging.sh
   deploy:
     name: 06 - Deploy to Staging
     if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
