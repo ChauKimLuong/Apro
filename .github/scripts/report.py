@@ -21,10 +21,10 @@ if __name__ == '__main__':
                 event=env['GITHUB_EVENT_NAME'], sha=env['GITHUB_SHA'])
     message = notice(data)
     if message:
-        print(f"::error title=Apro staging · {data['run']}::{message}. Xem các tác vụ của lần chạy này.")
+        print(f"::error title=Apro staging Â· {data['run']}::{message}. Xem cÃ¡c tÃ¡c vá»¥ cá»§a láº§n cháº¡y nÃ y.")
     Path('metrics.json').write_text(json.dumps(data, indent=2))
     with open(env['GITHUB_STEP_SUMMARY'], 'a') as out:
-        print('## Apro Â·', data['run'], 'Â·', data['sha'][:7], file=out)
-        print('TÃ¡c vá»¥ | Káº¿t quáº£\n---|---', file=out)
+        print('## Apro Ã‚Â·', data['run'], 'Ã‚Â·', data['sha'][:7], file=out)
+        print('TÃƒÂ¡c vÃ¡Â»Â¥ | KÃ¡ÂºÂ¿t quÃ¡ÂºÂ£\n---|---', file=out)
         for job, result in data['jobs'].items():
             print(job, '|', result, file=out)

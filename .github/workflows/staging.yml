@@ -86,6 +86,7 @@ jobs:
         run: |
           bash .github/scripts/test-publish.sh
           bash .github/scripts/test-staging.sh
+          python3 -B .github/scripts/test_ops.py
       - name: Require a reviewed database upgrade for schema changes
         run: |
           test "$(git rev-parse HEAD:backend/prisma/migrations)" = a6616971f81277f333208f91fc95a4b2fe629b2f
