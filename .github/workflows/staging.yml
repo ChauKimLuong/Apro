@@ -80,6 +80,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Exercise post-deploy fallback decisions
+        run: bash .github/scripts/test-guard.sh
       - name: Check approved rollback tag and schema compatibility
         run: bash .github/scripts/approved-release.sh
       - name: Test registry retries and deployment safeguards
@@ -185,8 +187,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Deploy pinned images to staging
         env:
+          AUTO_RESTORE: staging
           RELEASE_SHA: ${{ github.sha }}
           COMMITTED_AT: ${{ github.event.head_commit.timestamp }}
           SSH_KEY: ${{ secrets.DEPLOY_KEY }}
