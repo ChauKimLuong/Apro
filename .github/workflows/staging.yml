@@ -95,6 +95,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+      - name: Verify database monitoring output
+        run: python3 -B .github/scripts/test_pg_metrics.py
       - name: Test mail isolation
         working-directory: backend
         run: |
