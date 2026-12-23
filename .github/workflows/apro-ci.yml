@@ -15,6 +15,25 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
+  api-latency:
+    name: k6 isolated API checks
+    if: github.base_ref == 'staging' || github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build current API for an internal Docker network
+        run: docker build --target runtime -t apro-k6:ci backend
+      - name: Verify database and anonymous session latency
+        run: bash .github/scripts/k6-isolated.sh apro-k6:ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: k6-${{ github.run_id }}-${{ github.run_attempt }}
+          path: k6-report.txt
+          if-no-files-found: error
   regression:
     name: Test ${{ matrix.suite }}
     runs-on: ubuntu-24.04
