@@ -32,6 +32,7 @@ for service in backend frontend; do
     --label "org.opencontainers.image.revision=$GITHUB_SHA" \
     -t "$tag" "$service"
   docker save -o "$archive" "$tag"
+  if [[ -n "${SCAN_PATH:-}" ]]; then bash .github/scripts/scan-image.sh "$service" "$archive"; fi
   registry_copy "$service" upload --digestfile "$work/$service.digest" \
     "docker-archive:$archive" "docker://$tag"
   digest=$(<"$work/$service.digest")
