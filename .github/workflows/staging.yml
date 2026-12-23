@@ -145,11 +145,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Prepare pinned Trivy vulnerability database
+        run: |
+          docker run --rm -v apro-scan-db:/root/.cache/trivy \
+            aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
+            image --download-db-only --no-progress
       - name: Build, publish and read back both runtime images
         id: push
         env:
+          SCAN_PATH: ${{ runner.temp }}/runtime-scan
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/publish-staging.sh
+      - name: Archive runtime vulnerability reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: runtime-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-scan/*.json
+          if-no-files-found: error
   rollback-check:
     name: 06 - Isolated Rollback Check
     needs: publish
