@@ -2,14 +2,36 @@ import subprocess as sp, pathlib, time, datetime as dt, json, re, hashlib, secre
 from pathlib import Path
 
 now=lambda:dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).isoformat(timespec='milliseconds')
+class RestoreError(RuntimeError):
+    """Only constant operation codes are safe to persist."""
+
+
+def wait_engine(attempts=12):
+    for attempt in range(1, attempts+1):
+        try:
+            probe = sp.run(['docker','info','--format','{{.OSType}}'],
+                           capture_output=True, timeout=5)
+            if probe.returncode == 0 and probe.stdout.strip() == b'linux':
+                return attempt
+        except sp.TimeoutExpired:
+            pass
+        if attempt < attempts:
+            time.sleep(5)
+    raise RestoreError('engine_unavailable')
+
+
 def need(v,msg):
-    if not v: raise RuntimeError(msg)
+    if not v: raise RestoreError(msg)
+
+
 def call(args,inp=None):
-    p=sp.run(args,input=inp,stdout=sp.PIPE,stderr=sp.PIPE,timeout=120)
+    op = 'docker' if args[0] == 'docker' else 'decrypt'
+    try:
+        p=sp.run(args,input=inp,stdout=sp.PIPE,stderr=sp.PIPE,timeout=120)
+    except sp.TimeoutExpired:
+        raise RestoreError(op + '_timeout') from None
     if p.returncode:
-        err=p.stderr.decode(errors='replace')
-        print('Failure:',args[0],p.returncode,[(x,err.count(x)) for x in ['FATAL','ERROR','permission denied','not found','could not','invalid','failed','no identity matched'] if x in err])
-        raise RuntimeError('step failed')
+        raise RestoreError(f'{op}_exit_{p.returncode}')
     return p.stdout
 def tick():return time.perf_counter()
 def duration(start):return round((tick()-start)*1000,2)
@@ -25,8 +47,10 @@ def run(raw):
     digest=hashlib.sha256(raw).hexdigest()
     result={'start':now(),'bytes':len(raw),'sha256':digest}
     start=tick()
-    stage='start'
+    stage='docker_ready'
     try:
+        result['engine_attempts']=wait_engine()
+        stage='start'
         container_id=call(['docker','run','--rm','-d','--network','none','--log-driver','none','--memory','768m','--cpus','2','--tmpfs','/var/lib/postgresql/data:rw,size=384m','--tmpfs','/tmp:rw,size=64m,mode=1777','-e','POSTGRES_DB=apro_restore','-e','POSTGRES_PASSWORD='+secrets.token_hex(24),image,'-c','listen_addresses=','-c','log_statement=none']).decode().strip()
         need(re.fullmatch('[0-9a-f]{64}',container_id),'id')
         inspect=json.loads(call(['docker','inspect',container_id]))[0]
@@ -35,7 +59,7 @@ def run(raw):
         for _ in range(150):
             if docker('sh','-c','if [ "$(cat /proc/1/comm)" = postgres ] && pg_isready -q -d apro_restore -U postgres; then echo ready; fi').strip()==b'ready':break
             time.sleep(.15)
-        else: raise RuntimeError('timeout')
+        else: raise RestoreError('postgres_timeout')
         need(sql("SELECT current_database(), (SELECT count(*) FROM pg_tables WHERE schemaname='public');")=='apro_restore|0','not empty')
         result['server']=sql('SHOW server_version;')
         result['prepare_ms']=duration(start)
@@ -106,11 +130,11 @@ SELECT count(*) FILTER(WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)
         result['verify_ms']=duration(t)
         result['total_ms']=duration(start)
         result['end']=now()
-    except Exception:
-        print('stage',stage,flush=True)
-        raise
+    except Exception as exc:
+        reason = str(exc) if isinstance(exc, RestoreError) else type(exc).__name__
+        raise RestoreError(stage + ':' + reason) from None
     finally:
-        if container_id:
+        if container_id and re.fullmatch('[0-9a-f]{64}',container_id):
             call(['docker','rm','-f',container_id])
             need(not call(['docker','ps','-aq','--filter','id='+container_id]).strip(),'cleanup')
             result['removed']=True

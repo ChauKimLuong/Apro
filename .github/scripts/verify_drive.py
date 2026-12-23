@@ -41,6 +41,10 @@ def main():
         report.update(stage='complete', ok=True)
     except Exception as exc:
         report['error'] = type(exc).__name__
+        if isinstance(exc, isolated_restore.RestoreError):
+            report['detail'] = str(exc)
+        if isinstance(exc, subprocess.CalledProcessError):
+            report['exit_code'] = exc.returncode
     folder = home / 'results'
     folder.mkdir(exist_ok=True)
     for name in [now.strftime('%Y%m%dT%H%M%SZ'), 'latest']:
