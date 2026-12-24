@@ -1,0 +1,26 @@
+@startuml
+title BP-01 – Quy trình phê duyệt hiện tại
+start
+repeat
+  |Nhân viên|
+  :Lập đề nghị Word/Excel/giấy;
+  :Gửi qua email/tin nhắn;
+  |Người phê duyệt|
+  :Kiểm tra hồ sơ;
+  if (Đủ thông tin?) then (Không)
+    :Trả lại yêu cầu bổ sung;
+  endif
+repeat while (Cần bổ sung?) is (Có)
+-> Không;
+while (Còn cấp cần duyệt?) is (Có)
+  :Xem xét đề nghị;
+  if (Chấp thuận?) then (Có)
+    :Chuyển tiếp cấp kế tiếp nếu có;
+  else (Không)
+    :Thông báo từ chối;
+    stop
+  endif
+endwhile (Không)
+:Thông báo kết quả, lưu hồ sơ phân tán;
+stop
+@enduml

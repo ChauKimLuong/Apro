@@ -1,0 +1,149 @@
+erDiagram
+  REQUEST {
+    Uuid id PK
+    Uuid formTemplateId
+    Int templateVersion
+    Int draftVersion
+    Int currentRound
+    Uuid workflowId
+    Uuid requesterAssignmentId
+    RequestStatus status
+    JsonB formData
+    Timestamptz createdAt
+    Timestamptz submittedAt
+    Timestamptz decidedAt
+  }
+  REQUEST_SUBMISSION {
+    Uuid requestId
+    Int round
+    JsonB formData
+    Timestamptz submittedAt
+  }
+  WORKFLOW_STEP_RUN {
+    Uuid id PK
+    Uuid requestId
+    Int round
+    Uuid workflowId
+    Uuid workflowStepId
+    StepRunStatus status
+    Boolean conditionMatched
+    String blockedReason
+    Timestamptz enteredAt
+    Timestamptz completedAt
+  }
+  APPROVAL_TASK {
+    Uuid id PK
+    Uuid stepRunId
+    Uuid requestId
+    Uuid assigneeAssignmentId
+    Uuid assigneeUserId
+    ApprovalTaskStatus status
+    Timestamptz createdAt
+    Timestamptz dueAt
+    Timestamptz remindAt
+    Uuid actorAssignmentId
+    Text decisionComment
+    Timestamptz decidedAt
+  }
+  AUDIT_LOG {
+    Uuid id PK
+    Uuid formTemplateId
+    Uuid workflowId
+    Uuid requestId
+    Uuid approvalTaskId UK
+    Uuid actorAssignmentId
+    AuditEventType eventType
+    JsonB details
+    Timestamptz occurredAt
+  }
+  NOTIFICATION {
+    Uuid id PK
+    Uuid requestId
+    Uuid approvalTaskId
+    Uuid recipientAssignmentId
+    NotificationType type
+    String title
+    String message
+    Timestamptz createdAt
+    Timestamptz readAt
+  }
+  REQUEST_ATTACHMENT {
+    Uuid id PK
+    Uuid requestId
+    Uuid uploadedByAssignmentId
+    VarChar fileName
+    String mimeType
+    Int sizeBytes
+    Bytes content
+    Timestamptz createdAt
+    Timestamptz archivedAt
+  }
+  SUBMISSION_ATTACHMENT {
+    Uuid requestId
+    Int round
+    Uuid attachmentId
+  }
+  WORKFLOW {
+    Uuid id PK
+    Uuid formTemplateId
+    Int templateVersion
+    Int version
+    WorkflowStatus status
+    Timestamptz createdAt
+  }
+  WORKFLOW_STEP {
+    Uuid id PK
+    Uuid workflowId
+    Int stepIndex
+    String name
+    StepMode mode
+    JsonB approverRules
+    ConditionMode conditionMode
+    JsonB conditions
+    Int slaMinutes
+    Int remindBeforeMinutes
+    Uuid escalationAssignmentId
+  }
+  FORM_TEMPLATE_REVISION {
+    Uuid formTemplateId
+    Int version
+    String name
+    Json leaveDaysConfig
+    Timestamptz createdAt
+  }
+  EMPLOYEE_ASSIGNMENT {
+    Uuid id PK
+    Uuid userId
+    Uuid organizationalUnitId
+    Uuid positionId
+    Uuid managerAssignmentId
+    AssignmentType type
+    Boolean isPrimary
+    Timestamptz startedAt
+    Timestamptz endedAt
+  }
+  FORM_TEMPLATE_REVISION ||--o{ REQUEST : templateRevision
+  WORKFLOW o|--o{ REQUEST : workflow
+  EMPLOYEE_ASSIGNMENT ||--o{ REQUEST : requester
+  REQUEST ||--o{ REQUEST_SUBMISSION : request
+  REQUEST_SUBMISSION ||--o{ WORKFLOW_STEP_RUN : submission
+  REQUEST ||--o{ WORKFLOW_STEP_RUN : request
+  WORKFLOW_STEP ||--o{ WORKFLOW_STEP_RUN : step
+  WORKFLOW_STEP_RUN ||--o{ APPROVAL_TASK : stepRun
+  EMPLOYEE_ASSIGNMENT ||--o{ APPROVAL_TASK : assignee
+  EMPLOYEE_ASSIGNMENT o|--o{ APPROVAL_TASK : actor
+  WORKFLOW o|--o{ AUDIT_LOG : workflow
+  REQUEST o|--o{ AUDIT_LOG : request
+  APPROVAL_TASK o|--o| AUDIT_LOG : approvalTask
+  EMPLOYEE_ASSIGNMENT ||--o{ AUDIT_LOG : actor
+  REQUEST ||--o{ NOTIFICATION : request
+  APPROVAL_TASK o|--o{ NOTIFICATION : task
+  EMPLOYEE_ASSIGNMENT ||--o{ NOTIFICATION : recipient
+  REQUEST ||--o{ REQUEST_ATTACHMENT : request
+  EMPLOYEE_ASSIGNMENT ||--o{ REQUEST_ATTACHMENT : uploadedBy
+  REQUEST_SUBMISSION ||--o{ SUBMISSION_ATTACHMENT : submission
+  REQUEST_ATTACHMENT ||--o{ SUBMISSION_ATTACHMENT : attachment
+  FORM_TEMPLATE_REVISION ||--o{ WORKFLOW : templateRevision
+  WORKFLOW ||--o{ WORKFLOW_STEP : workflow
+  EMPLOYEE_ASSIGNMENT o|--o{ WORKFLOW_STEP : escalationAssignment
+  EMPLOYEE_ASSIGNMENT o|--o{ EMPLOYEE_ASSIGNMENT : manager

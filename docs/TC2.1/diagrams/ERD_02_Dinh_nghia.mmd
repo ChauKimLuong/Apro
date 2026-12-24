@@ -1,0 +1,87 @@
+erDiagram
+  FORM_PRESET {
+    VarChar code PK
+    FormPresetKind kind
+    VarChar name
+    String description
+    Int sortOrder
+  }
+  FORM_PRESET_FIELD {
+    VarChar presetCode
+    VarChar key
+    VarChar label
+    FieldType type
+    Boolean isRequired
+    VarCharArray options
+    Int sortOrder
+  }
+  FORM_TEMPLATE {
+    Uuid id PK
+    String code UK
+    FormTemplateStatus status
+    Int version
+    Uuid createdByAssignmentId
+    Uuid targetOrganizationalUnitId
+    Uuid reviewerAssignmentId
+    String reviewComment
+    Timestamptz createdAt
+    Timestamptz submittedAt
+    Timestamptz reviewedAt
+    Timestamptz deletedAt
+  }
+  FORM_TEMPLATE_REVISION {
+    Uuid formTemplateId
+    Int version
+    String name
+    Json leaveDaysConfig
+    Timestamptz createdAt
+  }
+  FORM_TEMPLATE_WORKING_DRAFT {
+    Uuid formTemplateId PK
+    Int baseVersion
+    Int version
+    Uuid authorAssignmentId
+    FormTemplateWorkingDraftStatus status
+    Timestamptz submittedAt
+    String reviewComment
+  }
+  FORM_FIELD {
+    Uuid id PK
+    Uuid formTemplateId
+    Int templateVersion
+    String key
+    String label
+    FieldType type
+    Boolean isRequired
+    Int sortOrder
+    StringArray options
+  }
+  WORKFLOW {
+    Uuid id PK
+    Uuid formTemplateId
+    Int templateVersion
+    Int version
+    WorkflowStatus status
+    Timestamptz createdAt
+  }
+  WORKFLOW_STEP {
+    Uuid id PK
+    Uuid workflowId
+    Int stepIndex
+    String name
+    StepMode mode
+    JsonB approverRules
+    ConditionMode conditionMode
+    JsonB conditions
+    Int slaMinutes
+    Int remindBeforeMinutes
+    Uuid escalationAssignmentId
+  }
+  FORM_PRESET ||--o{ FORM_PRESET_FIELD : preset
+  FORM_TEMPLATE_REVISION ||--o{ FORM_TEMPLATE : currentRevision
+  FORM_TEMPLATE ||--o{ FORM_TEMPLATE_REVISION : template
+  FORM_TEMPLATE ||--o| FORM_TEMPLATE_WORKING_DRAFT : template
+  FORM_TEMPLATE_REVISION ||--o{ FORM_TEMPLATE_WORKING_DRAFT : revision
+  FORM_TEMPLATE_REVISION ||--o{ FORM_FIELD : revision
+  FORM_TEMPLATE_REVISION ||--o{ WORKFLOW : templateRevision
+  WORKFLOW ||--o{ WORKFLOW_STEP : workflow

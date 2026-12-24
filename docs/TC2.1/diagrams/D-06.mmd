@@ -1,0 +1,11 @@
+flowchart LR
+ U["Trình duyệt"] -->|HTTP| F["Next.js process / frontend"]
+ F -->|APRO_API_URL; mặc định 127.0.0.1:3005| B["NestJS process / backend"]
+ subgraph Docker Compose
+ D[("db: postgres:17-alpine")]
+ M["mailpit: SMTP test"]
+ V[("postgres_data volume")]
+ D --- V
+ end
+ B -->|127.0.0.1:5434 mặc định| D
+ B -->|SMTP khôi phục tài khoản| M

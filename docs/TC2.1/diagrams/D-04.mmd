@@ -1,0 +1,22 @@
+sequenceDiagram
+ actor U as Nhân viên
+ participant F as Next.js /api
+ participant R as RequestsController / Service
+ participant Rep as RequestsRepository
+ participant E as WorkflowExecutionService
+ participant DB as PostgreSQL
+ U->>F: Gửi hồ sơ
+ F->>R: POST /requests/:id/submit
+ R->>Rep: Xác thực và gửi
+ Rep->>DB: Giao dịch, khóa hồ sơ, kiểm tra trạng thái
+ Rep->>DB: Chọn revision/workflow và lưu submission
+ Rep->>E: startFirstStep(tx, input)
+ E->>DB: Resolve người duyệt đủ quyền
+ alt Có ứng viên hợp lệ
+ E->>DB: RUNNING + tasks + notification
+ else Không đủ ứng viên
+ E->>DB: BLOCKED + blockedReason
+ end
+ Rep->>DB: Commit
+ R-->>F: Kết quả và tiến trình
+ F-->>U: Hiển thị trạng thái

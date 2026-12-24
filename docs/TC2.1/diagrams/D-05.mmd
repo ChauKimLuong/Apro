@@ -1,0 +1,25 @@
+sequenceDiagram
+ actor A as Người duyệt
+ participant F as Next.js /api
+ participant C as ApprovalInboxController / Service
+ participant R as ApprovalInboxRepository
+ participant E as WorkflowExecutionService
+ participant DB as PostgreSQL
+ A->>F: Approve / Reject / Request revision
+ F->>C: POST /approval-tasks/:taskId/...
+ C->>R: decide
+ R->>DB: BEGIN; SELECT request FOR UPDATE
+ R->>DB: Kiểm tra lại quyền, vòng và trạng thái
+ alt Retry trùng nội dung
+ R-->>C: Trả kết quả cũ
+ else Task không còn hợp lệ
+ R-->>C: Từ chối / xung đột
+ else Task PENDING hợp lệ
+ R->>DB: UPDATE WHERE status=PENDING
+ R->>DB: INSERT AuditLog (approvalTaskId unique)
+ R->>E: Tổng hợp ALL/ANY hoặc yêu cầu bổ sung
+ E->>DB: Cập nhật step/request, đóng task dư; mở bước tiếp
+ R->>DB: COMMIT
+ end
+ C-->>F: Kết quả
+ F-->>A: Cập nhật hộp việc
