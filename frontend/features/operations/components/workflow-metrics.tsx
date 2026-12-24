@@ -186,19 +186,33 @@ export function WorkflowMetrics() {
       ) : (
         summary && (
           <>
-            <section className="panel panel-pad cloud-surface" aria-label="Thống kê hồ sơ">
-              <h2>Tổng số hồ sơ · {number.format(summary.requests)}</h2>
-              <div className="actions">
-                {Object.entries(summary.byStatus).map(([status, count]) => (
-                  <span key={status}>
-                    {status === 'NEEDS_REVISION' ? statusLabels.RETURNED : statusLabels[status] ?? status} · <b>{number.format(count)}</b>
-                  </span>
-                ))}
+            <section className="panel cloud-surface metrics-summary" aria-label="Thống kê hồ sơ">
+              <div className="metrics-summary-grid">
+                <div>
+                  <h2>Tổng số hồ sơ</h2>
+                  <strong>{number.format(summary.requests)}</strong>
+                </div>
+                <div>
+                  <h2>Hồ sơ theo trạng thái</h2>
+                  {Object.keys(summary.byStatus).length ? (
+                    <dl className="metrics-statuses">
+                      {Object.entries(summary.byStatus).map(([status, count]) => (
+                        <div key={status}>
+                          <dt>{status === 'NEEDS_REVISION' ? statusLabels.RETURNED : statusLabels[status] ?? status}</dt>
+                          <dd>{number.format(count)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : <p>Chưa có hồ sơ trong kỳ.</p>}
+                </div>
+                <div>
+                  <h2>Thời gian xử lý trung bình</h2>
+                  <strong>{duration(summary.avg_request_minutes)}</strong>
+                </div>
               </div>
-              <p>Thời gian xử lý trung bình mỗi hồ sơ · <b>{duration(summary.avg_request_minutes)}</b></p>
-              <p className="helper">
-                Mỗi hồ sơ có bước xử lý trong kỳ được tính một lần theo trạng thái hiện tại.
-                Thời gian tính từ khi gửi đến khi phê duyệt hoặc từ chối.
+              <p className="metrics-summary-note">
+                Mỗi hồ sơ có bước xử lý trong kỳ được tính một lần.
+                Thời gian trung bình tính từ lúc gửi đến khi hồ sơ được duyệt hoặc từ chối.
               </p>
             </section>
             <div className="metrics-kpis" aria-label="Tổng quan thời hạn">
@@ -212,15 +226,14 @@ export function WorkflowMetrics() {
               </article>
               <article className="panel cloud-surface metrics-kpi">
                 <div>
-                  <span>Đang chờ xử lý</span>
+                  <span>Lượt bước đang xử lý</span>
                   <TbClock size={20} aria-hidden="true" />
                 </div>
                 <strong>{number.format(summary.active)}</strong>
-                <p>Các bước đang hoạt động</p>
               </article>
               <article className={`panel cloud-surface metrics-kpi ${summary.breached > 0 ? 'is-alert' : ''}`}>
                 <div>
-                  <span>Có vi phạm hạn</span>
+                  <span>Lượt bước quá hạn</span>
                   <TbAlertTriangle size={20} aria-hidden="true" />
                 </div>
                 <strong><button type="button" style={{font:'inherit',background:'none',border:0,padding:0,color:'inherit',cursor:'pointer',textDecoration:'underline'}} aria-label={'Xem các nhóm có bước quá hạn · ' + summary.breached} onClick={()=>{

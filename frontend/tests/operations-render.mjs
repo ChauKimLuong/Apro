@@ -40,13 +40,22 @@ const html=render(WorkflowMetrics);
 assert.match(html,/75%/);
 assert.match(html,/Phòng kế toán/);
 assert.match(html,/Chạy kiểm tra hạn/);
-assert.match(html,/Tổng số hồ sơ · 3/);
+assert.match(html,/<h2>Tổng số hồ sơ<\/h2><strong>3<\/strong>/);
 delete permissions.SLA_OPERATE;
 assert.doesNotMatch(render(WorkflowMetrics),/Chạy kiểm tra hạn/);
 fixtures.dashboard={mine:{APPROVED:1,REJECTED:0},pendingInbox:0,inbox:[],personalQueue:[],recent:[],byMonth:[],byWeek:[],averageHours:0.5,completedSamples:1,approvalRate:100,overdueInbox:0};
 assert.match(render(Dashboard),/30 phút/);
 fixtures.dashboard.completedSamples=0;
 assert.doesNotMatch(render(Dashboard),/30 phút/);
+fixtures.dashboard.pendingInbox = 1;
+fixtures.dashboard.inbox = [{
+  id: 'pending-task',
+  form_name: 'Đề nghị mua sắm',
+  requester_name: 'Hà',
+  submitted_at: '2026-12-12',
+}];
+const approverDashboard = render(Dashboard);
+assert.match(approverDashboard, /Dòng chảy yêu cầu[\s\S]*Hồ sơ chờ duyệt[\s\S]*Đề nghị mua sắm/);
 fixtures['requests/r/comments']=[{id:'note',body:'Trao đổi <riêng>',author:{user:{fullName:'Hà'}},createdAt:'2026-12-12'}];
 assert.match(render(Comments,{id:'r'}),/Trao đổi &lt;riêng&gt;/);
 const todayVN = new Date(Date.now() + 7 * 3600000);
