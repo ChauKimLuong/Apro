@@ -49,6 +49,7 @@ type Progress = {
   rounds: { round: number; submittedAt: string; steps: ProgressStep[] }[];
 };
 type InboxRow = { delegatedBy?:string; stepName?:string; dueAt?:string|null;
+  status?: Assignee['status']; decidedAt?: string | null;
   taskId: string; requestId: string; templateName: string; requesterName: string;
   requesterUnitName: string; submittedAt: string;
 };
@@ -76,12 +77,14 @@ function ownSummary(row: OwnRow, actor: Actor): RequestSummary {
   };
 }
 
-export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: AbortSignal) {
+export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: AbortSignal, handled = false) {
   if (!actor.assignmentId) return [];
   if (inbox) {
-    const { data } = await api<{ data: InboxRow[] }>('approval-tasks/inbox', 'GET', undefined, { signal });
+    const { data } = await api<{ data: InboxRow[] }>(handled ? 'approval-tasks/handled' : 'approval-tasks/inbox', 'GET', undefined, { signal });
     return data.map((row): RequestSummary => ({
-      id: row.taskId, request_code: requestReference(row.requestId),currentStep:row.delegatedBy?row.stepName+' · '+row.delegatedBy+' ủy quyền':row.stepName,dueAt:row.dueAt, status: 'PENDING', form_name: (row.templateName).toLocaleUpperCase('vi'),
+      id: row.taskId, request_code: requestReference(row.requestId),currentStep:row.delegatedBy?row.stepName+' · '+row.delegatedBy+' ủy quyền':row.stepName,dueAt:row.dueAt,
+      status: row.status === 'REVISION_REQUESTED' ? 'RETURNED' : row.status ?? 'PENDING', decidedAt: row.decidedAt,
+      form_name: (row.templateName).toLocaleUpperCase('vi'),
       requester_name: row.requesterName, requester_assignment_id: '', unit_id: '',
       unit_name: row.requesterUnitName, approver_name: actor.fullName,
       created_at: row.submittedAt, submitted_at: row.submittedAt,
@@ -99,7 +102,8 @@ export function displayStatus(row: Pick<RequestSummary, 'blocked' | 'status'>) {
 
 export async function loadRequestList(path: string, actor: Actor, signal?: AbortSignal): Promise<RequestListResponse> {
   const query = new URLSearchParams(path.split('?')[1]);
-  const rows = await loadRequestRows(query.get('view') === 'inbox', actor, signal);
+  const view = query.get('view');
+  const rows = await loadRequestRows(view === 'inbox' || view === 'handled', actor, signal, view === 'handled');
   const term = normalizeSearchText(query.get('search') ?? '');
   const status = query.get('status');
   const filtered = rows.filter((row) => (!status || displayStatus(row) === status) &&

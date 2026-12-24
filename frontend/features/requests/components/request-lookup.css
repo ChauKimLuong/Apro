@@ -1,0 +1,135 @@
+.lookup-page {
+  min-width: 0;
+}
+
+.lookup-report-bar {
+  align-items: center;
+  margin-bottom: var(--shell-gutter, 12px);
+}
+
+.lookup-back-btn {
+  flex-shrink: 0;
+}
+
+.lookup-toolbar-help {
+  margin-inline-start: auto;
+}
+
+.lookup-page .lookup-toolbar-help .help-popover-content {
+  inset-inline: auto 0;
+  width: min(250px, calc(100vw - 48px));
+}
+
+.lookup-filter-toolbar .filter-search {
+  flex: 1 1 240px;
+  max-width: 380px;
+}
+
+.lookup-filter-toolbar .filter-select {
+  flex: 0 1 195px;
+  min-width: 155px;
+}
+
+.lookup-table tbody tr {
+  cursor: pointer;
+}
+
+.lookup-table :is(th, td):first-child {
+  min-width: 240px;
+}
+
+.lookup-table .table-title {
+  display: inline-block;
+  max-width: 360px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lookup-table td > .subtext {
+  display: block;
+  margin-top: 2px;
+}
+
+.lookup-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* Detail round switcher & attachments */
+.lookup-round-box {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--cloud-border, var(--border));
+  border-radius: var(--cloud-control-radius, 12px);
+  background: var(--cloud-tint, #f0f6ff);
+}
+
+.lookup-round-box .field-label {
+  margin: 0;
+  font-size: 12px;
+}
+
+.lookup-round-box select {
+  width: 100%;
+  min-height: 38px;
+  font-size: 13px;
+}
+
+.lookup-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.lookup-file-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--cloud-control-radius, 12px);
+  background: var(--surface, transparent);
+}
+
+.lookup-file-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.lookup-file-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--cloud-tint, #f0f6ff);
+  color: var(--primary);
+}
+
+.lookup-timeline-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 700px) {
+  .lookup-filter-toolbar .filter-select {
+    min-width: 0;
+  }
+}

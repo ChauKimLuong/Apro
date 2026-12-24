@@ -10,6 +10,7 @@ export function RequestTable({
   items,
   compact = false,
   showApprover = false,
+  handled = false,
   source = 'requests',
   returnTo,
   selection,
@@ -17,6 +18,7 @@ export function RequestTable({
   items: RequestSummary[];
   compact?: boolean;
   showApprover?: boolean;
+  handled?: boolean;
   source?: RequestSource;
   returnTo?: string;
   selection?: {
@@ -42,10 +44,10 @@ export function RequestTable({
             <tr>
               <th>Yêu cầu</th>
               {!compact && <th>{showApprover ? 'Tiến trình' : 'Người gửi'}</th>}
-              <th>Trạng thái</th>
+              <th>{handled ? 'Quyết định' : 'Trạng thái'}</th>
               {showApprover && <th>Người xử lý</th>}
-              {source === 'inbox' && <th>Hạn xử lý</th>}
-              <th>Ngày tạo</th>
+              {source === 'inbox' && !handled && <th>Hạn xử lý</th>}
+              <th>{handled ? 'Ngày xử lý' : 'Ngày tạo'}</th>
               <th>
                 <span className="sr-only">Chi tiết</span>
               </th>
@@ -88,6 +90,7 @@ export function RequestTable({
                   >
                     {r.form_name}
                   </Link>
+                  {handled && r.request_code && <span className="subtext mono">{r.request_code}</span>}
                   {r.dateSummary && <span className="subtext">{r.dateSummary}</span>}
                   {selection?.summaries[r.id] && (
                     <span className="subtext">{selection.summaries[r.id]}</span>
@@ -122,8 +125,8 @@ export function RequestTable({
                         : ['DRAFT','RETURNED'].includes(r.status) ? 'Bạn' : r.approver_name || '—'}
                   </td>
                 )}
-                {source === 'inbox' && <td>{r.dueAt ? fmtDate(r.dueAt, true) : 'Chưa đặt hạn'}</td>}
-                <td className="nowrap muted">{fmtDate(r.created_at, true)}</td>
+                {source === 'inbox' && !handled && <td>{r.dueAt ? fmtDate(r.dueAt, true) : 'Chưa đặt hạn'}</td>}
+                <td className="nowrap muted">{fmtDate(handled ? r.decidedAt : r.created_at, true)}</td>
                 <td>
                   <Link
                     target={selection ? '_blank' : undefined}
@@ -157,12 +160,13 @@ export function RequestTable({
             <Link href={detailHref(request.id)} className="request-card-link">
               <span>
                 <strong>{request.form_name}</strong>{request.dateSummary&&<small>{request.dateSummary}</small>}
+                {handled && request.request_code && <small>{request.request_code}</small>}
               </span>
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <div className="request-card-meta">
               <Badge status={request.blocked ? 'BLOCKED' : request.status} />
-              <span className="muted">{fmtDate(request.created_at)}</span>
+              <span className="muted">{fmtDate(handled ? request.decidedAt : request.created_at)}</span>
             </div>
             {!compact && (
               <p className="subtext">

@@ -12,6 +12,7 @@ import { RequestsController } from './requests.controller';
 import { RequestsRepository } from './requests.repository';
 import { RequestsService } from './requests.service';
 import { RequestAiFillService } from './ai/request-ai-fill.service';
+import { RequestLookupController } from './request-lookup.controller';
 
 @Module({
   imports: [
@@ -21,7 +22,12 @@ import { RequestAiFillService } from './ai/request-ai-fill.service';
     GeminiAiModule,
     WorkflowExecutionModule,
   ],
-  controllers: [CommentsController, RequestsController, RequestAttachmentsController],
+  controllers: [
+    CommentsController,
+    RequestsController,
+    RequestLookupController,
+    RequestAttachmentsController,
+  ],
   providers: [
     RequestsService,
     RequestAiFillService,

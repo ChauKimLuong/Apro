@@ -151,16 +151,23 @@ export const guideGroups: { title: string; guides: Guide[] }[] = [
       },
       {
         title: 'Thống kê sử dụng biểu mẫu', icon: TbLayoutDashboard,
-        description: 'So sánh số lượt gửi và số người sử dụng từng biểu mẫu.',
-        steps: ['Chọn khoảng thời gian và đơn vị.', 'Lọc theo tên biểu mẫu rồi xuất kết quả cần xem.'],
+        description: 'So sánh số lượt gửi, người sử dụng và tra cứu hồ sơ đã gửi.',
+        steps: [
+          'Chọn khoảng thời gian và đơn vị trên thanh phạm vi báo cáo.',
+          'Lọc theo tên biểu mẫu rồi xuất kết quả cần xem.',
+          'Nếu được cấp quyền tra cứu, bấm Tra cứu yêu cầu trên thanh phạm vi báo cáo hoặc bấm số lượt gửi để đối chiếu hồ sơ.',
+        ],
         href: '/form-stats', action: 'Mở thống kê biểu mẫu', permission: 'FORM_STATS_VIEW',
       },
       {
         id: 'workplace-settings',
-        title: 'Lịch làm việc và lưu trữ', icon: TbSettings,
-        description: 'Cấu hình lịch làm việc và rà soát dung lượng tệp.',
-        steps: ['Trong Cài đặt, chọn Lịch và lưu trữ tổ chức.', 'Kiểm tra ngày làm việc và thời gian rà soát tệp trước khi lưu.'],
-        href: '/settings', action: 'Mở cài đặt', permission: 'ORGANIZATION_MANAGE', organizationOnly: true,
+        title: 'Lịch làm việc và lưu trữ tệp', icon: TbSettings,
+        description: 'Cấu hình giờ làm việc, ngày ngoại lệ và rà soát dung lượng tệp.',
+        steps: [
+          'Trong Cơ cấu tổ chức, chọn tab Lịch làm việc để thiết lập khung giờ, quy tắc SLA và ngày nghỉ lễ / làm bù.',
+          'Chọn tab Lưu trữ tệp để đặt hạn mức theo đơn vị, thời gian rà soát tệp và theo dõi dung lượng sử dụng.',
+        ],
+        href: '/organization', action: 'Mở cơ cấu tổ chức', permission: 'ORGANIZATION_MANAGE', organizationOnly: true,
       },
       {
         title: 'Thiết lập quy trình phê duyệt', icon: TbSitemap,

@@ -26,6 +26,8 @@ const approvalInboxSelect = {
   id: true,
   requestId: true,
   dueAt: true,
+  status: true,
+  decidedAt: true,
   stepRun: {
     select: {
       step: { select: { stepIndex: true, name: true } },
@@ -270,7 +272,7 @@ export class ApprovalInboxRepository {
     );
   }
 
-  list(userId: string, actorAssignmentId: string) {
+  list(userId: string, actorAssignmentId: string, handled = false) {
     return this.database.$transaction(
       async (tx) => {
         const scope = await this.assignedTaskScope(
@@ -284,13 +286,16 @@ export class ApprovalInboxRepository {
           where: {
             AND: [
               scope,
-              {
+              handled ? {
+                actorAssignmentId,
+                status: { in: ['APPROVED', 'REJECTED', 'REVISION_REQUESTED'] },
+              } : {
                 status: 'PENDING',
                 stepRun: { status: 'RUNNING', request: { status: 'PENDING' } },
               },
             ],
           },
-          orderBy: [
+          orderBy: handled ? [{ decidedAt: 'desc' }, { id: 'desc' }] : [
             { dueAt: { sort: 'asc', nulls: 'last' } },
             { createdAt: 'asc' },
             { id: 'asc' },
@@ -431,7 +436,12 @@ export class ApprovalInboxRepository {
 
         const at = new Date();
         const updated = await tx.approvalTask.updateMany({
-          where: { id: task.id, status: 'PENDING',assigneeAssignmentId:actorAssignmentId,assigneeUserId:userId },
+          where: {
+            id: task.id,
+            status: 'PENDING',
+            assigneeAssignmentId: actorAssignmentId,
+            assigneeUserId: userId,
+          },
           data: {
             status: decision,
             actorAssignmentId,

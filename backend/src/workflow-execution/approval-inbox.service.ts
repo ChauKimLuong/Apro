@@ -75,13 +75,15 @@ function formatApprovalDetail(
 export class ApprovalInboxService {
   constructor(private readonly inbox: ApprovalInboxRepository) {}
 
-  async list(userId: string, actorAssignmentId: string) {
-    const tasks = await this.inbox.list(userId, actorAssignmentId);
+  async list(userId: string, actorAssignmentId: string, handled = false) {
+    const tasks = handled
+      ? await this.inbox.list(userId, actorAssignmentId, true)
+      : await this.inbox.list(userId, actorAssignmentId);
     if (!tasks) throw approvalInboxForbidden();
 
     return {
       data: tasks.map(
-        ({ id, requestId, dueAt, stepRun: { step, request }, ...history }) => ({
+        ({ id, requestId, dueAt, status, decidedAt, stepRun: { step, request }, ...history }) => ({
           taskId: id,
           ...describeDelegation(history),
           requestId,
@@ -92,6 +94,7 @@ export class ApprovalInboxService {
           stepName: step.name,
           submittedAt: request.submittedAt,
           dueAt,
+          ...(handled && { status, decidedAt }),
         }),
       ),
     };

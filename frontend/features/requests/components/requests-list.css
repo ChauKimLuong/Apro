@@ -132,18 +132,6 @@
     margin-block: 5px 0;
     overflow-wrap: anywhere;
   }
-  .requests-list .requests-scope {
-    display: flex;
-    width: 100%;
-    gap: 4px;
-  }
-  .requests-list .requests-scope button {
-    justify-content: center;
-    flex: 1;
-    gap: 6px;
-    padding-inline: 8px;
-    font-size: 12px;
-  }
   .requests-toolbar {
     gap: 10px;
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Empty, ErrorBox, Loading, PageHeader, Pagination, Search } from '@/components/shared';
 import { recentReportPeriod, ReportDateFilter, vietnamToday } from '@/components/shared/report-date-filter';
 import { FilterSelect } from '@/components/shared/filter-controls';
@@ -21,6 +22,7 @@ import {
   TbChevronDown,
   TbChevronRight,
   TbDownload,
+  TbFileSearch,
 } from 'react-icons/tb';
 import '../insights.css';
 import { TrendPlot } from '@/features/dashboard/components/trend-chart';
@@ -123,7 +125,7 @@ function monthlyTrend(trend: Report['report']['trend'], start: string, end: stri
 }
 
 export function FormStats() {
-  const { notify } = useSession();
+  const { notify, actor } = useSession();
   const tableRef = useRef<HTMLElement>(null);
 
   const [period, setPeriod] = useState(recentReportPeriod);
@@ -243,6 +245,16 @@ export function FormStats() {
     setPage(1);
   }
 
+  const canLookup = Boolean(actor.permissions.REQUEST_LOOKUP?.length);
+  function buildLookupHref(formId?: string) {
+    const params = new URLSearchParams();
+    if (formId) params.set('form', formId);
+    if (formId && start) params.set('start', start);
+    if (formId && end) params.set('end', end);
+    if (formId && unit.id) params.set('unit', unit.id);
+    const qs = params.toString();
+    return '/request-lookup' + (qs ? '?' + qs : '');
+  }
 
   return (
     <section
@@ -276,6 +288,12 @@ export function FormStats() {
             Tính vòng gửi đầu tiên của mỗi đơn. Tỷ lệ duyệt và thời gian xử lý tính trên đơn đã
             duyệt hoặc từ chối.
           </HelpPopover>
+          {canLookup && (
+            <Link className="button primary" href={buildLookupHref()}>
+              <TbFileSearch size={18} aria-hidden="true" />
+              Tra cứu yêu cầu
+            </Link>
+          )}
         </div>
       </section>
 
@@ -590,7 +608,15 @@ export function FormStats() {
                               </td>
 
                               <td className={`num ${usesCount > 0 ? 'usage-emp-strong' : 'usage-emp-muted'}`}>
-                                {numberFmt.format(usesCount)}
+                                {usesCount > 0 && canLookup ? (
+                                  <Link
+                                    className="text-link"
+                                    aria-label={`Tra cứu yêu cầu dùng mẫu ${r.name}`}
+                                    href={buildLookupHref(r.id)}
+                                  >
+                                    {numberFmt.format(usesCount)}
+                                  </Link>
+                                ) : numberFmt.format(usesCount)}
                               </td>
 
                               <td className="num usage-emp-muted">{numberFmt.format(peopleCount)}</td>

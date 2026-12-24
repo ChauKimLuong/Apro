@@ -40,6 +40,12 @@ export class ApprovalInboxController {
     return this.inbox.list(request.authUser.id, readActorAssignmentId(request));
   }
 
+  @Get('handled')
+  @Header('Cache-Control', 'no-store')
+  handled(@Req() request: AuthenticatedRequest) {
+    return this.inbox.list(request.authUser.id, readActorAssignmentId(request), true);
+  }
+
   @Get(':taskId')
   @Header('Cache-Control', 'no-store')
   getDetail(
