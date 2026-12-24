@@ -33,9 +33,17 @@ const profileKeys = new Set([
 ]);
 // Custom templates can use arbitrary keys for the same profile fields.
 function isProfileField({ key, label }: { key: string; label: string }) {
-  const normalized = label.trim().toLocaleLowerCase('vi').normalize('NFC').replace(/\s+/g, ' ');
-  return profileKeys.has(key) ||
-    /^(họ (và )?tên|mã nhân viên|msnv|phòng ban|chức danh|chức vụ|đơn vị công tác|bộ phận)$/.test(normalized);
+  const normalized = label
+    .trim()
+    .toLocaleLowerCase('vi')
+    .normalize('NFC')
+    .replace(/\s+/g, ' ');
+  return (
+    profileKeys.has(key) ||
+    /^(họ (và )?tên|mã nhân viên|msnv|phòng ban|chức danh|chức vụ|đơn vị công tác|bộ phận)$/.test(
+      normalized,
+    )
+  );
 }
 const timeZone = 'Asia/Ho_Chi_Minh';
 const localCalendar = new Intl.DateTimeFormat('en', {
@@ -122,7 +130,10 @@ export class RequestAiFillService {
     const missing = (values: Record<string, unknown>) =>
       fields
         .filter(
-          (field) => field.isRequired && !isProfileField(field) && !Object.hasOwn(values, field.key),
+          (field) =>
+            field.isRequired &&
+            !isProfileField(field) &&
+            !Object.hasOwn(values, field.key),
         )
         .map(({ key }) => key);
     const editableFields = fields

@@ -356,10 +356,17 @@ export class AiMeter {
       },
     });
   }
-  private logPage(where: Prisma.AiUsageWhereInput, page: number, pageSize: number) {
+  private logPage(
+    where: Prisma.AiUsageWhereInput,
+    page: number,
+    pageSize: number,
+  ) {
     return {
       where,
-      orderBy: [{ started: 'desc' }, { id: 'desc' }] as Prisma.AiUsageOrderByWithRelationInput[],
+      orderBy: [
+        { started: 'desc' },
+        { id: 'desc' },
+      ] as Prisma.AiUsageOrderByWithRelationInput[],
       take: pageSize,
       skip: (page - 1) * pageSize,
       include: {
@@ -373,7 +380,13 @@ export class AiMeter {
     } as const;
   }
 
-  async logs(period: AiReportPeriod, page: number, feature: string, status: string, search: string) {
+  async logs(
+    period: AiReportPeriod,
+    page: number,
+    feature: string,
+    status: string,
+    search: string,
+  ) {
     const pageSize = 10;
     const { from, to } = reportBounds(period);
     const contains = search.replace(/[\\%_]/g, '\\$&');
@@ -391,12 +404,20 @@ export class AiMeter {
           ]
         : undefined,
     };
-    return this.db.$transaction(async (tx) => {
-      const total = await tx.aiUsage.count({ where });
-      const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
-      const logs = await tx.aiUsage.findMany(this.logPage(where, currentPage, pageSize));
-      return { logs, total, page: currentPage, pageSize };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return this.db.$transaction(
+      async (tx) => {
+        const total = await tx.aiUsage.count({ where });
+        const currentPage = Math.min(
+          page,
+          Math.max(1, Math.ceil(total / pageSize)),
+        );
+        const logs = await tx.aiUsage.findMany(
+          this.logPage(where, currentPage, pageSize),
+        );
+        return { logs, total, page: currentPage, pageSize };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   async report(period: AiReportPeriod, page: number, includeLogs = true) {
@@ -408,7 +429,9 @@ export class AiMeter {
  FROM ai_usage_logs l JOIN employee_assignments a ON a.id=l.assignment_id
  WHERE started>=${from} AND started<${to} GROUP BY 1,2,3,4`;
     const logs = includeLogs
-      ? await this.db.aiUsage.findMany(this.logPage({ started: { gte: from, lt: to } }, page, 25))
+      ? await this.db.aiUsage.findMany(
+          this.logPage({ started: { gte: from, lt: to } }, page, 25),
+        )
       : undefined;
     const now = new Date();
     const rawUsers = await this.db.user.findMany({
