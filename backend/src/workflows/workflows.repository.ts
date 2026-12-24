@@ -1,5 +1,8 @@
-import {policy} from '../common/workday';
-import {readLeaveDaysConfig,countLeaveDays} from '../common/forms/leave-days';
+import { policy } from '../common/workday';
+import {
+  readLeaveDaysConfig,
+  countLeaveDays,
+} from '../common/forms/leave-days';
 import type { SimulateWorkflowDto } from './dto/simulate-workflow.dto';
 import { WorkflowApproverResolver } from '../workflow-execution/workflow-approver-resolver';
 import { evaluateWorkflowConditions } from './workflow-conditions';
@@ -18,7 +21,10 @@ import {
 import type { CreateWorkflowDto } from './dto/create-workflow.dto';
 import type { ReorderWorkflowStepsDto } from './dto/reorder-workflow-steps.dto';
 
-function isConditionalFirstStep(step: { stepIndex: number; conditions: Prisma.JsonValue }) {
+function isConditionalFirstStep(step: {
+  stepIndex: number;
+  conditions: Prisma.JsonValue;
+}) {
   return step.stepIndex === 1 && step.conditions !== null;
 }
 
@@ -228,21 +234,60 @@ export class WorkflowsRepository {
     id: string,
     input: SimulateWorkflowDto,
     userId: string,
-    actor: string, preview=false,
+    actor: string,
+    preview = false,
   ) {
     return this.database.$transaction(
       async (tx) => {
-        let duplicate=false;
-        if(preview){
-          const units=await this.authorization.listAssignmentUnitAncestors(actor,tx,userId);
-          if(!(await this.authorization.findAssignmentPermissionScopes(userId,actor,'REQUEST_CREATE',tx)).length)return {kind:'forbidden'} as const;
-          const form=await tx.formTemplate.findFirst({where:{id,status:'ACTIVE',deletedAt:null,targetOrganizationalUnitId:{in:units.map(u=>u.id)}},select:{version:true}});
-          if(!form)return {kind:'not-found'} as const;
-          const scope={formTemplateId:id,templateVersion:form.version};
-          const flow=await tx.workflow.findFirst({where:{...scope,status:'ACTIVE'},select:{id:true}});
-          if(!flow)return {kind:'not-found'} as const;
-          duplicate=!!await tx.request.findFirst({where:{...scope,requesterAssignmentId:actor,status:'PENDING',formData:{path:['values'],equals:JSON.parse(JSON.stringify(input.values))}},select:{id:true}});
-          id=flow.id;
+        let duplicate = false;
+        if (preview) {
+          const units = await this.authorization.listAssignmentUnitAncestors(
+            actor,
+            tx,
+            userId,
+          );
+          if (
+            !(
+              await this.authorization.findAssignmentPermissionScopes(
+                userId,
+                actor,
+                'REQUEST_CREATE',
+                tx,
+              )
+            ).length
+          )
+            return { kind: 'forbidden' } as const;
+          const form = await tx.formTemplate.findFirst({
+            where: {
+              id,
+              status: 'ACTIVE',
+              deletedAt: null,
+              targetOrganizationalUnitId: { in: units.map((u) => u.id) },
+            },
+            select: { version: true },
+          });
+          if (!form) return { kind: 'not-found' } as const;
+          const scope = { formTemplateId: id, templateVersion: form.version };
+          const flow = await tx.workflow.findFirst({
+            where: { ...scope, status: 'ACTIVE' },
+            select: { id: true },
+          });
+          if (!flow) return { kind: 'not-found' } as const;
+          duplicate = !!(await tx.request.findFirst({
+            where: {
+              ...scope,
+              requesterAssignmentId: actor,
+              status: 'PENDING',
+              formData: {
+                path: ['values'],
+                equals: JSON.parse(
+                  JSON.stringify(input.values),
+                ) as Prisma.InputJsonValue,
+              },
+            },
+            select: { id: true },
+          }));
+          id = flow.id;
         }
         const workflow = await tx.workflow.findUnique({
           where: { id },
@@ -254,22 +299,23 @@ export class WorkflowsRepository {
         if (!workflow) return { kind: 'not-found' } as const;
         const unit =
           workflow.templateRevision.template.targetOrganizationalUnitId;
-        if(!preview)for (const permission of [
-          'WORKFLOW_VIEW',
-          'WORKFLOW_UPDATE',
-          'ORGANIZATION_VIEW',
-        ] as const) {
-          if (
-            !(await this.authorization.hasPermissionForUnit(
-              userId,
-              actor,
-              permission,
-              unit,
-              tx,
-            ))
-          )
-            return { kind: 'forbidden' } as const;
-        }
+        if (!preview)
+          for (const permission of [
+            'WORKFLOW_VIEW',
+            'WORKFLOW_UPDATE',
+            'ORGANIZATION_VIEW',
+          ] as const) {
+            if (
+              !(await this.authorization.hasPermissionForUnit(
+                userId,
+                actor,
+                permission,
+                unit,
+                tx,
+              ))
+            )
+              return { kind: 'forbidden' } as const;
+          }
         const at = new Date();
         const requester = await tx.employeeAssignment.findFirst({
           where: {
@@ -281,8 +327,15 @@ export class WorkflowsRepository {
           select: { id: true },
         });
         if (!requester) return { kind: 'not-found' } as const;
-        const config=readLeaveDaysConfig(workflow.templateRevision.leaveDaysConfig);
-        if(preview&&config)input.values['@leaveDays']=countLeaveDays(input.values[config.startFieldKey],input.values[config.endFieldKey],await policy(tx));
+        const config = readLeaveDaysConfig(
+          workflow.templateRevision.leaveDaysConfig,
+        );
+        if (preview && config)
+          input.values['@leaveDays'] = countLeaveDays(
+            input.values[config.startFieldKey],
+            input.values[config.endFieldKey],
+            await policy(tx),
+          );
         const fields = workflowConditionFields(workflow.templateRevision);
         const steps = [];
         for (const step of workflow.steps) {
@@ -290,19 +343,31 @@ export class WorkflowsRepository {
             steps.push({
               id: step.id,
               name: step.name,
-              error: 'Bước đầu tiên phải luôn chạy. Vui lòng bỏ điều kiện ở bước này.',
+              error:
+                'Bước đầu tiên phải luôn chạy. Vui lòng bỏ điều kiện ở bước này.',
               assignees: [],
               condition: { matched: false, conditions: [] },
             });
             continue;
           }
           // Only disclose missing field keys for the sender's preview, never rule values.
-          const parsed = preview && step.conditions !== null
-            ? readWorkflowConditions(step.conditions, fields) : null;
-          const missing = parsed?.kind === 'valid'
-            ? [...new Set(parsed.conditions.map(c => c.fieldKey).filter(key =>
-                input.values[key] == null || input.values[key] === ''))]
-            : [];
+          const parsed =
+            preview && step.conditions !== null
+              ? readWorkflowConditions(step.conditions, fields)
+              : null;
+          const missing =
+            parsed?.kind === 'valid'
+              ? [
+                  ...new Set(
+                    parsed.conditions
+                      .map((c) => c.fieldKey)
+                      .filter(
+                        (key) =>
+                          input.values[key] == null || input.values[key] === '',
+                      ),
+                  ),
+                ]
+              : [];
           const result = evaluateWorkflowConditions(
             step.conditions,
             step.conditionMode,
@@ -333,7 +398,7 @@ export class WorkflowsRepository {
               select: { fullName: true, employeeCode: true },
             });
             assignees = users.map((u) => ({
-              name: preview?u.fullName:u.fullName + ' · ' + u.employeeCode,
+              name: preview ? u.fullName : u.fullName + ' · ' + u.employeeCode,
             }));
           }
           steps.push({
@@ -341,13 +406,18 @@ export class WorkflowsRepository {
             name: step.name,
             error,
             assignees,
-            condition: { matched, conditions: [], ...(missing.length && !matched ? { missing } : {}) },
+            condition: {
+              matched,
+              conditions: [],
+              ...(missing.length && !matched ? { missing } : {}),
+            },
           });
         }
         return {
           kind: 'found',
           data: {
-            ...(preview?{duplicate}:{}),valid: steps.length > 0 && steps.every((s) => !s.error),
+            ...(preview ? { duplicate } : {}),
+            valid: steps.length > 0 && steps.every((s) => !s.error),
             steps,
           },
         } as const;
