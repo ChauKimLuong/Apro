@@ -1,3 +1,4 @@
+import { expect } from '@jest/globals';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { jest } from '@jest/globals';
@@ -3300,7 +3301,7 @@ describe('Request drafts (local e2e)', () => {
           status: 'APPROVED',
           tasks: [
             {
-              assigneeName: expect.any(String) as string,
+              assigneeName: expect.any(String),
               status: 'APPROVED',
               rejectionReason: null,
             },
@@ -3906,7 +3907,7 @@ describe('Request drafts (local e2e)', () => {
     expect(
       await listNotifications('ha')
         .expect(200)
-        .then((result) => result.body),
+        .then((result): unknown => result.body),
     ).toMatchObject({
       data: expect.arrayContaining([
         expect.objectContaining({

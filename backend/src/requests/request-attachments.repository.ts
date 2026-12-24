@@ -1,5 +1,5 @@
 import { StorageService } from '../common/files/storage.service';
-import {checkStorage} from './storage';
+import { checkStorage } from './storage';
 import { Injectable } from '@nestjs/common';
 import { AuthorizationRepository } from '../authorization/authorization.repository';
 import {
@@ -59,7 +59,10 @@ export class RequestAttachmentsRepository {
         if (count + change.files.length > maxAttachmentCount)
           return { kind: 'file_limit' } as const;
         await checkStorage(tx, actorAssignmentId, change.files);
-        const storedFiles = await StorageService.storeAttachments(tx, change.files);
+        const storedFiles = await StorageService.storeAttachments(
+          tx,
+          change.files,
+        );
         await tx.requestAttachment.createMany({
           data: storedFiles.map((file) => ({
             ...file,
