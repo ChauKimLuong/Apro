@@ -345,6 +345,7 @@
 .studio-document-title {
   min-width: 0;
   flex: 1;
+  container: studio-title / inline-size;
 }
 .studio-document-name {
   display: flex;
@@ -407,27 +408,29 @@
 .studio-title-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: none;
   gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 3px 6px;
-  margin-left: -6px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--cloud-control-radius, 14px);
   background: transparent;
-  text-align: left;
+  font-size: 14px;
+  white-space: nowrap;
 }
 .studio-title-button:hover {
   background: var(--cloud-tint, var(--surface-subtle));
 }
-.studio-title-button > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .studio-title-button > svg {
   flex-shrink: 0;
   color: var(--muted);
+}
+@container studio-title (width < 250px) {
+  .studio-title-button > span {
+    display: none;
+  }
 }
 .studio-form-info {
   padding: 20px 24px;
@@ -437,6 +440,7 @@
 .studio-form-info > details[open] > summary { margin-bottom: 12px; }
 .studio-form-info textarea {
   min-height: 96px;
+  resize: vertical;
 }
 .studio-form-info .modal-actions {
   padding: 12px 0 0;
@@ -876,10 +880,15 @@
   padding: 9px 14px;
   min-height: 42px;
   border: 1px solid var(--cloud-border, var(--border));
-  border-radius: 999px;
   background: var(--cloud-tint, var(--surface-subtle, #f0f6ff));
   color: var(--text);
   font-size: 12px;
+}
+.form-studio :is(.builder-properties, .studio-print-settings)
+  :is(input:not([type='checkbox'], [type='radio'], [type='color']), select),
+.workspace-shell .modal :is(.studio-form-info, .studio-publish)
+  :is(input:not([type='checkbox'], [type='radio'], [type='color']), select) {
+  border-radius: 999px;
 }
 .form-studio :is(.builder-properties, .studio-print-settings) textarea,
 .workspace-shell .modal :is(.studio-form-info, .studio-publish) textarea {
@@ -1155,11 +1164,22 @@
 .form-studio .studio-view-tabs button{padding-inline:10px}
 }
 .form-studio .studio-document-title h1{flex:1 1 0}
-.form-studio .studio-title-button{margin-left:0;padding-inline:0}
 
-.form-studio .studio-title-button {white-space:nowrap;font-size:15px}
 .form-studio .builder-sheet-heading h2 {overflow-wrap:anywhere;text-align:center}
 
 .form-studio .studio-document-name h1 {display:flex;align-items:center;gap:8px;min-width:0}
-.studio-name-input {width:clamp(140px,18vw,300px);min-width:0;text-overflow:ellipsis;background:transparent;color:var(--text);font:inherit;font-size:15px;padding:7px;border:1px solid var(--border);border-radius:10px}
+.studio-name-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 300px;
+  text-overflow: ellipsis;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
 .studio-name-input:focus{outline:2px solid var(--primary)}
