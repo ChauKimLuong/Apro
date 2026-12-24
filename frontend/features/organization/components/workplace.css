@@ -1,0 +1,628 @@
+.workplace {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Scoped HelpPopover alignment inside workplace */
+.workplace .help-popover {
+  position: relative;
+}
+
+.workplace .help-popover-trigger {
+  width: 26px;
+  height: 26px;
+}
+
+.workplace .help-popover-content {
+  inset-inline: 0 auto;
+  width: min(260px, calc(100vw - 48px));
+  font-size: 12px;
+  line-height: 1.55;
+  z-index: 20;
+}
+
+.workplace-sheet.panel {
+  min-width: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.workplace-fieldset {
+  display: grid;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+/* Shared heading & icon */
+.workplace-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.workplace-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workplace-title-row h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.workplace-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--cloud-accent, #e4f1ff);
+  color: var(--primary);
+}
+
+/* Schedule tab: single unified 2-column sheet */
+.workplace-schedule-split {
+  display: grid;
+  min-width: 0;
+}
+
+.workplace-col {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: clamp(18px, 2.2vw, 26px);
+  min-width: 0;
+}
+
+.workplace-col-exceptions {
+  border-top: 1px solid var(--border);
+}
+
+.workplace-duration-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--cloud-border, var(--border));
+  border-radius: 999px;
+  background: var(--cloud-tint, #f0f6ff);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.workplace-time-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.workplace-time-range .field-label {
+  min-width: 0;
+  margin: 0;
+}
+
+.workplace-time-range select {
+  width: 100%;
+}
+
+.workplace-time-arrow {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  color: var(--muted);
+}
+
+.workplace-sla-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface, transparent);
+  transition:
+    border-color 150ms,
+    background 150ms;
+}
+
+.workplace-sla-row[data-checked='true'] {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: var(--cloud-tint, #f0f6ff);
+}
+
+.workplace-sla-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.workplace-sla-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+
+/* Exceptions inline bar & list */
+.workplace-exception-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 10rem) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.workplace-exception-picker {
+  min-width: 0;
+}
+
+.workplace-exception-picker .date-picker-trigger,
+.workplace-exception-bar select {
+  width: 100%;
+}
+
+.workplace-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.workplace-filter-pill {
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 150ms,
+    color 150ms,
+    border-color 150ms;
+}
+
+.workplace-filter-pill:hover {
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+}
+
+.workplace-filter-pill[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.workplace-exception-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.workplace-exception-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.workplace-exception-list li:last-child {
+  border-bottom: 0;
+}
+
+.workplace-exception-date {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.workplace-exception-date time {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.workplace-exception-date span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.workplace-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.workplace-pill[data-kind='holidays'] {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.workplace-pill[data-kind='makeup'] {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.workplace-empty {
+  margin: 0;
+  padding: 20px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.workplace-sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 13px clamp(18px, 2.2vw, 26px);
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--cloud-tint, #f0f6ff) 45%, transparent);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.workplace-dirty-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.workplace-dirty-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.workplace-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Storage tab */
+.workplace-storage-shell {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.workplace-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workplace-metric-card.panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.workplace-metric-card > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workplace-metric-card > div > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.workplace-metric-card strong {
+  font-size: clamp(16px, 1.5vw, 19px);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.workplace-metric-card small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.workplace-metric-card[data-alert='true'] {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--border));
+}
+
+.workplace-metric-card[data-alert='true'] .workplace-icon {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+/* Compact policy bar inside storage sheet */
+.workplace-policy-bar {
+  padding: 16px clamp(18px, 2.2vw, 24px);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--cloud-tint, #f0f6ff) 38%, transparent);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.workplace-policy-fieldset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.workplace-policy-inputs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.workplace-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.workplace-inline-field input {
+  width: 112px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workplace-policy-actions {
+  margin-inline-start: auto;
+}
+
+/* Unit usage section inside storage sheet */
+.workplace-usage-section {
+  display: grid;
+  gap: 14px;
+  padding: 18px clamp(18px, 2.2vw, 24px) clamp(18px, 2.2vw, 24px);
+  min-width: 0;
+}
+
+.workplace-usage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.workplace-usage-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 190px;
+  max-width: 250px;
+  flex: 0 1 220px;
+  padding: 0 11px;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface, transparent);
+  color: var(--muted);
+}
+
+.workplace-usage-search input {
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.workplace-usage-search input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.workplace-usage-search:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.workplace-usage-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.workplace-usage-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.workplace-usage-scroll :is(th, td) {
+  padding: 11px 14px;
+  text-align: end;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.workplace-usage-scroll thead {
+  background: var(--cloud-tint, #f0f6ff);
+}
+
+.workplace-usage-scroll thead th {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.workplace-usage-scroll tr + tr,
+.workplace-usage-scroll tbody {
+  border-top: 1px solid var(--border);
+}
+
+.workplace-usage-scroll :is(th, td):first-child {
+  text-align: start;
+  white-space: normal;
+  min-width: 10rem;
+}
+
+.workplace-usage-scroll tbody th {
+  background: transparent;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.workplace-usage-cell {
+  display: inline-grid;
+  gap: 5px;
+  min-width: 148px;
+  text-align: end;
+}
+
+.workplace-usage-numbers {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.workplace-progress {
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 75%, transparent);
+  overflow: hidden;
+}
+
+.workplace-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.workplace-progress span[data-tone='warn'] {
+  background: #d97706;
+}
+
+.workplace-progress span[data-tone='full'] {
+  background: var(--red);
+}
+
+.workplace-quota-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.workplace-quota-status[data-tone='warn'] {
+  background: color-mix(in srgb, #d97706 14%, transparent);
+  color: #b45309;
+}
+
+.workplace-quota-status[data-tone='full'] {
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+}
+
+.workplace-review-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #d97706 14%, transparent);
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.workplace-table-empty {
+  text-align: center !important;
+  color: var(--muted);
+  padding: 26px 14px !important;
+}
+
+@media (min-width: 980px) {
+  .workplace-schedule-split {
+    grid-template-columns: minmax(290px, 380px) minmax(0, 1fr);
+  }
+  .workplace-col-exceptions {
+    border-top: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 1020px) {
+  .workplace-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workplace-policy-actions {
+    margin-inline-start: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .workplace-exception-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workplace-exception-bar > .button {
+    justify-self: start;
+  }
+  .workplace-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workplace-usage-search {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+  .workplace-usage-scroll :is(th, td) {
+    padding-inline: 10px;
+  }
+}

@@ -20,14 +20,17 @@ import { useResource } from '@/lib/api/use-resource';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import {
   TbBuildings as Buildings,
+  TbCalendar as Calendar,
   TbChevronDown as ChevronDown,
   TbChevronRight as ChevronRight,
   TbCornerDownRight as CornerDownRight,
+  TbDatabase as Database,
   TbPencil as PencilSimple,
   TbPlus as Plus,
   TbUsers as Users,
 } from 'react-icons/tb';
 import {OrgChart} from './org-chart';
+import { Workplace } from './workplace';
 import { useState } from 'react';
 const unitTypes: Record<string, string> = {
   COMPANY: 'Công ty',
@@ -47,13 +50,19 @@ export function Organization() {
     action = useAction();
   const [diagram,setDiagram]=useState(false);
   const [tree,setTree]=useState(true);
-  const [tab, setTab] = useState('units'),
+  const [selectedTab, setTab] = useState<'units' | 'positions' | 'schedule' | 'storage'>('units'),
     [search, setSearch] = useState(''),
     [status, setStatus] = useState(''),
     [type, setType] = useState(''),
     [page, setPage] = useState(1),
     [editing, setEditing] = useState<any>(null);
   const editable = can(actor, 'ORGANIZATION_MANAGE');
+  const canManageWorkplace = actor.permissions.ORGANIZATION_MANAGE?.includes('ORGANIZATION');
+  const tab =
+    (selectedTab === 'schedule' || selectedTab === 'storage') && !canManageWorkplace
+      ? 'units'
+      : selectedTab;
+  const isWorkplaceTab = tab === 'schedule' || tab === 'storage';
   const query = normalizeSearchText(search.trim());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const hierarchical = tree && tab === 'units' && !query && !type && !status;
@@ -141,7 +150,7 @@ export function Organization() {
   return (
     <section className="directory-page workspace-list" aria-label="Cơ cấu tổ chức">
       <h1 className="sr-only">Cơ cấu tổ chức</h1>
-      <ErrorBox message={resource.error || action.error} />
+      {!isWorkplaceTab && <ErrorBox message={resource.error || action.error} />}
       <div className="org-switches"><div className="directory-tabs" role="group" aria-label="Danh mục tổ chức">
         <button
           type="button"
@@ -173,13 +182,40 @@ export function Organization() {
             <span className="directory-tab-count">{resource.data.positions.length}</span>
           )}
         </button>
+        {canManageWorkplace && (
+          <>
+            <button
+              type="button"
+              aria-pressed={tab === 'schedule'}
+              onClick={() => {
+                setDiagram(false);
+                setTab('schedule');
+              }}
+            >
+              <Calendar size={18} aria-hidden="true" />
+              Lịch làm việc
+            </button>
+            <button
+              type="button"
+              aria-pressed={tab === 'storage'}
+              onClick={() => {
+                setDiagram(false);
+                setTab('storage');
+              }}
+            >
+              <Database size={18} aria-hidden="true" />
+              Lưu trữ tệp
+            </button>
+          </>
+        )}
       </div>
       {tab==='units' && <div className="directory-tabs" role="group" aria-label="Kiểu hiển thị đơn vị">
         <button type="button" aria-pressed={!diagram&&!hierarchical} onClick={()=>{setDiagram(false);setTree(false);setPage(1)}}>Danh sách</button>
         <button type="button" aria-pressed={!diagram&&hierarchical} onClick={()=>{setDiagram(false);clearFilters();setTree(true);setPage(1)}}>Cây phân cấp</button>
         <button type="button" aria-pressed={diagram} onClick={()=>{setDiagram(true);clearFilters()}}>Sơ đồ tổ chức</button>
       </div>}</div>
-{diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
+      {isWorkplaceTab ? <Workplace section={tab} /> : (
+      diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
       <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
         <Search
           size="large"
@@ -362,7 +398,7 @@ export function Organization() {
           </>
         )}
       </div>
-      </>}
+      </>)}
       {editing && (
         <Modal
           title={

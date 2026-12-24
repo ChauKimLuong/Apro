@@ -1,6 +1,4 @@
 'use client';
-import { useSession } from '@/features/auth/hooks/use-session';
-import { Workplace } from './workplace';
 import { Sessions } from './account-tools';
 
 import { ErrorBox, PageHeader } from '@/components/shared';
@@ -67,9 +65,7 @@ function PasswordField({
 
 export function Settings() {
   const action = useAction();
-  const { actor } = useSession();
   const tabs = ['appearance', 'security', 'sessions'];
-  if (actor.permissions.ORGANIZATION_MANAGE?.includes('ORGANIZATION')) tabs.push('workplace');
   const [tab, setTab] = useState('appearance');
   const [currentPassword, setCurrent] = useState('');
   const [newPassword, setNew] = useState('');
@@ -103,7 +99,7 @@ export function Settings() {
                 document.getElementById('settings-tab-' + next)?.focus();
               }}
             >
-              {['Giao diện', 'Bảo mật', 'Phiên đăng nhập', 'Lịch và lưu trữ tổ chức'][index]}
+              {['Giao diện', 'Bảo mật', 'Phiên đăng nhập'][index]}
             </button>
           ))}
         </div>
@@ -209,17 +205,6 @@ export function Settings() {
         >
           <Sessions />
         </div>
-        {tabs.includes('workplace') && (
-          <div
-            className="account-tab-panel"
-            role="tabpanel"
-            id="settings-panel-workplace"
-            aria-labelledby="settings-tab-workplace"
-            hidden={tab !== 'workplace'}
-          >
-            <Workplace />
-          </div>
-        )}
       </div>
     </section>
   );

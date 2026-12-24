@@ -176,9 +176,40 @@ export class ProfileController {
   }
   @Patch('calendar')
   async setCalendar(@Req() r: R, @Body() input: Policy) {
-    const actorAssignmentId = await this.manager(r),
-      settings = parsePolicy(input);
+    return this.updateWorkplacePolicy(r, 'Cập nhật lịch và hạn mức lưu trữ', () => input);
+  }
+  @Patch('calendar/schedule')
+  async setSchedule(
+    @Req() r: R,
+    @Body() input: Pick<Policy, 'holidays' | 'makeup' | 'business' | 'start' | 'end'>,
+  ) {
+    return this.updateWorkplacePolicy(r, 'Cập nhật lịch làm việc', async (tx) => ({
+      ...await policy(tx),
+      holidays: input?.holidays,
+      makeup: input?.makeup,
+      business: input?.business,
+      start: input?.start,
+      end: input?.end,
+    }));
+  }
+  @Patch('storage')
+  async setStorage(@Req() r: R, @Body() input: Pick<Policy, 'quota' | 'retention'>) {
+    return this.updateWorkplacePolicy(r, 'Cập nhật chính sách lưu trữ', async (tx) => ({
+      ...await policy(tx),
+      quota: input?.quota,
+      retention: input?.retention,
+    }));
+  }
+  private async updateWorkplacePolicy(
+    r: R,
+    action: string,
+    update: (tx: Parameters<typeof policy>[0]) => Policy | Promise<Policy>,
+  ) {
+    const actorAssignmentId = await this.manager(r);
     return this.db.$transaction(async (tx) => {
+      // Both forms update the same row. Serialize the read and write even before it exists.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(728421)`;
+      const settings = parsePolicy(await update(tx));
       await tx.workplaceSetting.upsert({
         where: { id: 1 },
         create: { id: 1, settings },
@@ -188,7 +219,7 @@ export class ProfileController {
         data: {
           actorAssignmentId,
           eventType: 'ADMIN_CHANGE',
-          details: { action: 'Cập nhật lịch và hạn mức lưu trữ', settings },
+          details: { action, settings },
         },
       });
       return settings;
@@ -363,8 +394,8 @@ export class ProfileController {
         });
         return { updated: true };
       })
-      .catch((e) => {
-        if (e.code === 'P2002')
+      .catch((e: unknown) => {
+        if (e && typeof e === 'object' && 'code' in e && e.code === 'P2002')
           throw new ConflictException('Email này đã được sử dụng.');
         throw e;
       });
