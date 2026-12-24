@@ -123,11 +123,11 @@ describe('F-03 | US-07 | BR-11, BR-12', () => {
       .set(header, a)
       .expect(allowed ? 200 : 403);
     if (allowed) {
-      expect(res.body.data.map((v: { id: string }) => v.id).sort()).toEqual(
-        Object.values(id.unit).sort(),
-      );
+      expect(
+        (res.body as { data: { id: string }[] }).data.map((v) => v.id).sort(),
+      ).toEqual(Object.values(id.unit).sort());
     } else {
-      expect(res.body.code).toBe('MISSING_PERMISSION');
+      expect(res.body).toHaveProperty('code', 'MISSING_PERMISSION');
       expect(res.body).not.toHaveProperty('data');
     }
   };
@@ -142,13 +142,15 @@ describe('F-03 | US-07 | BR-11, BR-12', () => {
         positionId: id.position.lead,
       })
       .expect(201);
-    const second: string = b.body.data.id;
+    const second: string = (b.body as { data: { id: string } }).data.id;
     extra = second;
     const u = await session('candidate');
     await units(u, A, false);
     const result = await admin.post(endpoint(A)).send(role(R)).expect(201);
-    expect(result.body.code).toBe('ROLE_ASSIGNMENT_CREATED');
-    expect(await grant(result.body.data.id)).toMatchObject({
+    expect(result.body).toHaveProperty('code', 'ROLE_ASSIGNMENT_CREATED');
+    expect(
+      await grant((result.body as { data: { id: string } }).data.id),
+    ).toMatchObject({
       employeeAssignmentId: A,
       systemRoleId: R,
       scopeType: 'GLOBAL',
@@ -206,7 +208,7 @@ describe('F-03 | US-07 | BR-11, BR-12', () => {
         validUntil: '2026-12-19T13:00:00+07:00',
       })
       .expect(409);
-    expect(res.body.code).toBe('ROLE_ASSIGNMENT_OVERLAP');
+    expect(res.body).toHaveProperty('code', 'ROLE_ASSIGNMENT_OVERLAP');
     expect(await all()).toEqual(base);
   });
   tc(4, async ({ A, R }) => {
@@ -218,14 +220,17 @@ describe('F-03 | US-07 | BR-11, BR-12', () => {
         validUntil: T.toISOString(),
       })
       .expect(400);
-    expect(res.body.code).toBe('INVALID_ROLE_ASSIGNMENT_RANGE');
+    expect(res.body).toHaveProperty('code', 'INVALID_ROLE_ASSIGNMENT_RANGE');
     expect(await all()).toEqual(base);
   });
   tc(5, async ({ A, R }) => {
     const u = await session('candidate');
     const res = await u.post(endpoint(A)).send(role(R)).expect(403);
-    expect(res.body.code).toBe('MISSING_PERMISSION');
-    expect((await admin.get(endpoint(A)).expect(200)).body.data).toEqual([]);
+    expect(res.body).toHaveProperty('code', 'MISSING_PERMISSION');
+    expect((await admin.get(endpoint(A)).expect(200)).body).toHaveProperty(
+      'data',
+      [],
+    );
     await units(u, A, false);
   });
   tc(6, (r) => timed(r, [+T - 1, +H, +H + 1], false));

@@ -162,7 +162,12 @@ export class AuthRepository {
   }
 
   async createSession(
-    data: { tokenHash: string; userId: string; expiresAt: Date;device?:string },
+    data: {
+      tokenHash: string;
+      userId: string;
+      expiresAt: Date;
+      device?: string;
+    },
     verifiedPasswordHash: string,
   ): Promise<boolean> {
     return this.database.$transaction(async (tx) => {
@@ -183,18 +188,18 @@ export class AuthRepository {
       }
 
       await tx.authSession.create({ data });
- await tx.$executeRaw`INSERT INTO audit_logs(actor_assignment_id,event_type,details)
+      await tx.$executeRaw`INSERT INTO audit_logs(actor_assignment_id,event_type,details)
  SELECT id,'SESSION_EVENT','{"action":"Đăng nhập"}'::jsonb FROM employee_assignments WHERE user_id=${data.userId}::uuid AND started_at<=now() AND (ended_at IS NULL OR ended_at>now()) ORDER BY is_primary DESC LIMIT 1`;
       return true;
     });
   }
 
   async deleteSessionByTokenHash(tokenHash: string): Promise<void> {
-    await this.database.$transaction(async tx=>{
- await tx.$executeRaw`INSERT INTO audit_logs(actor_assignment_id,event_type,details)
+    await this.database.$transaction(async (tx) => {
+      await tx.$executeRaw`INSERT INTO audit_logs(actor_assignment_id,event_type,details)
  SELECT a.id,'SESSION_EVENT','{"action":"Đăng xuất"}'::jsonb FROM employee_assignments a JOIN auth_sessions s ON s.user_id=a.user_id WHERE s.token_hash=${tokenHash} AND a.started_at<=now() AND (a.ended_at IS NULL OR a.ended_at>now()) ORDER BY a.is_primary DESC LIMIT 1`;
- await tx.authSession.deleteMany({where:{tokenHash}});
- });
+      await tx.authSession.deleteMany({ where: { tokenHash } });
+    });
   }
 }
 
