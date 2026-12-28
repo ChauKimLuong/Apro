@@ -18,7 +18,7 @@ import { useResource } from '@/lib/api/use-resource';
 import { fmtDate } from '@/lib/format';
 import { downloadCsv } from '@/lib/format/csv';
 import { statusLabels } from '@/lib/format/labels';
-import { TbDownload as DownloadSimple, TbPlus as Plus, TbUser, TbUsers } from 'react-icons/tb';
+import { TbDownload as DownloadSimple, TbPlus as Plus } from 'react-icons/tb';
 import '@/components/shared/directory-page.css';
 import './requests-list.css';
 
@@ -31,17 +31,19 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
     pathname = usePathname(),
     searchParams = useSearchParams();
   const query = (searchParams.get('search') || '').trim().slice(0, 120);
+  const handled = inbox && searchParams.get('view') === 'handled';
   const selectedStatus = searchParams.get('status') || '';
-  const status = inbox
+  const statuses = handled
+    ? ['RETURNED', 'APPROVED', 'REJECTED']
+    : ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'];
+  const status = inbox && !handled
     ? 'PENDING'
-    : ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(
-          selectedStatus,
-        )
+    : statuses.includes(selectedStatus)
       ? selectedStatus
       : '';
   const rawPage = searchParams.get('page') || '1';
   const page = /^\d+$/.test(rawPage) ? Math.max(1, Math.min(100000, Number(rawPage))) : 1;
-  const view: string = inbox ? 'inbox' : 'mine';
+  const view = handled ? 'handled' : inbox ? 'inbox' : 'mine';
   const [search, setSearch] = useState(query);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -80,7 +82,10 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
   );
   const params = new URLSearchParams({ view, status, search: query, page: String(page) }),
     resource = useResource<RequestListResponse>('requests?' + params, load);
-  const hasFilters = Boolean(search.trim()) || (!inbox && Boolean(status));
+  const inboxFilter = !handled ? 'PENDING' : status || 'HANDLED';
+  const hasStatusFilter = (!inbox || handled) && Boolean(status);
+  const hasQueryOrStatus = Boolean(search.trim()) || hasStatusFilter;
+  const hasFilters = hasQueryOrStatus || handled;
   const loading = resource.loading || search.trim() !== query;
   const correctPage = useEffectEvent((lastPage: number) => {
     updateFilters({ page: String(lastPage), search: query }, true);
@@ -93,7 +98,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
 
   function clearFilters() {
     setSearch('');
-    updateFilters({ search: '', status: '', page: '1' });
+    updateFilters({ search: '', view: '', status: '', page: '1' });
   }
   async function exportAll() {
     await action.run(async () => {
@@ -108,7 +113,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
         if (rows.length >= x.total || !x.items.length) break;
       }
       downloadCsv(
-        inbox ? 'apro-hop-phe-duyet.csv' : 'apro-yeu-cau-cua-toi.csv',
+        handled ? 'apro-yeu-cau-da-xu-ly.csv' : inbox ? 'apro-hop-phe-duyet.csv' : 'apro-yeu-cau-cua-toi.csv',
         ['Mã yêu cầu', 'Biểu mẫu', 'Người gửi', 'Trạng thái', 'Ngày gửi', 'Người duyệt'],
         rows.map((r) => [
           r.request_code,
@@ -126,7 +131,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       {inbox && actor.hasDelegatedTasks && <DelegationHistory side="received" />}
       <HelpPopover label={inbox ? 'Cách sử dụng hộp phê duyệt' : 'Cách theo dõi yêu cầu'}>
         {inbox
-          ? 'Các yêu cầu đang chờ bạn xử lý xuất hiện tại đây. Mở yêu cầu để xem nội dung và phê duyệt, trả lại hoặc từ chối.'
+          ? 'Mặc định hiển thị yêu cầu Chờ xử lý. Dùng bộ lọc trạng thái để xem lại các quyết định đã xử lý của chức danh đang chọn.'
           : 'Theo dõi trạng thái các yêu cầu đã gửi và mở lại bản nháp để tiếp tục. Yêu cầu cần bổ sung có thể chỉnh sửa rồi gửi lại.'}
       </HelpPopover>
       {!!resource.data?.total && <button
@@ -153,30 +158,6 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       aria-label={inbox ? 'Hộp phê duyệt' : 'Yêu cầu của tôi'}
     >
       <h1 className="sr-only">{inbox ? 'Hộp phê duyệt' : 'Yêu cầu của tôi'}</h1>
-      {!inbox && false && (
-        <div className="directory-tabs requests-scope" role="group" aria-label="Phạm vi yêu cầu">
-          <button
-            type="button"
-            aria-pressed={view === 'mine'}
-            onClick={() => {
-              updateFilters({ view: 'mine', page: '1' });
-            }}
-          >
-            <TbUser size={18} aria-hidden="true" />
-            Của tôi
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === 'all'}
-            onClick={() => {
-              updateFilters({ view: 'all', page: '1' });
-            }}
-          >
-            <TbUsers size={18} aria-hidden="true" />
-            Trong phạm vi quản lý
-          </button>
-        </div>
-      )}
       <ErrorBox message={action.error} />
       <div className="requests-toolbar" role="group" aria-label="Tìm và lọc yêu cầu">
         <Search
@@ -187,7 +168,31 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
             inbox ? 'Tìm theo tên đơn, người gửi, đơn vị…' : 'Tìm theo tên đơn hoặc bước xử lý…'
           }
         />
-        {!inbox && (
+        {inbox ? (
+          <FilterSelect
+            label="Trạng thái xử lý"
+            size="large"
+            value={inboxFilter}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === 'PENDING') {
+                updateFilters({ view: '', status: '', page: '1' });
+              } else if (next === 'HANDLED') {
+                updateFilters({ view: 'handled', status: '', page: '1' });
+              } else {
+                updateFilters({ view: 'handled', status: next, page: '1' });
+              }
+            }}
+          >
+            <option value="PENDING">Chờ xử lý</option>
+            <option value="HANDLED">Đã xử lý (tất cả)</option>
+            {(['APPROVED', 'RETURNED', 'REJECTED'] as const).map((s) => (
+              <option value={s} key={s}>
+                {statusLabels[s]}
+              </option>
+            ))}
+          </FilterSelect>
+        ) : (
           <FilterSelect
             label="Trạng thái yêu cầu"
             size="large"
@@ -198,17 +203,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           >
             <option value="">Tất cả trạng thái</option>
             {Object.entries(statusLabels)
-              .filter(([s]) =>
-                [
-                  'DRAFT',
-                  'PENDING',
-                  'BLOCKED',
-                  'RETURNED',
-                  'APPROVED',
-                  'REJECTED',
-                  'CANCELLED',
-                ].includes(s),
-              )
+              .filter(([s]) => statuses.includes(s))
               .map(([s, l]) => (
                 <option value={s} key={s}>
                   {l}
@@ -225,7 +220,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           {!loading &&
             !resource.error &&
             resource.data &&
-            `${resource.data.total} ${inbox ? 'yêu cầu chờ xử lý' : 'yêu cầu'}`}
+            `${resource.data.total} ${handled ? 'nhiệm vụ đã xử lý' : inbox ? 'yêu cầu chờ xử lý' : 'yêu cầu'}`}
         </span>
         <div className="toolbar-actions">{pageActions}</div>
       </div>
@@ -247,6 +242,7 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
                 key={params.toString()}
                 rows={resource.data.items}
                 inbox={inbox}
+                handled={handled}
                 reload={resource.reload}
                 returnTo={pathname + (searchParams.size ? '?' + searchParams.toString() : '')}
               />
@@ -258,17 +254,17 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           ) : (
             <Empty
               title={
-                hasFilters
+                hasQueryOrStatus
                   ? 'Không tìm thấy yêu cầu'
                   : inbox
-                    ? 'Không có yêu cầu chờ xử lý'
+                    ? handled ? 'Chưa có nhiệm vụ đã xử lý' : 'Không có yêu cầu chờ xử lý'
                     : 'Chưa có yêu cầu'
               }
               description={
-                hasFilters
+                hasQueryOrStatus
                   ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
                   : inbox
-                    ? 'Yêu cầu được giao sẽ xuất hiện tại đây khi cần bạn phê duyệt.'
+                    ? handled ? 'Các quyết định của chức danh đang chọn sẽ xuất hiện tại đây.' : 'Yêu cầu được giao sẽ xuất hiện tại đây khi cần bạn phê duyệt.'
                     : 'Chọn biểu mẫu và tạo yêu cầu đầu tiên của bạn.'
               }
               action={
@@ -290,11 +286,13 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
 function RequestRows({
   rows,
   inbox,
+  handled,
   reload,
   returnTo,
 }: {
   rows: RequestSummary[];
   inbox: boolean;
+  handled: boolean;
   reload: () => void;
   returnTo: string;
 }) {
@@ -373,7 +371,7 @@ function RequestRows({
   }
   return (
     <>
-      {inbox && rows.length > 1 && (
+      {inbox && !handled && rows.length > 1 && (
         <div className="batch-actions">
           <button
             type="button"
@@ -411,6 +409,7 @@ function RequestRows({
       <RequestTable
         items={rows}
         source={inbox ? 'inbox' : 'requests'}
+        handled={handled}
         showApprover={!inbox}
         returnTo={returnTo}
         selection={active ? { summaries, pending, choose, describe } : undefined}

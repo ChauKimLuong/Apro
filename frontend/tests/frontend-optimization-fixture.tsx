@@ -110,12 +110,23 @@ export async function optimizationFetch(
   }
   if (scenario === 'guard' && url === '/api/employee-assignments/me/access') return json({ data: [] });
   if (scenario === 'filters' && ['/api/form-templates/active','/api/form-templates/drafts'].includes(url)) return json({data:[]});
+  if (scenario === 'filters' && url === '/api/form-templates/library-usage')
+    return json({ data: {
+      showCounts: true,
+      items: [
+        { id: 'form-7', rank: 2, uses: 12 },
+        { id: 'form-6', rank: 1, uses: 2 },
+        { id: 'form-2', rank: 1, uses: 2 },
+      ],
+    } });
   if (scenario === 'filters' && url === '/api/form-templates/manage')
     return json({data:
       Array.from({ length: 9 }, (_, i) => ({
         id: 'form-' + i,
         code: 'INVOICE-' + i,
         name: 'Invoice ' + i,
+        reviewedAt: '2026-11-01T12:18:00.000Z',
+        targetOrganizationalUnit: { id: 'unit', name: 'CiooD' },
         description: '',
         fields: [],
         version: 1,
@@ -364,6 +375,10 @@ export async function exerciseOptimization() {
     };
   }
   await until(() => document.querySelectorAll('.form-library-card').length === 6);
+  const names = () => Array.from(document.querySelectorAll('.form-library-card h2'), (el) => el.textContent);
+  const popularFirst = names().slice(0, 3).join() === 'INVOICE 7,INVOICE 2,INVOICE 6';
+  const usageVisible = document.querySelector('.form-card-usage')?.textContent === '12 lượt dùng';
+  const metadataHidden = !/CiooD|Duyệt /.test(document.querySelector('.form-library-grid')!.textContent!);
   history.replaceState({}, '', '?scenario=filters&search=Invoice&status=ACTIVE&page=2&keep=yes');
   dispatchEvent(new PopStateEvent('popstate'));
   await until(() => document.querySelectorAll('.form-library-card').length === 2);
@@ -381,12 +396,19 @@ export async function exerciseOptimization() {
   history.replaceState({}, '', '?scenario=filters&search=Invoice&status=ACTIVE&page=99&keep=yes');
   dispatchEvent(new PopStateEvent('popstate'));
   await until(() => new URLSearchParams(location.search).get('page') === '2');
+  const overflowCorrected = new URLSearchParams(location.search).get('page') === '2';
+  select(document.querySelector<HTMLSelectElement>('select[aria-label="Sắp xếp biểu mẫu"]')!, 'least');
+  await until(() => names()[0] === 'INVOICE 0' && new URLSearchParams(location.search).get('sort') === 'least');
   return {
     scenario,
+    popularFirst,
+    usageVisible,
+    metadataHidden,
+    leastFirst: !new URLSearchParams(location.search).has('page') && names().at(-1) === 'INVOICE 2',
     resetPage,
     preservedQuery,
     backRestored:
       document.querySelector<HTMLSelectElement>('.form-library-toolbar select')!.value === 'ACTIVE',
-    overflowCorrected: new URLSearchParams(location.search).get('page') === '2',
+    overflowCorrected,
   };
 }

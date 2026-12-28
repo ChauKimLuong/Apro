@@ -1,5 +1,11 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsNotEmpty, IsString } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsString,
+  IsOptional,
+  IsUUID,
+} from 'class-validator';
 import { PositionType } from '../../generated/prisma/client';
 
 export class CreateOrganizationPositionDto {
@@ -16,4 +22,9 @@ export class CreateOrganizationPositionDto {
     message: 'Vui lòng chọn loại chức danh hợp lệ.',
   })
   type!: PositionType;
+
+  @Type(() => Object)
+  @IsOptional()
+  @IsUUID('4', { message: 'Vui lòng chọn đơn vị áp dụng.' })
+  organizationalUnitId?: string | null;
 }

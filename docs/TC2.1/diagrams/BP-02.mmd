@@ -1,0 +1,15 @@
+flowchart TD
+ A([Bắt đầu]) --> B["Nhân viên: chọn mẫu ACTIVE, nhập dữ liệu"] --> C["Nhân viên: gửi hồ sơ"] --> D["HT: xác thực, kiểm tra dữ liệu và chốt phiên bản"] --> E{Hợp lệ?}
+ E -- Không --> B
+ E -- Có --> F["HT: tạo submission, mở bước đầu vô điều kiện"] --> G{Còn bước?}
+ G -- Không --> Z["HT: APPROVED, thông báo"] --> T([Kết thúc])
+ G -- Có --> H{Điều kiện khớp?}
+ H -- Không --> I["HT: SKIPPED"] --> G
+ H -- Có --> J["HT: resolve người duyệt và SLA"] --> K{Đủ ứng viên?}
+ K -- Không --> L["HT: BLOCKED, lưu lý do"] --> M([Chờ xử lý vận hành])
+ K -- Có --> N["HT: tạo task, nhắc hạn/chuyển cấp"] --> O["Người duyệt: quyết định"] --> P{Quyết định}
+ P -- Bổ sung --> Q["HT: NEEDS_REVISION, đóng task chờ"] --> R["Nhân viên: bổ sung, gửi lại"] --> S["HT: tăng round, giữ phiên bản"] --> F
+ P -- Đồng ý hoặc từ chối --> U["HT: tổng hợp ALL/ANY"] --> V{Bước kết thúc?}
+ V -- Chưa --> O
+ V -- Qua --> G
+ V -- Từ chối --> W["HT: REJECTED, đóng task, thông báo"] --> T

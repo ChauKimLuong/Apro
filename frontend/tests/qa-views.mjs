@@ -94,7 +94,7 @@ export default async function check({
     return;
   }
   if (m.empty) {
-    await text("Đang chờ xử lý");
+    await text("Hồ sơ đang chờ");
     await main.getByRole("button", { name: "Tùy chỉnh", exact: true }).click();
     const range = main.getByRole("form", { name: "Khoảng ngày tùy chỉnh" });
     for (const label of ["Từ ngày", "Đến ngày"]) {
@@ -137,6 +137,10 @@ export default async function check({
     await p.goBack();
     await text(m.comment);
     return;
+  }
+  if (m.phase === "delegated") {
+    // The page shell is visible before the request and its approval history load.
+    await main.locator(".request-detail").waitFor({ timeout: 30000 });
   }
   if (m.tab) await main.getByText(m.tab, { exact: true }).first().click();
   if (m.contains) {

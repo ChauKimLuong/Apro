@@ -1,5 +1,11 @@
 # Staging release verification
 
+## Upgrade from 44 to 47 migrations
+
+The original Prisma client rejects REQUEST_LOOKUP when reading permissions. Use the schema-compatible fallback built from the previous staging application with the new Prisma tree (Actions run 52223855887). The rollback drill reads the new permission with both image pairs. Do not restore the original rc.1 backend on the upgraded database.
+
+Back up PostgreSQL before the upgrade. Deploy the three reviewed migrations with Prisma using the staging migration service and the matching migration directory. Coordinate the upgrade with the new backend becoming active, since the release command replaces application images only. Check 47 completed migrations, no failed migrations, the administrator grant, and the nullable position scope. Verify account and request counts and confirm the new role catalog through the application. Do not reseed staging.
+
 The workflow validates the approved tag, Prisma tree, Dockerfiles and lockfiles before rollback. A changed runtime contract needs review and an updated approved pair. Never repoint an existing release tag.
 
 Each attempt archives metrics-<run>-<attempt> with the status of upstream jobs. Use the final Actions conclusion for acceptance. A stopped runner may leave no artifact. A push also archives staging-<run>-<attempt> with both image digests, checks and elapsed seconds. Check the SHA and health evidence before tagging a release candidate.

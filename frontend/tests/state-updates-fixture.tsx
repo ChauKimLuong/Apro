@@ -34,6 +34,7 @@ const actor: Actor = {
     ROLE_ASSIGN: ['ORGANIZATION'],
     WORKFLOW_VIEW: ['ORGANIZATION'],
     WORKFLOW_UPDATE: ['ORGANIZATION'],
+    USER_VIEW: ['ORGANIZATION'],
   },
 };
 let granted = false;
@@ -182,7 +183,7 @@ window.fetch = (async (input: any, init: any) => {
   throw Error('Unexpected request ' + url);
 }) as any;
 const wait = () => new Promise((r) => setTimeout(r, 50));
-async function until(test: () => boolean, label = 'UI update') {
+async function until(test: () => boolean, label = test.toString()) {
   for (let i = 0; i < 50; i++) {
     if (test()) return;
     await wait();
@@ -252,7 +253,7 @@ async function exercise() {
     return exerciseOptimization();
   if (scenario === 'notifications') {
     await until(() => document.querySelectorAll('.notice-row').length === 1);
-    const status = () => document.querySelector('.detail-top-status')?.textContent;
+    const status = () => document.querySelector('.request-detail-status')?.textContent;
     await until(() => !!status()?.includes('Chờ phê duyệt'));
     if (document.querySelector('.request-detail-tabs')?.textContent?.includes('Trao đổi')) throw Error('Discussion tab still visible');
     const initialReads = notificationReads;
@@ -322,6 +323,7 @@ async function exercise() {
   await wait();
   const panel = document.querySelector('[data-inspector-panel="simulation"]')!;
   const sender = panel.querySelector('select')!;
+  await until(() => !!sender.querySelector('option[value="b"]'), 'simulation senders');
   select(sender, 'a');
   await wait();
   (panel.querySelector('.full-button') as HTMLButtonElement).click();

@@ -1,3 +1,4 @@
+import { expect } from '@jest/globals';
 import { grantDefaultRequester } from '../src/users/default-requester';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';

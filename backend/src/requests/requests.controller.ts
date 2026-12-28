@@ -15,7 +15,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+
 import type { AuthenticatedRequest } from '../auth/auth-session';
 import { AuthSessionGuard } from '../auth/guards/auth-session.guard';
 import { readActorAssignmentId } from '../authorization/assignment-context';
@@ -76,10 +76,14 @@ export class RequestsController {
 
   @Get('drafts')
   @Header('Cache-Control', 'no-store')
-  listDrafts(@Req() request: AuthenticatedRequest) {
+  listDrafts(
+    @Req() request: AuthenticatedRequest,
+    @Query('includeCancelled') includeCancelled?: string,
+  ) {
     return this.requests.listDrafts(
       request.authUser.id,
       readActorAssignmentId(request),
+      includeCancelled === 'true',
     );
   }
 

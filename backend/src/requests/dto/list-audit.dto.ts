@@ -1,5 +1,15 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsString, MaxLength, IsEnum, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsString,
+  MaxLength,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 import { AuditEventType } from '../../generated/prisma/client';
 
 export class ListAuditDto {

@@ -117,9 +117,6 @@
 .photo-editor ~ .modal-actions .button {
   border-radius: 999px;
 }
-.policy-editor h3 {
-  margin-bottom: 10px;
-}
 .session-list > div {
   justify-content: space-between;
   align-items: center;
@@ -148,58 +145,4 @@
 }
 .session-list .button {
   border-radius: 999px;
-}
-.policy-editor {
-  padding: clamp(16px, 2vw, 28px);
-}
-.policy-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin: 18px 0 24px;
-}
-.policy-fields > :not(.field-label) {
-  grid-column: 1/-1;
-}
-.policy-fields > .button {
-  justify-self: end;
-  border-radius: 999px;
-}
-.storage-usage {
-  overflow-x: auto;
-  margin-block: 14px;
-  border: 1px solid var(--cloud-border);
-  border-radius: var(--cloud-control-radius);
-}
-.storage-usage table {
-  width: 100%;
-  font-variant-numeric: tabular-nums;
-}
-.storage-usage :is(th, td) {
-  padding: 12px 16px;
-  text-align: end;
-  white-space: nowrap;
-}
-.storage-usage :is(th, td):first-child {
-  text-align: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.policy-fields input[type='number'] {
-  border-radius: 14px;
-  width: 100%;
-}
-.day-chips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.day-chips button.button {
-  font-size: 13px;
-  min-height: 32px;
-  border-radius: 999px;
-}
-.policy-fields .field-label {
-  min-width: 0;
 }

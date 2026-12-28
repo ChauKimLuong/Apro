@@ -1,3 +1,4 @@
+import { expect } from '@jest/globals';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { jest } from '@jest/globals';
@@ -2261,6 +2262,10 @@ describe('Request drafts (local e2e)', () => {
     const task = await database.approvalTask.findFirstOrThrow({
       where: { requestId: id, assigneeAssignmentId: dungAssignmentId },
     });
+    const requester = await database.employeeAssignment.findUniqueOrThrow({
+      where: { id: accounts.ha },
+      select: { user: { select: { employeeCode: true } } },
+    });
     await getApprovalTask('dung', task.id)
       .expect(200)
       .expect('Cache-Control', 'no-store')
@@ -2282,7 +2287,22 @@ describe('Request drafts (local e2e)', () => {
           canApprove: true,
         });
         const { request } = body as { request: { formData: unknown } };
-        expect(request.formData).toEqual(original.formData);
+        const savedData = original.formData;
+        if (
+          !savedData ||
+          typeof savedData !== 'object' ||
+          Array.isArray(savedData)
+        )
+          throw new Error('Expected the original form data to be an object');
+        expect(request.formData).toEqual({
+          ...savedData,
+          requesterSnapshot: {
+            fullName: 'Hà',
+            employeeCode: requester.user.employeeCode,
+            unitName: 'Phòng Công nghệ thông tin',
+            positionName: 'Phó phòng',
+          },
+        });
       });
   });
 
@@ -3300,7 +3320,7 @@ describe('Request drafts (local e2e)', () => {
           status: 'APPROVED',
           tasks: [
             {
-              assigneeName: expect.any(String) as string,
+              assigneeName: expect.any(String),
               status: 'APPROVED',
               rejectionReason: null,
             },
@@ -3906,7 +3926,7 @@ describe('Request drafts (local e2e)', () => {
     expect(
       await listNotifications('ha')
         .expect(200)
-        .then((result) => result.body),
+        .then((result): unknown => result.body),
     ).toMatchObject({
       data: expect.arrayContaining([
         expect.objectContaining({

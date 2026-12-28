@@ -17,6 +17,7 @@ await build({
       export { requestHref, requestListHref } from './features/requests/request-navigation';
       export { loadPeople } from './features/people/api';
       export { loadAproDashboard } from './features/dashboard/apro-dashboard';
+      export { loadWorkflowDirectory } from './features/workflows/api';
     `,
     resolveDir: root,
   },
@@ -32,6 +33,7 @@ const {
   reconcileRequestDraft,
   requestHref,
   requestListHref,
+  loadWorkflowDirectory,
   writeRequestDraft,
 } = await import(pathToFileURL(bundle).href);
 
@@ -91,7 +93,7 @@ assert.equal(reconcileRequestDraft('draft-a', { reason: 'Older' }, payload.value
 assert.deepEqual(readRequestDraft('draft-a'), { reason: 'Changed after send' });
 
 globalThis.fetch = async (url) => {
-  if (url === '/api/requests/drafts') return json({ data: [{ id: 'draft', status: 'DRAFT', templateName: 'Nghỉ phép', createdAt: '2026-12-04' }] });
+  if (url === '/api/requests/drafts?includeCancelled=true') return json({ data: [{ id: 'draft', status: 'DRAFT', templateName: 'Nghỉ phép', createdAt: '2026-12-04' }] });
   if (url === '/api/requests/submitted') return json({ data: [{ id: 'request', status: 'APPROVED', templateName: 'Nghỉ phép', submittedAt: '2026-12-05', decidedAt: '2026-12-05T02:30:00Z' }] });
   if (url === '/api/approval-tasks/inbox') return json({ data: [{ taskId: 'task', requestId: 'request', requesterName: 'Hà', requesterUnitName: 'CNTT', templateName: 'Nghỉ phép', submittedAt: '2026-12-05' }] });
   if (url === '/api/approval-tasks/task') return json({
@@ -155,4 +157,25 @@ for (const steps of [[], [{stepIndex:1, name:'Phòng ban', mode:'ALL', status:'B
   assert.equal(stuck.status,'PENDING');
   if (steps.length) assert.equal(stuck.steps[0].status,'BLOCKED');
 }
-console.log('Frontend API checks passed: request payloads, multipart, task identity, dashboard, and assignment changes.');
+const position = { id: 'manager', name: 'Trưởng phòng' };
+const unit = { id: 'it', name: 'CNTT', parentId: null };
+const role = { id: 'approver', name: 'Người phê duyệt' };
+const forbidden = () => new Response(null, { status: 403 });
+const directoryResponses = {
+  '/api/organization/positions': () => json({ data: [position] }),
+  '/api/organization/units': () => json({ data: [unit] }),
+  '/api/organization/chart': forbidden,
+  '/api/workflows/role-options': () => json({ data: [role] }),
+  '/api/employees': forbidden,
+};
+globalThis.fetch = async (url) => directoryResponses[url]();
+const directorySignal = new AbortController().signal;
+for (const path of ['workflows/directory', 'workflows/directory/people']) {
+  const directory = await loadWorkflowDirectory(path, directorySignal);
+  assert.deepEqual(directory.positions, [position]);
+  assert.deepEqual(directory.units, [{ ...unit, parent_id: null }]);
+  assert.deepEqual(directory.roles, [role]);
+  assert.deepEqual(directory.assignments, []);
+}
+
+console.log('Frontend API checks passed: request payloads, multipart, task identity, dashboard, assignment changes, and workflow directory.');

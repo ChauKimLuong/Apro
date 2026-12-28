@@ -7,7 +7,7 @@
   --primary: #2563eb;
   --bg: #f5f7fb;
   --text: #172b45;
-  --muted: #63748a;
+  --muted: #53657c;
   --border: #e1e7ef;
   --green: #16704a;
   --red: #b33838;
@@ -1160,12 +1160,12 @@ tbody tr:hover {
 }
 .badge.draft {
   background: #edf2fc;
-  color: #5975a4;
+  color: #46628d;
 }
 .badge.cancelled,
 .badge.inactive {
   background: #f0f2f5;
-  color: #667489;
+  color: #53657c;
 }
 .inbox-preview {
   padding: 0 22px 22px;

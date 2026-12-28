@@ -78,8 +78,16 @@ function submittedRequestNotFound() {
 export class RequestsService {
   constructor(private readonly requests: RequestsRepository) {}
 
-  async listDrafts(userId: string, actorAssignmentId: string) {
-    const result = await this.requests.listDrafts(userId, actorAssignmentId);
+  async listDrafts(
+    userId: string,
+    actorAssignmentId: string,
+    includeCancelled = false,
+  ) {
+    const result = await this.requests.listDrafts(
+      userId,
+      actorAssignmentId,
+      includeCancelled,
+    );
     if (result.kind === 'forbidden') throw draftAssignmentForbidden();
 
     return {
@@ -100,7 +108,12 @@ export class RequestsService {
     actorAssignmentId: string,
     draftOnly = false,
   ) {
-    const result = await this.requests.findDraft(id, userId, actorAssignmentId);
+    const result = await this.requests.findDraft(
+      id,
+      userId,
+      actorAssignmentId,
+      !draftOnly,
+    );
     if (result.kind === 'forbidden') throw draftAssignmentForbidden();
     if (result.kind === 'not_found') {
       if (!draftOnly) return this.getSubmitted(id, userId, actorAssignmentId);
@@ -125,15 +138,17 @@ export class RequestsService {
     if (result.kind === 'forbidden') throw submittedAssignmentUnavailable();
 
     return {
-      data: result.items.map(({ templateRevision, stepRuns, formData, ...item }) => ({
-        ...item,
-        ...ownDateSummary(formData),
-        ...(stepRuns[0] && { currentStep: stepRuns[0].step.name }),
-        approvers: stepRuns.flatMap((run) =>
-          run.tasks.map((task) => task.assignee.user.fullName),
-        ),
-        templateName: templateRevision.name,
-      })),
+      data: result.items.map(
+        ({ templateRevision, stepRuns, formData, ...item }) => ({
+          ...item,
+          ...ownDateSummary(formData),
+          ...(stepRuns[0] && { currentStep: stepRuns[0].step.name }),
+          approvers: stepRuns.flatMap((run) =>
+            run.tasks.map((task) => task.assignee.user.fullName),
+          ),
+          templateName: templateRevision.name,
+        }),
+      ),
     };
   }
 
@@ -578,12 +593,20 @@ export class RequestsService {
 }
 
 function ownDateSummary(raw: unknown) {
-  const data = raw as { template?: { fields?: {key:string;type:string;label:string}[] }; values?:Record<string,unknown> } | null;
+  const data = raw as {
+    template?: { fields?: { key: string; type: string; label: string }[] };
+    values?: Record<string, unknown>;
+  } | null;
   if (!Array.isArray(data?.template?.fields)) return {};
-  const dates = data.template.fields.flatMap(field => {
-    const value = data.values?.[field.key];
-    return field.type==='DATE' && typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-      ? [field.label + ' ' + value.split('-').reverse().join('/')] : [];
-  }).slice(0,2);
+  const dates = data.template.fields
+    .flatMap((field) => {
+      const value = data.values?.[field.key];
+      return field.type === 'DATE' &&
+        typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? [field.label + ' ' + value.split('-').reverse().join('/')]
+        : [];
+    })
+    .slice(0, 2);
   return dates.length ? { dateSummary: dates.join(' · ') } : {};
 }

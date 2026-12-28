@@ -1,0 +1,8 @@
+flowchart TD
+ A([Bắt đầu]) --> B["Nhân viên: lập đề nghị Word/Excel/giấy"] --> C["Nhân viên: gửi qua email/tin nhắn"] --> D["Người duyệt: đọc, kiểm tra và xác định cấp duyệt"] --> E{Đủ thông tin?}
+ E -- Không --> F["Trả lại, trao đổi bổ sung"] --> B
+ E -- Có --> G{Đồng ý?}
+ G -- Không --> H["Thông báo từ chối thủ công"] --> K([Kết thúc])
+ G -- Có --> I{Còn cấp duyệt?}
+ I -- Có --> J["Chuyển tiếp, nhắc thủ công"] --> D
+ I -- Không --> L["Thông báo kết quả và lưu hồ sơ phân tán"] --> K

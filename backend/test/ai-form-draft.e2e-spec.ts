@@ -44,6 +44,66 @@ function geminiResponse(result: object) {
   });
 }
 
+// Keep the real AiMeter and its default limits. Store usage by account so a
+// change of assignment cannot reset the limit inside the same test.
+function usageDatabase() {
+  type Usage = {
+    id: number;
+    owner: string;
+    status: string;
+    feature: string;
+    started: Date;
+    total?: number;
+  };
+  const rows: Usage[] = [];
+  const aiUsage = {
+    update({ where, data }: { where: { id: number }; data: Partial<Usage> }) {
+      return Object.assign(rows[where.id], data);
+    },
+  };
+  return {
+    aiUsage,
+    async $transaction<T>(run: (tx: object) => Promise<T>) {
+      let owner: string;
+      return run({
+        $executeRaw: () => 0,
+        employeeAssignment: {
+          findFirst({ where }: { where: { userId: string } }) {
+            owner = where.userId;
+            return { roleAssignments: [] };
+          },
+        },
+        aiPolicy: { findUnique: () => null },
+        aiUsage: {
+          findMany({
+            where,
+          }: {
+            where: {
+              assignment: { userId: string };
+              started: { gte: Date };
+              status: { notIn: string[] };
+            };
+          }) {
+            return rows
+              .filter(
+                (row) =>
+                  row.owner === where.assignment.userId &&
+                  row.started >= where.started.gte &&
+                  !where.status.notIn.includes(row.status),
+              )
+              .reverse();
+          },
+          create({ data }: { data: Omit<Usage, 'id' | 'owner'> }) {
+            const row = { ...data, owner, id: rows.length };
+            rows.push(row);
+            return row;
+          },
+        },
+      });
+    },
+  };
+}
+
 describe('AI form drafts (e2e)', () => {
   let app: INestApplication<App>;
   let account = 0;
@@ -60,7 +120,7 @@ describe('AI form drafts (e2e)', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DatabaseService)
-      .useValue({})
+      .useValue(usageDatabase())
       .overrideProvider(AuthService)
       .useValue({
         getSessionUser: (token: unknown) => {
@@ -172,7 +232,7 @@ describe('AI form drafts (e2e)', () => {
       data: {
         status: 'draft',
         draft: {
-          name: proposal.name,
+          name: proposal.name.toUpperCase(),
           fields: [
             {
               key: expect.stringMatching(/^field_[a-f0-9]{32}$/) as unknown,
@@ -187,6 +247,52 @@ describe('AI form drafts (e2e)', () => {
       },
     });
     expect(contextSent()).toEqual({ message });
+  });
+
+  it('omits built-in requester details but retains the proposed position and other people', async () => {
+    const business = [
+      'Mức lương đề nghị',
+      'Chức danh đề xuất',
+      'Đơn vị tiếp nhận',
+      'Họ tên người nhận bàn giao',
+    ];
+    const labels = [
+      'Họ và tên nhân viên',
+      'Mã nhân viên',
+      'Bộ phận / Phòng ban',
+      'Chức vụ hiện tại',
+      ...business,
+    ];
+    fetchGemini.mockResolvedValueOnce(
+      geminiResponse({
+        ...proposal,
+        name: 'Đề nghị tăng lương',
+        fields: labels.map((label) => ({ ...field, label })),
+      }),
+    );
+    const res = await post()
+      .send({ message: 'Tạo mẫu đề nghị tăng lương' })
+      .expect(200);
+    const { data } = res.body as {
+      data: { draft: { fields: { label: string }[] } };
+    };
+    expect(data.draft.fields.map((f) => f.label)).toEqual(business);
+  });
+
+  it('asks for business details if Gemini only suggests requester fields', async () => {
+    fetchGemini.mockResolvedValueOnce(
+      geminiResponse({
+        ...proposal,
+        fields: ['Họ tên', 'MSNV', 'Phòng ban', 'Chức danh'].map((label) => ({
+          ...field,
+          label,
+        })),
+      }),
+    );
+    const res = await post()
+      .send({ message: 'Tạo mẫu thông tin nhân viên' })
+      .expect(200);
+    expect(res.body).toMatchObject({ data: { status: 'needs_clarification' } });
   });
 
   it('provides the pending clarification as context for a new call', async () => {
@@ -242,7 +348,10 @@ describe('AI form drafts (e2e)', () => {
     );
     const message = 'Thêm ngày cần hỗ trợ, để tùy chọn';
     const response = await post().send({ message, currentDraft }).expect(200);
-    expect(contextSent()).toEqual({ message, currentDraft });
+    expect(contextSent()).toEqual({
+      message,
+      currentDraft: { ...currentDraft, name: currentDraft.name.toUpperCase() },
+    });
     expect(response.body).toMatchObject({
       data: {
         draft: {
@@ -307,7 +416,8 @@ describe('AI form drafts (e2e)', () => {
   });
 
   it('limits requests per account even when the selected assignment changes', async () => {
-    for (let attempt = 0; attempt < 5; attempt++) {
+    // The default form-specific quota (3/min) is tighter than the global 5/min.
+    for (let attempt = 0; attempt < 3; attempt++) {
       await post().send({ message: 'Tạo mẫu' }).expect(200);
     }
     await post(account, otherAssignmentId)
@@ -316,6 +426,6 @@ describe('AI form drafts (e2e)', () => {
     await post(account + 1)
       .send({ message: 'Tạo mẫu' })
       .expect(200);
-    expect(fetchGemini).toHaveBeenCalledTimes(6);
+    expect(fetchGemini).toHaveBeenCalledTimes(4);
   });
 });

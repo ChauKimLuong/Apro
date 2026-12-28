@@ -1,6 +1,6 @@
 import { StorageService } from '../common/files/storage.service';
-import {checkStorage} from './storage';
-import {policy} from '../common/workday';
+import { checkStorage } from './storage';
+import { policy } from '../common/workday';
 import { historyFields } from '../workflow-execution/delegation-policy';
 import type { ListAuditDto } from './dto/list-audit.dto';
 import { Injectable } from '@nestjs/common';
@@ -74,15 +74,20 @@ const requestTemplateSelect = {
 
 // Capture the active assignment for each submission independently of editable fields.
 async function requesterSnapshot(tx: Prisma.TransactionClient, id: string) {
-  const { user, position, organizationalUnit } = await tx.employeeAssignment.findUniqueOrThrow({
-    where: { id },
-    select: {
-      user: { select: { fullName: true, employeeCode: true } },
-      position: { select: { name: true } },
-      organizationalUnit: { select: { name: true } },
-    },
-  });
-  return { ...user, unitName: organizationalUnit.name, positionName: position.name };
+  const { user, position, organizationalUnit } =
+    await tx.employeeAssignment.findUniqueOrThrow({
+      where: { id },
+      select: {
+        user: { select: { fullName: true, employeeCode: true } },
+        position: { select: { name: true } },
+        organizationalUnit: { select: { name: true } },
+      },
+    });
+  return {
+    ...user,
+    unitName: organizationalUnit.name,
+    positionName: position.name,
+  };
 }
 
 function requestFormData(
@@ -202,7 +207,11 @@ export class RequestsRepository {
     });
   }
 
-  listDrafts(userId: string, actorAssignmentId: string) {
+  listDrafts(
+    userId: string,
+    actorAssignmentId: string,
+    includeCancelled = false,
+  ) {
     return this.database.$transaction(
       async (tx) => {
         const canRead = await this.authorization.isActiveAssignmentForUser(
@@ -213,7 +222,11 @@ export class RequestsRepository {
         if (!canRead) return { kind: 'forbidden' } as const;
 
         const drafts = await tx.request.findMany({
-          where: { requesterAssignmentId: actorAssignmentId, status: 'DRAFT' },
+          where: {
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: null,
+            status: includeCancelled ? { in: ['DRAFT', 'CANCELLED'] } : 'DRAFT',
+          },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: {
             id: true,
@@ -231,7 +244,12 @@ export class RequestsRepository {
     );
   }
 
-  findDraft(id: string, userId: string, actorAssignmentId: string) {
+  findDraft(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+    includeCancelled = false,
+  ) {
     return this.database.$transaction(
       async (tx) => {
         const canRead = await this.authorization.isActiveAssignmentForUser(
@@ -245,7 +263,13 @@ export class RequestsRepository {
           where: {
             id,
             requesterAssignmentId: actorAssignmentId,
-            status: { in: ['DRAFT', 'NEEDS_REVISION'] },
+            // Submitted cancellations use the immutable submission history instead.
+            OR: [
+              { status: { in: ['DRAFT', 'NEEDS_REVISION'] } },
+              ...(includeCancelled
+                ? [{ status: 'CANCELLED' as const, submittedAt: null }]
+                : []),
+            ],
           },
           select: {
             id: true,
@@ -292,8 +316,9 @@ export class RequestsRepository {
         return {
           kind: 'found',
           draft: { ...draft, ...(attachments.length && { attachments }) },
-          canEdit: grants.length > 0,
+          canEdit: draft.status !== 'CANCELLED' && grants.length > 0,
           canSubmit:
+            draft.status !== 'CANCELLED' &&
             canSubmit &&
             (draft.status === 'NEEDS_REVISION' ||
               !!(await this.findSubmissionWorkflow(tx, {
@@ -598,10 +623,17 @@ export class RequestsRepository {
         const pageSize = 10;
         const where: Prisma.AuditLogWhereInput = { eventType: event };
         if (query.actor?.trim())
-          where.actor = { user: { fullName: { contains: query.actor.trim(), mode: 'insensitive' } } };
+          where.actor = {
+            user: {
+              fullName: { contains: query.actor.trim(), mode: 'insensitive' },
+            },
+          };
         if (query.day) {
           const start = new Date(query.day + 'T00:00:00+07:00');
-          where.occurredAt = { gte: start, lt: new Date(start.getTime() + 86400000) };
+          where.occurredAt = {
+            gte: start,
+            lt: new Date(start.getTime() + 86400000),
+          };
         }
         if (requestId) {
           const prefix = requestId.slice(3);
@@ -639,8 +671,13 @@ export class RequestsRepository {
           ];
         }
         if (query.search?.trim()) {
-          const term = query.search.normalize('NFD').replace(/\p{M}/gu, '')
-            .toLowerCase().replaceAll('đ', 'd').replace(/\s+/g, ' ').trim();
+          const term = query.search
+            .normalize('NFD')
+            .replace(/\p{M}/gu, '')
+            .toLowerCase()
+            .replaceAll('đ', 'd')
+            .replace(/\s+/g, ' ')
+            .trim();
           // Fold Vietnamese accents without requiring a PostgreSQL extension.
           const names = await tx.$queryRaw<{ name: string }[]>`
             SELECT DISTINCT name FROM form_template_revisions
@@ -648,13 +685,15 @@ export class RequestsRepository {
               '[\u0300-\u036f]', '', 'g'), 'ĐđABCDEFGHIJKLMNOPQRSTUVWXYZ',
               'ddabcdefghijklmnopqrstuvwxyz'), '\\s+', ' ', 'g'), ${term}) > 0
           `;
-          const revision = { name: { in: names.map(row => row.name) } };
+          const revision = { name: { in: names.map((row) => row.name) } };
           // AND keeps the existing scope OR intact, including on CSV exports.
-          where.AND = { OR: [
-            { request: { templateRevision: revision } },
-            { workflow: { templateRevision: revision } },
-            { formTemplate: { currentRevision: revision } },
-          ] };
+          where.AND = {
+            OR: [
+              { request: { templateRevision: revision } },
+              { workflow: { templateRevision: revision } },
+              { formTemplate: { currentRevision: revision } },
+            ],
+          };
         }
         const total = await tx.auditLog.count({ where });
         const logs = await tx.auditLog.findMany({
@@ -948,7 +987,14 @@ export class RequestsRepository {
               select: {
                 leaveDaysConfig: true,
                 fields: {
-                  select: { key: true, label: true, type: true, options: true, min: true, max: true },
+                  select: {
+                    key: true,
+                    label: true,
+                    type: true,
+                    options: true,
+                    min: true,
+                    max: true,
+                  },
                 },
               },
             },
@@ -1091,7 +1137,7 @@ export class RequestsRepository {
               ...formData,
               requesterSnapshot: await requesterSnapshot(tx, actorAssignmentId),
               values,
-              ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
+              ...submittedLeaveDays(leaveDaysConfig, values, await policy(tx)),
             },
           },
         });
@@ -1332,7 +1378,7 @@ export class RequestsRepository {
             formData: {
               ...requestFormData(publication, values),
               requesterSnapshot: await requesterSnapshot(tx, actorAssignmentId),
-              ...submittedLeaveDays(leaveDaysConfig, values,await policy(tx)),
+              ...submittedLeaveDays(leaveDaysConfig, values, await policy(tx)),
             },
             ...(files.length && {
               attachments: {

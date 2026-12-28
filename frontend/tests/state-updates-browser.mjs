@@ -23,6 +23,7 @@ await mkdir(output, { recursive: true });
 await build({
   entryPoints: [path.join(frontend, 'tests/state-updates-fixture.tsx')],
   bundle: true,
+  loader: { '.webp': 'dataurl' },
   outfile: path.join(output, 'fixture.js'),
   jsx: 'automatic',
   tsconfig: path.join(frontend, 'tsconfig.json'),
@@ -160,6 +161,10 @@ try {
         assert.equal(report.preservedQuery, true);
         assert.equal(report.backRestored, true);
         assert.equal(report.overflowCorrected, true);
+        assert.equal(report.popularFirst, true);
+        assert.equal(report.leastFirst, true);
+        assert.equal(report.usageVisible, true);
+        assert.equal(report.metadataHidden, true);
       } else if (scenario === 'decision') {
         assert.equal(report.decisions, 1);
         assert.equal(report.requestStillPending, true);

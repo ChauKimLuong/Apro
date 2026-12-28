@@ -6,14 +6,21 @@ import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { Pagination } from '@/components/shared/pagination';
 import type { Template } from '@/features/forms/types';
+import { compareTemplates } from '@/features/forms/catalog';
 import { normalizeSearchText } from '@/lib/format/search-text';
 import { api } from '@/lib/api/client';
 import { useResource } from '@/lib/api/use-resource';
 import type { IconType } from 'react-icons';
 import { TbPin, TbPinnedFilled } from 'react-icons/tb';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
+  TbArrowsSort,
+  TbClock,
+  TbDeviceLaptop,
+  TbReceipt,
+  TbSchool,
+  TbUsers,
   TbArrowLeft,
   TbArrowRight,
   TbBriefcase,
@@ -26,20 +33,19 @@ import {
 const PAGE_SIZE = 9;
 
 const categories = [
-  { label: 'Nghỉ phép', icon: TbCalendarOff },
-  { label: 'Mua sắm', icon: TbShoppingCart },
-  { label: 'Công tác', icon: TbBriefcase },
-  { label: 'Khác', icon: TbFileDescription },
+  { label: 'Nghỉ phép', icon: TbCalendarOff, match: /\b(nghi phep|xin nghi|nghi viec rieng|nghi om|nghi khong luong|leave|bm-np)\b/ },
+  { label: 'Mua sắm', icon: TbShoppingCart, match: /\b(mua sam|mua hang|de nghi mua|dat mua|purchase|procurement|bm-ms)\b/ },
+  { label: 'Công tác', icon: TbBriefcase, match: /\b(cong tac|business travel|travel|bm-ct)\b/ },
+  { label: 'Đào tạo', icon: TbSchool, match: /\b(dao tao|khoa hoc)\b/ },
+  { label: 'Thời gian làm việc', icon: TbClock, match: /\b(tang ca|lam them gio|cham cong|lam viec tu xa)\b/ },
+  { label: 'Tài chính', icon: TbReceipt, match: /\b(thanh toan|tam ung|hoan ung)\b/ },
+  { label: 'Tuyển dụng', icon: TbUsers, match: /\btuyen dung\b/ },
+  { label: 'Công nghệ', icon: TbDeviceLaptop, match: /\b(quyen truy cap|sua chua thiet bi)\b/ },
 ] as const;
 
 function categoryFor(template: Template) {
-  const key = normalizeSearchText(`${template.name} ${template.code}`);
-  if (/\b(nghi phep|xin nghi|nghi viec rieng|nghi om|nghi khong luong|leave|bm-np)\b/.test(key))
-    return categories[0];
-  if (/\b(mua sam|mua hang|de nghi mua|dat mua|purchase|procurement|bm-ms)\b/.test(key))
-    return categories[1];
-  if (/\b(cong tac|business travel|travel|bm-ct)\b/.test(key)) return categories[2];
-  return categories[3];
+  const key = normalizeSearchText(`${template.name} ${template.code}`).replaceAll('_', ' ');
+  return categories.find(({ match }) => match.test(key)) ?? { label: 'Khác', icon: TbFileDescription };
 }
 
 function QuickPickList({
@@ -98,12 +104,13 @@ export function RequestTemplatePicker({
   onChoose: (template: Template) => void;
 }) {
   const [search, setSearch] = useState('');
-  const order = useResource<{ id: string; pinned: boolean }[]>('usage/order');
+  const order = useResource<{ id: string; pinned: boolean; rank: number }[]>('usage/order');
   const [sort, setSort] = useState('popular');
   const [page, setPage] = useState(1);
+  const resultsTitle = useRef<HTMLHeadingElement>(null);
   const [pinning, setPinning] = useState('');
   const [pinError, setPinError] = useState('');
-  const rank = new Map(order.data?.map((r, i) => [r.id, i]));
+  const rank = new Map(order.data?.map((r) => [r.id, r]));
   const pinned = new Set(order.data?.filter((r) => r.pinned).map((r) => r.id));
   async function pin(id: string) {
     setPinning(id);
@@ -131,11 +138,7 @@ export function RequestTemplatePicker({
     ),
   );
   if (sort !== 'updated')
-    matches.sort((a, b) =>
-      sort === 'popular'
-        ? (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity)
-        : a.name.localeCompare(b.name, 'vi') * (sort === 'asc' ? 1 : -1),
-    );
+    matches.sort(compareTemplates(sort, rank));
   const recent = recentIds
     .flatMap((id) => usableTemplates.find((template) => template.id === id) ?? [])
     .slice(0, 3);
@@ -169,13 +172,15 @@ export function RequestTemplatePicker({
         <FilterSelect
           size="large"
           label="Sắp xếp biểu mẫu"
+          icon={TbArrowsSort}
           value={sort}
           onChange={(e) => {
             setSort(e.target.value);
             setPage(1);
           }}
         >
-          <option value="popular">Sử dụng nhiều nhất</option>
+          <option value="popular">Dùng nhiều nhất</option>
+          <option value="least">Dùng ít nhất</option>
           <option value="updated">Mới cập nhật</option>
           <option value="asc">Tên A → Z</option>
           <option value="desc">Tên Z → A</option>
@@ -201,7 +206,7 @@ export function RequestTemplatePicker({
         </div>
       )}
       {selecting && <p role="status">Đang mở {selecting.name}…</p>}
-      {loading ? (
+      {loading || (order.initialLoading && !error) ? (
         <Loading />
       ) : (
         <>
@@ -213,7 +218,7 @@ export function RequestTemplatePicker({
           )}
           {(matches.length > 0 || !error) && (
             <section className="request-template-results" aria-labelledby="request-templates-title">
-              <h2 id="request-templates-title">
+              <h2 id="request-templates-title" ref={resultsTitle} tabIndex={-1}>
                 {hasFilters ? 'Kết quả tìm mẫu' : 'Biểu mẫu sẵn dùng'}
               </h2>
               {matches.length > 0 ? (
@@ -237,9 +242,6 @@ export function RequestTemplatePicker({
                               {template.targetUnitName || 'Toàn tổ chức'}
                               {template.approvalPath?.length ? ' · ' + template.approvalPath.join(' → ') : ''}
                             </span>
-                            {template.reviewedAt && (
-                              <span>Duyệt {new Date(template.reviewedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span>
-                            )}
                           </div>
                         )}
                         {template.description && <p className="request-template-description" title={template.description}>{template.description}</p>}
@@ -299,7 +301,15 @@ export function RequestTemplatePicker({
                   />
                 </div>
               )}
-              <Pagination totalPages={totalPages} currentPage={currentPage} onPageChange={setPage} />
+              <Pagination
+                totalPages={totalPages}
+                currentPage={currentPage}
+                onPageChange={(next) => {
+                  setPage(next);
+                  resultsTitle.current?.focus({ preventScroll: true });
+                  resultsTitle.current?.scrollIntoView({ block: 'nearest' });
+                }}
+              />
             </section>
           )}
         </>

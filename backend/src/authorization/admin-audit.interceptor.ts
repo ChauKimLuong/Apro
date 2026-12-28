@@ -29,11 +29,18 @@ export class AdminAudit implements NestInterceptor {
       return next.handle();
     return next.handle().pipe(
       concatMap(async (result: unknown) => {
+        const body: unknown = r.body;
         const details = {
           action: labels[group],
           operation: r.method,
           path: r.path,
-          status: typeof r.body?.status === 'string' ? r.body.status : null,
+          status:
+            body &&
+            typeof body === 'object' &&
+            'status' in body &&
+            typeof body.status === 'string'
+              ? body.status
+              : null,
         };
         await this.db.auditLog
           .create({

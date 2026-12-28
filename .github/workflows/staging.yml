@@ -92,8 +92,8 @@ jobs:
           python3 -B .github/scripts/test_restore.py
       - name: Require a reviewed database upgrade for schema changes
         run: |
-          test "$(git rev-parse HEAD:backend/prisma/migrations)" = a6616971f81277f333208f91fc95a4b2fe629b2f
-          test "$(git rev-parse HEAD:backend/prisma/models)" = 3ba37dbf9c6042dbad1d1b7f12a3b3e4a54df776
+          test "$(git rev-parse HEAD:backend/prisma/migrations)" = 82a8f2fc7f9ebe301d76bbbae44b2f634d111b1d
+          test "$(git rev-parse HEAD:backend/prisma/models)" = 7f5520c1385b3f005f6449bd2a28f4d8b0f4ee80
           test "$(git rev-parse HEAD:backend/prisma/schema.prisma)" = 411ad9f36a68a8311be50b2fae4355a91bb671a1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:

@@ -11,6 +11,8 @@ export function useLibraryFilters() {
   const filter = ['MISSING','ACTIVE', 'DRAFT', 'PENDING_REVIEW', 'RETURNED', 'INACTIVE'].includes(status)
     ? status
     : 'all';
+  const sortParam = params.get('sort');
+  const sort = sortParam === 'least' || sortParam === 'asc' || sortParam === 'desc' ? sortParam : 'popular';
   const rawPage = params.get('page') ?? '1';
   const page = /^\d+$/.test(rawPage) ? Math.max(1, Math.min(100000, Number(rawPage))) : 1;
   const [search, setSearch] = useState(query);
@@ -39,7 +41,11 @@ export function useLibraryFilters() {
     committed: search === query,
     search,
     filter,
+    sort,
     page,
+    changeSort(value: string) {
+      update({ sort: value === 'popular' ? '' : value, page: '1' });
+    },
     changeSearch(value: string) {
       value = value.slice(0, 120);
       setSearch(value);

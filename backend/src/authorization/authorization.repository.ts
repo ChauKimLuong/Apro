@@ -346,17 +346,8 @@ export class AuthorizationRepository {
     actorAssignmentId: string,
     code: PermissionCode,
   ): Promise<boolean> {
-    const now = new Date();
-    if (code === 'FORM_CREATE' || code === 'FORM_UPDATE') {
-      const assignment = await this.database.employeeAssignment.findFirst({
-        where: { id: actorAssignmentId, ...activeAssignmentWhere(userId, now) },
-        select: { id: true },
-      });
-      return assignment !== null;
-    }
-
     const grant = await this.database.roleAssignment.findFirst({
-      where: activeGrantWhere(userId, actorAssignmentId, code, now),
+      where: activeGrantWhere(userId, actorAssignmentId, code, new Date()),
       select: { id: true },
     });
 
@@ -366,7 +357,7 @@ export class AuthorizationRepository {
   async isActiveAssignmentForUser(
     userId: string,
     actorAssignmentId: string,
-    tx: Prisma.TransactionClient,
+    tx: Prisma.TransactionClient = this.database,
   ): Promise<boolean> {
     const assignment = await tx.employeeAssignment.findFirst({
       where: {

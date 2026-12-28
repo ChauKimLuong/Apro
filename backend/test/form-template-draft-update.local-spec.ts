@@ -150,7 +150,7 @@ describe('Form template draft revisions (local e2e)', () => {
             code: draft.code,
             status: 'DRAFT',
             version: 2,
-            name: revisionInput.name,
+            name: revisionInput.name.toLocaleUpperCase('vi'),
             fieldCount: 2,
             fields: [
               { ...revisedFields[0], sortOrder: 1 },
@@ -182,7 +182,10 @@ describe('Form template draft revisions (local e2e)', () => {
       .expect(200)
       .expect(({ body }) =>
         expect(body).toMatchObject({
-          data: { version: 2, name: revisionInput.name },
+          data: {
+            version: 2,
+            name: revisionInput.name.toLocaleUpperCase('vi'),
+          },
         }),
       );
   });
@@ -287,6 +290,48 @@ describe('Form template draft revisions (local e2e)', () => {
     ).toBe(1);
   });
 
+  it('requires an explicit create grant before using AI, even for an active draft author', async () => {
+    const before = await database.aiUsage.count();
+    await member
+      .post(templatesPath + '/ai-draft')
+      .set(header, memberAssignmentId)
+      .send({ message: 'Tạo mẫu đề nghị tăng lương' })
+      .expect(403)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ code: 'MISSING_PERMISSION' }),
+      );
+    expect(await database.aiUsage.count()).toBe(before);
+  });
+
+  it('reports Gemini configuration to administrators without exposing the key', async () => {
+    const endpoint = '/usage/ai?summary=1';
+    await member.get(endpoint).set(header, memberAssignmentId).expect(403);
+
+    const dummy = 'test-value-never-return-in-an-ai-report';
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GEMINI_API_KEY: '  ',
+    });
+    try {
+      const summary = () => admin.get(endpoint).set(header, adminAssignmentId);
+      await summary()
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({ configured: false }),
+        );
+
+      env.replaceValue({ ...process.env, GEMINI_API_KEY: dummy });
+      await summary()
+        .expect(200)
+        .expect(({ body, text }) => {
+          expect(body).toMatchObject({ configured: true });
+          expect(text).not.toContain(dummy);
+        });
+    } finally {
+      env.restore();
+    }
+  });
+
   it('allows a member without a role grant to edit their empty draft and keeps other drafts protected', async () => {
     const otherDraft = await createDraft();
     const ownDraft = await createDraft(member, memberAssignmentId, []);
@@ -360,7 +405,7 @@ describe('Form template draft revisions (local e2e)', () => {
       include: { currentRevision: true },
     });
     expect(persisted.version).toBe(1);
-    expect(persisted.currentRevision.name).toBe('Mẫu nháp ban đầu');
+    expect(persisted.currentRevision.name).toBe('MẪU NHÁP BAN ĐẦU');
     expect(
       await database.formField.count({
         where: { formTemplateId: draft.id, templateVersion: 2 },

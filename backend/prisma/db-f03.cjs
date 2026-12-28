@@ -20,7 +20,10 @@ async function main() {
   }
   const load = createRequire(path.join(root, 'package.json'));
   const { Client } = load('pg');
-  const demo = new URL(parseEnv(fs.readFileSync('.env', 'utf8')).DATABASE_URL);
+  const demo = new URL(
+    process.env.APRO_QA_DATABASE_URL ??
+      parseEnv(fs.readFileSync('.env', 'utf8')).DATABASE_URL,
+  );
   if (
     !['postgres:', 'postgresql:'].includes(demo.protocol) ||
     demo.hostname !== '127.0.0.1' ||

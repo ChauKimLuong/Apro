@@ -114,6 +114,57 @@
 .metrics-report-actions {
   margin-inline-start: auto;
 }
+.workspace-shell .metrics-page .panel.metrics-summary {
+  padding: 16px clamp(14px, 2vw, 22px);
+  margin-bottom: max(14px, var(--shell-gutter, 12px));
+}
+.metrics-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(115px, 1fr) minmax(0, 3fr) minmax(150px, 1fr);
+  align-items: start;
+  gap: 14px 22px;
+}
+.metrics-summary h2 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.metrics-summary strong {
+  display: block;
+  color: var(--text);
+  font-size: clamp(19px, 2vw, 25px);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.metrics-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.metrics-statuses > div {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--cloud-accent);
+  font-size: 12px;
+}
+.metrics-statuses dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.metrics-summary-note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--cloud-border);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
 .metrics-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -228,6 +279,13 @@
   cursor: help;
 }
 @container (max-width: 680px) {
+  .metrics-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics-summary-grid > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
   .metrics-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;

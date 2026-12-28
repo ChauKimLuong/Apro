@@ -425,7 +425,7 @@ describe('Workflow drafts (local e2e)', () => {
           data: {
             templateVersion: 3,
             templateRevision: {
-              name: 'Đề nghị mua thiết bị',
+              name: 'ĐỀ NGHỊ MUA THIẾT BỊ',
               template: { version: 4, status: 'ACTIVE' },
               fields,
             },
@@ -439,7 +439,7 @@ describe('Workflow drafts (local e2e)', () => {
           data: {
             templateVersion: 4,
             templateRevision: {
-              name: 'Đề nghị mua thiết bị phiên bản 4',
+              name: 'ĐỀ NGHỊ MUA THIẾT BỊ PHIÊN BẢN 4',
               fields: newFields,
             },
           },

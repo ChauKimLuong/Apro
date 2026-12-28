@@ -1,6 +1,6 @@
 # Apro
 
-Giao diện Next.js của ProjectDemo kết nối với backend NestJS Apro. Dùng Node.js 24 và npm.
+Giao diện Next.js của Apro kết nối với máy chủ NestJS. Dùng Node.js 24 và npm. Xem [README của Apro](../README.md) để thiết lập chung và đối chiếu với cấu hình staging.
 
 ## Chạy local
 

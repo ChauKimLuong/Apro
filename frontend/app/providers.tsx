@@ -18,6 +18,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     router = useRouter();
   const toastSeq = useRef(0);
   const connectionPending = useRef(false);
+  const sessionVersion = useRef(0);
   const [session, setSession] = useState<Session | null>(null),
     [loading, setLoading] = useState(true),
     [reconnecting, setReconnecting] = useState(false),
@@ -33,15 +34,19 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   }, []);
   const closeToast = useCallback(() => setToast(null), []);
   const changeSession = useCallback((value: Session | null) => {
+    sessionVersion.current++;
     applySession(value);
     setSession(value);
     setSessionError('');
     setToast(null);
   }, []);
   async function refresh() {
+    const version = sessionVersion.current;
     try {
-      changeSession(await getSession());
+      const next = await getSession();
+      if (version === sessionVersion.current) changeSession(next);
     } catch (error) {
+      if (version !== sessionVersion.current) return;
       if (error instanceof ApiError && error.status === 401) {
         changeSession(null);
         if (!['/', '/login', '/register', '/forgot-password'].includes(path)) router.replace('/login');
@@ -72,11 +77,20 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const expired = () => {
       changeSession(null);
+      setLoading(false);
+      setConfirmation(null);
       router.replace('/login');
     };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'apro:logout' && event.newValue && (session || loading)) expired();
+    };
     window.addEventListener('flowpilot:session-expired', expired);
-    return () => window.removeEventListener('flowpilot:session-expired', expired);
-  }, [changeSession, router]);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('flowpilot:session-expired', expired);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [changeSession, router, session, loading]);
   if (loading) return <AppLoading />;
   if (sessionError)
     return (

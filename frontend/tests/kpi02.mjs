@@ -21,9 +21,11 @@ export default async function measure(page, m) {
     const started = new Date().toISOString();
     const t = performance.now();
     await start.click();
+    await page.waitForURL("**/requests/new");
+    await page.locator("article.request-template-card").first().waitFor();
+    await page.getByPlaceholder(/Tìm theo tên đơn/).fill("mua sắm");
     await page
-      .locator("button.request-template-card")
-      .filter({ hasText: /Đề nghị mua sắm thiết bị/i })
+      .getByRole("button", { name: /Tạo yêu cầu từ mẫu Đề nghị mua sắm thiết bị/i })
       .click();
     for (const [key, value] of Object.entries(values))
       await page.locator("#field-" + key).fill(String(value));
@@ -43,7 +45,7 @@ export default async function measure(page, m) {
     const responseMs = performance.now() - t;
     await page.waitForURL(/\/requests\/[a-f0-9-]{36}$/i);
     await page
-      .locator(".detail-top-status")
+      .locator(".request-detail-status")
       .filter({ hasText: /chờ phê duyệt|đang chờ duyệt/i })
       .waitFor();
     const ms = performance.now() - t;
