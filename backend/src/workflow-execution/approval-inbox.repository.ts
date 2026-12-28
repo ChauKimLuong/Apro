@@ -286,20 +286,29 @@ export class ApprovalInboxRepository {
           where: {
             AND: [
               scope,
-              handled ? {
-                actorAssignmentId,
-                status: { in: ['APPROVED', 'REJECTED', 'REVISION_REQUESTED'] },
-              } : {
-                status: 'PENDING',
-                stepRun: { status: 'RUNNING', request: { status: 'PENDING' } },
-              },
+              handled
+                ? {
+                    actorAssignmentId,
+                    status: {
+                      in: ['APPROVED', 'REJECTED', 'REVISION_REQUESTED'],
+                    },
+                  }
+                : {
+                    status: 'PENDING',
+                    stepRun: {
+                      status: 'RUNNING',
+                      request: { status: 'PENDING' },
+                    },
+                  },
             ],
           },
-          orderBy: handled ? [{ decidedAt: 'desc' }, { id: 'desc' }] : [
-            { dueAt: { sort: 'asc', nulls: 'last' } },
-            { createdAt: 'asc' },
-            { id: 'asc' },
-          ],
+          orderBy: handled
+            ? [{ decidedAt: 'desc' }, { id: 'desc' }]
+            : [
+                { dueAt: { sort: 'asc', nulls: 'last' } },
+                { createdAt: 'asc' },
+                { id: 'asc' },
+              ],
           select: approvalInboxSelect,
         });
       },

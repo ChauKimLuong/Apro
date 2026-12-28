@@ -13,7 +13,7 @@ Có thể thay f04 bằng từng nhóm f05 đến f14. Mỗi lệnh chạy độ
 
 ## Dữ liệu và môi trường
 
-- Bộ chạy chỉ nhận cấu hình nguồn cục bộ 127.0.0.1 cổng 5434, tên apro và schema public trong .env. Cần quyền tạo DB. Kết nối quản trị dùng postgres, tạo DB mới tên ngẫu nhiên apro_ciood_qa_*, triển khai migrations và nạp 20 tài khoản, 12 biểu mẫu. Bộ chạy kiểm tra tên trước khi dùng và xóa DB do chính lượt chạy tạo trong finally.
+- Bộ chạy đọc `APRO_QA_DATABASE_URL` từ môi trường hoặc `DATABASE_URL` trong `.env` nếu chưa đặt biến riêng. Chỉ dùng PostgreSQL cục bộ tại `127.0.0.1` cổng `5434`, tên `apro` và schema `public`. Bộ chạy đặt `GEMINI_API_KEY` thành chuỗi rỗng để tránh dùng hạn mức AI thật. Cần quyền tạo DB. Kết nối quản trị dùng postgres, tạo DB mới tên ngẫu nhiên apro_ciood_qa_*, triển khai migrations và nạp 20 tài khoản, 12 biểu mẫu. Bộ chạy kiểm tra tên trước khi dùng và xóa DB do chính lượt chạy tạo trong finally.
 - Chrome dùng bản sao Next.js tạm và cookie của người dùng thử nghiệm. Có thể chỉ định APRO_E2E_CHROME. Không dùng tài khoản thật. Trên Windows, tar.exe tạo ZIP bên cạnh thư mục kết quả.
 - TC-US-14-05 và TC-US-18-05 thử nháp không hợp lệ chèn trong DB QA sau khi API chặn lưu. US-28 dùng trigger gây lỗi khi ghi dữ liệu để kiểm tra rollback. US-30 và US-31 dùng đồng hồ mô phỏng. US-32 dùng giờ liên tục cho ca qua nửa đêm. TC-US-32-06 và TC-US-33-01 dùng lịch quét thật, đặt hai mốc gần thời điểm chạy và đo độ trễ từ mốc đó. US-38 dùng dữ liệu thời gian thiết lập riêng để kiểm tra phép tổng hợp.
 - Các ca E2E/UI kết hợp API và Chrome. Hai lần ghi cùng phiên bản nháp dùng hai yêu cầu HTTP, sau đó Chrome kiểm tra kết quả. Chuyển phân công dùng khóa phiên của giao diện. Bộ này không đo hiệu năng k6 hoặc kết quả CI.

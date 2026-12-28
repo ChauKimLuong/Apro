@@ -16,16 +16,21 @@ import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
 
 import { useSession } from '@/features/auth/hooks/use-session';
-import { Template } from '@/features/forms/types';
+import type { Template } from '@/features/forms/types';
+import { compareTemplates, hasPublishedVersion } from '../catalog';
 import { can } from '@/features/permissions/can';
 import { api } from '@/lib/api/client';
 import { statusLabels } from '@/lib/format/labels';
 import { normalizeSearchText } from '@/lib/format/search-text';
-import { loadEditableFormDetails, loadFormDetails, loadFormLibrary, submitTemplate } from '../api';
+import { loadEditableFormDetails, loadFormDetails, loadFormLibrary, loadLibraryUsage, submitTemplate } from '../api';
 import { useResource } from '@/lib/api/use-resource';
 import {
   TbArrowLeft as ArrowLeft,
   TbArrowRight as ArrowRight,
+  TbArrowsSort,
+  TbChartBar,
+  TbLayoutGrid,
+  TbList,
   TbCopy as Copy,
   TbEye as Eye,
   TbFileDescription as FileText,
@@ -49,19 +54,27 @@ const TemplatePreview = lazy(() => import('./template-preview'));
 
 const PAGE_SIZE = 6;
 
-function hasPublishedVersion(template: Template) {
-  return template.status === 'ACTIVE' || template.status === 'INACTIVE';
+function FormUsage({ count }: { count?: number }) {
+  if (count === undefined) return null;
+  return (
+    <span className="form-card-usage" title="Số hồ sơ đã gửi lần đầu, tính trên tất cả phiên bản">
+      <TbChartBar size={15} aria-hidden="true" />
+      {count.toLocaleString('vi-VN')} lượt dùng
+    </span>
+  );
 }
 
-function FormCardCanopy({ code, version, status }: Pick<Template, 'code' | 'version' | 'status'>) {
+function FormCardCanopy({ template, count }: { template: Template; count?: number }) {
   return (
-    <CatalogCardCanopy code={code} version={version} status={status}>
-      <div className="form-card-sheet" aria-hidden="true">
-        <span><FileText size={14} /></span>
-        <i />
-        <i />
-        <i />
-      </div>
+    <CatalogCardCanopy code={template.code} version={template.version} status={template.status}>
+      {count !== undefined ? <FormUsage count={count} /> : (
+        <div className="form-card-sheet" aria-hidden="true">
+          <span><FileText size={14} /></span>
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
     </CatalogCardCanopy>
   );
 }
@@ -130,14 +143,20 @@ function FormCardActions({ name, children }: { name: string; children: ReactNode
 
 export function FormLibrary() {
   const { actor, confirm } = useSession();
-  const load = useCallback((_path: string, signal: AbortSignal) => loadFormLibrary(actor, signal), [actor]);
-  const resource = useResource<Template[]>('forms', load),
+  const load = useCallback(async (_path: string, signal: AbortSignal) => {
+    const [templates, usage] = await Promise.all([
+      loadFormLibrary(actor, signal),
+      loadLibraryUsage(actor, signal).catch(() => null),
+    ]);
+    return { templates, usage };
+  }, [actor]);
+  const resource = useResource('forms:' + actor.assignmentId, load),
     action = useAction(),
     router = useRouter();
-  const { search, filter, page, setPage, changeSearch, changeFilter, clear, committed } =
+  const { search, filter, sort, page, setPage, changeSearch, changeFilter, changeSort, clear, committed } =
     useLibraryFilters();
-  const [listView,setListView]=useState(false);
-  const [copied,setCopied]=useState('');
+  const [listView, setListView] = useState(false);
+  const [copied, setCopied] = useState('');
   const [preview, setPreview] = useState<Template | null>(null),
     [review, setReview] = useState<Template | null>(null),
     [proposal, setProposal] = useState<Template | null>(null);
@@ -156,13 +175,19 @@ export function FormLibrary() {
         ['DRAFT', 'RETURNED'].includes(template.workingDraft.status)
       : ['DRAFT', 'RETURNED'].includes(template.status));
   const query = normalizeSearchText(search.trim());
-  const templates = (resource.data ?? []).filter(
+  const usage = resource.data?.usage;
+  const byId = new Map(usage?.items.map((row) => [row.id, row]));
+  const byUsage = sort === 'popular' || sort === 'least';
+  const getUsageCount = (template: Template) =>
+    usage?.showCounts && hasPublishedVersion(template) ? (byId.get(template.id)?.uses ?? 0) : undefined;
+  const templates = (resource.data?.templates ?? []).filter(
     (template) =>
       (filter === 'all' || template.status === filter ||
         (filter === 'RETURNED' && template.workingDraft?.isOwner && template.workingDraft.status === 'RETURNED') ||
         (filter === 'MISSING' && template.status === 'ACTIVE' && template.workflow_status === 'MISSING')) &&
       normalizeSearchText(`${template.name} ${template.targetUnitName ?? ''} ${template.description ?? ''}`).includes(query),
   );
+  templates.sort(compareTemplates(sort, usage ? byId : undefined));
   const activePage = Math.min(page, Math.max(1, Math.ceil(templates.length / PAGE_SIZE)));
   const visibleTemplates = templates.slice((activePage - 1) * PAGE_SIZE, activePage * PAGE_SIZE);
   const hasFilters = Boolean(query) || filter !== 'all';
@@ -179,16 +204,17 @@ export function FormLibrary() {
   const pageActions = (
     <>
       <HelpPopover label="Cách sử dụng thư viện biểu mẫu">
-        {publisher
+        {'Mỗi hồ sơ chỉ tính một lượt khi gửi lần đầu, kể cả trên phiên bản cũ. Các mẫu có cùng số lượt dùng được xếp theo tên. ' +
+          (publisher
           ? 'Sau khi ban hành, hãy thiết lập quy trình để nhận đơn. Khi chỉnh sửa mẫu dùng chung, yêu cầu đã tạo vẫn giữ phiên bản cũ.'
           : creator
             ? 'Tạo mẫu nháp, sau đó chọn người thẩm định. Mẫu được duyệt sẽ xuất hiện trong thư viện dùng chung.'
-            : 'Mở Xem mẫu để đọc nội dung, hoặc chọn Sử dụng trên mẫu đang hoạt động để tạo yêu cầu nếu bạn có quyền.'}
+            : 'Mở Xem mẫu để đọc nội dung, hoặc chọn Sử dụng trên mẫu đang hoạt động để tạo yêu cầu nếu bạn có quyền.')}
       </HelpPopover>
       {creator && (
-        <Link href="/forms/new" className="button primary">
+        <Link href="/forms/new" className="button primary" aria-label="Tạo mẫu đơn mới" title="Tạo mẫu đơn mới">
           <Plus size={18} aria-hidden="true" />
-          Tạo mẫu đơn mới
+          <span>Tạo mẫu đơn mới</span>
         </Link>
       )}
     </>
@@ -199,34 +225,67 @@ export function FormLibrary() {
         <PageHeader hideTitle title="Thư viện biểu mẫu" />
         <ErrorBox message={resource.error || action.error} />
         <div className="form-library-toolbar cloud-surface" role="group" aria-label="Tìm và lọc biểu mẫu">
-          <Search
-            value={search}
-            onChange={changeSearch}
-            size="large"
-            placeholder="Tìm theo tên đơn…"
-          />
-          {(creator || reviewer) && (
-            <FilterSelect
-              label="Trạng thái biểu mẫu"
+          <div className="form-library-filters">
+            <Search
+              value={search}
+              onChange={changeSearch}
               size="large"
-              value={filter}
-              onChange={(e) => changeFilter(e.target.value)}
+              placeholder="Tìm theo tên đơn…"
+            />
+            {(creator || reviewer) && (
+              <FilterSelect
+                label="Trạng thái biểu mẫu"
+                size="large"
+                value={filter}
+                onChange={(e) => changeFilter(e.target.value)}
+              >
+                <option value="all">Tất cả trạng thái</option>
+                <option value="ACTIVE">Đang hoạt động</option>
+                {creator && <option value="DRAFT">Bản nháp</option>}
+                <option value="PENDING_REVIEW">Chờ thẩm định</option>
+                {creator && <option value="RETURNED">Cần bổ sung</option>}
+                <option value="MISSING">Chưa có quy trình</option>
+                <option value="INACTIVE">Ngừng hoạt động</option>
+              </FilterSelect>
+            )}
+            <FilterSelect
+              label="Sắp xếp biểu mẫu"
+              icon={TbArrowsSort}
+              size="large"
+              value={sort}
+              onChange={(e) => changeSort(e.target.value)}
             >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="ACTIVE">Đang hoạt động</option>
-              {creator && <option value="DRAFT">Bản nháp</option>}
-              <option value="PENDING_REVIEW">Chờ thẩm định</option>
-              {creator && <option value="RETURNED">Cần bổ sung</option>}
-              <option value="MISSING">Chưa có quy trình</option><option value="INACTIVE">Ngừng hoạt động</option>
+              <option value="popular">Dùng nhiều nhất</option>
+              <option value="least">Dùng ít nhất</option>
+              <option value="asc">Tên A → Z</option>
+              <option value="desc">Tên Z → A</option>
             </FilterSelect>
-          )}
+          </div>
           <span className="form-library-count" role="status">
             {resource.refreshing
               ? 'Đang cập nhật…'
               : !resource.loading && !resource.error && `${templates.length} biểu mẫu`}
           </span>
-          <div className="toolbar-actions"><div className="library-mode" role="group" aria-label="Kiểu hiển thị"><button type="button" aria-pressed={!listView} onClick={()=>setListView(false)}>Thẻ</button><button type="button" aria-pressed={listView} onClick={()=>setListView(true)}>Danh sách</button></div>{pageActions}</div>
+          <div className="toolbar-actions">
+            <div className="library-mode" role="group" aria-label="Kiểu hiển thị">
+              <button type="button" aria-label="Thẻ" title="Thẻ" aria-pressed={!listView} onClick={() => setListView(false)}>
+                <TbLayoutGrid size={20} aria-hidden="true" />
+              </button>
+              <button type="button" aria-label="Danh sách" title="Danh sách" aria-pressed={listView} onClick={() => setListView(true)}>
+                <TbList size={21} aria-hidden="true" />
+              </button>
+            </div>
+            {pageActions}
+          </div>
         </div>
+        {byUsage && resource.data?.templates.length && !usage && !resource.error ? (
+          <div className="form-library-retry" role="status">
+            Chưa tải được lượt dùng. Biểu mẫu tạm xếp theo tên A → Z.
+            <button type="button" className="button" onClick={resource.reload} disabled={resource.refreshing}>
+              Thử lại
+            </button>
+          </div>
+        ) : null}
         {resource.error && !resource.loading && (
           <button type="button" className="button form-library-retry" onClick={resource.reload}>
             Thử tải lại biểu mẫu
@@ -238,12 +297,23 @@ export function FormLibrary() {
           <div className={'form-library-grid catalog-grid'+(listView?' form-list-mode':'')} aria-busy={resource.refreshing}>
             {visibleTemplates.map((f) => (
               <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
-                {!listView && <FormCardCanopy code={f.code} version={f.version} status={f.status} />}
-                <h2 title={f.name}><button type="button" className="form-preview-name" onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}>{f.name}</button></h2>
-                {(listView || f.targetUnitName || f.reviewed_at) && <span className="subtext">{[f.targetUnitName, listView && 'v' + f.version, f.reviewed_at && 'Duyệt '+new Date(f.reviewed_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})].filter(Boolean).join(' · ')}</span>}
-                {f.description && <p className="form-card-description">{f.description}</p>}
+                {!listView && <FormCardCanopy template={f} count={getUsageCount(f)} />}
+                <div className="form-card-copy">
+                  <h2>
+                    <button type="button" className="form-preview-name" onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}>
+                      {f.name}
+                    </button>
+                  </h2>
+                  {f.description && <p className="form-card-description">{f.description}</p>}
+                </div>
                 <div className="form-card-facts">
-                  {f.status !== 'ACTIVE' && <Badge status={f.status} />}
+                  {listView && (
+                    <>
+                      <Badge status={f.status} />
+                      <span>v{f.version}</span>
+                      <FormUsage count={getUsageCount(f)} />
+                    </>
+                  )}
                   <span>
                     <ListBullets size={16} aria-hidden="true" />
                     {f.fieldCount ?? f.fields.length} trường thông tin

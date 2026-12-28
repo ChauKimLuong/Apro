@@ -354,7 +354,10 @@ export function Organization() {
                           </span>
                           <div>
                             <b>{r.name}</b>
-                            <span className="subtext mono">{r.code}</span>
+                            {tab === 'units' ? <span className="subtext mono">{r.code}</span> : (
+                              <span className="subtext">{unitsById.get(r.organizationalUnitId)?.name ??
+                                (r.type === 'EXECUTIVE' ? 'Cấp công ty' : 'Dùng chung')}</span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -447,6 +450,9 @@ export function Organization() {
                     setEditing({
                       ...editing,
                       type: next,
+                      organizationalUnitId: editing.kind === 'positions' && next === 'EXECUTIVE' &&
+                        !resource.data?.units.some((u: any) => u.id === editing.organizationalUnitId && u.type === 'COMPANY')
+                        ? '' : editing.organizationalUnitId,
                       parentId:
                         editing.kind === 'units'
                           ? resource.data?.units.find(
@@ -502,7 +508,19 @@ export function Organization() {
                     ))}
                 </select>
               </label>
-            ) : null}
+            ) : (
+              <label className="field-label">
+                Đơn vị áp dụng
+                <select value={editing.organizationalUnitId ?? ''}
+                  onChange={(event) => setEditing({ ...editing, organizationalUnitId: event.target.value })}>
+                  <option value="">{editing.type === 'EXECUTIVE' ? 'Chỉ cấp công ty' : 'Dùng chung cho tất cả đơn vị'}</option>
+                  {resource.data?.units.filter((unit: any) =>
+                    (unit.status === 'ACTIVE' || unit.id === editing.organizationalUnitId) &&
+                    (editing.type !== 'EXECUTIVE' || unit.type === 'COMPANY')
+                  ).map((unit: any) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                </select>
+              </label>
+            )}
             <label className="field-label">
               Trạng thái
               <select

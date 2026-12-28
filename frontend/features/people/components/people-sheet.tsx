@@ -20,7 +20,7 @@ export function PeopleSheet({
   reload,
 }: {
   people: Person[];
-  options?: { units: Ref[]; positions: Ref[] };
+  options?: { units: (Ref & { positionIds: string[] })[]; positions: Ref[] };
   reload: () => void;
 }) {
   const [open, set] = useState(false),
@@ -43,8 +43,9 @@ export function PeopleSheet({
     if (blank && options) {
       const refs = book.addWorksheet('Danh mục');
       refs.addRow(['Đơn vị', 'Chức danh']);
-      for (let i = 0; i < Math.max(options.units.length, options.positions.length); i++)
-        refs.addRow([options.units[i]?.name, options.positions[i]?.name]);
+      for (const unit of options.units)
+        for (const position of options.positions)
+          if (unit.positionIds.includes(position.id)) refs.addRow([unit.name, position.name]);
       refs.columns.forEach((c) => (c.width = 38));
     }
     const a = document.createElement('a');
@@ -74,7 +75,9 @@ export function PeopleSheet({
       );
       const email = address.toLowerCase(),
         units = options.units.filter((x) => x.name === unit),
-        positions = options.positions.filter((x) => x.name === position);
+        positions = options.positions.filter((x) => x.name === position && units[0]?.positionIds.includes(x.id));
+      if (units.length === 1 && !positions.length)
+        throw Error(`Dòng ${i} không hợp lệ. Chức danh “${position}” không áp dụng cho ${unit}.`);
       if (
         !fullName ||
         !/^\S+@\S+\.\S+$/.test(email) ||

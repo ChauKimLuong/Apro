@@ -21,6 +21,29 @@ const remote = {
 };
 
 describe('Apro email', () => {
+  it('allows the demo login address for local Mailpit only', () => {
+    const login = 'http://127.0.0.2:3144/login';
+    const local = {
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '1025',
+      SMTP_USER: '',
+      SMTP_PASS: '',
+    };
+    expect(
+      mailSettings(config({ ...local, APP_LOGIN_URL: login })).loginUrl,
+    ).toBe(login);
+    expect(() =>
+      mailSettings(config({ ...remote, APP_LOGIN_URL: login })),
+    ).toThrow();
+    expect(() =>
+      mailSettings(
+        config({
+          ...local,
+          APP_LOGIN_URL: 'http://127.0.0.2.example.com/login',
+        }),
+      ),
+    ).toThrow();
+  });
   it.each([
     ['465', true],
     ['587', false],

@@ -93,7 +93,7 @@ assert.equal(reconcileRequestDraft('draft-a', { reason: 'Older' }, payload.value
 assert.deepEqual(readRequestDraft('draft-a'), { reason: 'Changed after send' });
 
 globalThis.fetch = async (url) => {
-  if (url === '/api/requests/drafts') return json({ data: [{ id: 'draft', status: 'DRAFT', templateName: 'Nghỉ phép', createdAt: '2026-12-04' }] });
+  if (url === '/api/requests/drafts?includeCancelled=true') return json({ data: [{ id: 'draft', status: 'DRAFT', templateName: 'Nghỉ phép', createdAt: '2026-12-04' }] });
   if (url === '/api/requests/submitted') return json({ data: [{ id: 'request', status: 'APPROVED', templateName: 'Nghỉ phép', submittedAt: '2026-12-05', decidedAt: '2026-12-05T02:30:00Z' }] });
   if (url === '/api/approval-tasks/inbox') return json({ data: [{ taskId: 'task', requestId: 'request', requesterName: 'Hà', requesterUnitName: 'CNTT', templateName: 'Nghỉ phép', submittedAt: '2026-12-05' }] });
   if (url === '/api/approval-tasks/task') return json({

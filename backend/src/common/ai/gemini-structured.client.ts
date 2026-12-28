@@ -51,7 +51,8 @@ export class GeminiStructuredClient {
     if (!key) {
       throw new ServiceUnavailableException({
         code: 'AI_NOT_CONFIGURED',
-        message: 'Tính năng AI chưa được cấu hình.',
+        message:
+          'Máy chủ chưa có khóa Gemini. Vui lòng liên hệ quản trị viên để bật tính năng AI.',
       });
     }
     const model =

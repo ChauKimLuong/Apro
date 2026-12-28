@@ -496,6 +496,7 @@ export class AiMeter {
       users,
       roles,
       spent: spent._sum.cost,
+      configured: Boolean(this.config.get<string>('GEMINI_API_KEY')?.trim()),
       model:
         this.config.get<string>('GEMINI_FORM_MODEL')?.trim() ||
         'gemini-3.5-flash-lite',

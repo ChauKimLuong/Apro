@@ -20,7 +20,7 @@ try {
     });
     await p.goto('/login', { waitUntil: 'networkidle' });
     await p
-      .getByText(/KIỂM THỬ QA/)
+      .getByLabel('Email công việc')
       .first()
       .waitFor();
     await p.getByLabel('Email công việc').fill(account + '@example.test');
@@ -81,25 +81,7 @@ try {
         if (route === 'settings') {
           await p.locator('#settings-tab-sessions').click();
           await p.getByText('Đang dùng', { exact: true }).first().waitFor();
-          if (account === 'an') {
-            await p.locator('#settings-tab-workplace').click();
-            const usage = p.getByRole('table', {name:'Tệp đính kèm theo đơn vị'});
-            await usage.getByRole('columnheader', {name:'Tiết kiệm'}).waitFor();
-            await usage.locator('tbody tr').first().waitFor();
-            assert.doesNotMatch(await usage.innerText(), /NaN|undefined/);
-            const save = btn('Lưu chính sách');
-            await save.waitFor();
-            await p.locator('input[name=start]').fill('28');
-            assert(await save.isDisabled());
-            await p.locator('input[name=start]').fill('8');
-            await p.locator('input[name=end]').fill('7');
-            assert(await save.isDisabled());
-            await p.locator('input[name=end]').fill('17');
-            assert(await save.isEnabled());
-            await p.locator('#holidays').click();
-            await p.locator('.date-picker-days:visible button').first().waitFor();
-            await p.keyboard.press('Escape');
-          } else assert.equal(await btn('Lưu chính sách').count(), 0);
+          assert.equal(await p.locator('#settings-tab-workplace').count(), 0);
         }
         if (route === 'notifications') {
           await p.getByText('Tùy chọn thông báo nổi').click();
@@ -112,7 +94,7 @@ try {
           await btn('Excel').first().click();
           const [d] = await Promise.all([
             p.waitForEvent('download'),
-            btn('Tải mẫu nhập và danh mục').click(),
+            btn('Tải mẫu nhập Excel').click(),
           ]);
           assert.equal(await d.failure(), null);
         }
@@ -123,6 +105,26 @@ try {
           await p.locator('.org-area aside button').first().click();
           await p.locator('.org-fold[aria-expanded=true]').first().click();
           await p.locator('.org-fold[aria-expanded=false]').first().click();
+          await btn('Lưu trữ tệp').click();
+          const usage = p.getByRole('table', {name:'Dung lượng theo đơn vị'});
+          await usage.getByRole('columnheader', {name:'Tiết kiệm'}).waitFor();
+          await usage.locator('tbody tr').first().waitFor();
+          assert.doesNotMatch(await usage.innerText(), /NaN|undefined/);
+          await btn('Lưu chính sách').waitFor();
+          await btn('Lịch làm việc').click();
+          const start = p.locator('select[name=start]');
+          const end = p.locator('select[name=end]');
+          await start.waitFor();
+          assert.equal(await start.locator('option[value="28"]').count(), 0);
+          await start.selectOption('8');
+          await end.selectOption('7');
+          await btn('Lưu lịch làm việc').click();
+          await p.getByText('Giờ kết thúc phải sau giờ bắt đầu.').waitFor();
+          await end.selectOption('17');
+          assert.equal(await end.getAttribute('aria-invalid'), null);
+          await p.locator('#workplace-exception-date').click();
+          await p.locator('.date-picker-days:visible button').first().waitFor();
+          await p.keyboard.press('Escape');
         }
         if (route === 'dashboard' && account === 'an') {
           for (const status of ['PENDING', 'BLOCKED']) {
@@ -148,27 +150,34 @@ try {
         }
         if (route === 'ai-admin') {
           await btn('Hạn mức riêng').click();
-          const input = p.locator('#quota-term');
+          await btn('Thêm hạn mức').first().click();
+          const editor = p.locator('.ai-quota-editor');
+          const input = editor.getByPlaceholder(/Tên, mã nhân/);
           await input.fill('zzzz-khong-ton-tai');
-          await p.getByText(/Không tìm thấy nhân viên/).waitFor();
+          await editor.getByText(/Không tìm thấy đối tượng/).waitFor();
           await input.fill('an');
-          await input.press('ArrowDown');
-          await p.locator('#quota-options [aria-selected=true]').waitFor();
-          await input.press('Enter');
-          assert(await btn('Lưu cấu hình').isEnabled());
-          await p.locator('#quota-until-0').click();
+          const target = editor.getByRole('radio').first();
+          await target.check();
+          assert(await target.isChecked());
+          assert(await btn('Lưu hạn mức').isEnabled());
+          await editor.locator('#quota-expiry').click();
           await p.locator('.date-picker-days:visible button').nth(20).click();
-          assert.match(await p.locator('#quota-until-0').innerText(), /\d{2}\/\d{2}\/\d{4}/);
-
-          await btn('Hủy thay đổi').click();
+          assert.match(await editor.locator('#quota-expiry').innerText(), /\d{2}\/\d{2}\/\d{4}/);
+          await editor.getByRole('button', {name:'Hủy', exact:true}).click();
+          await editor.waitFor({state:'hidden'});
         }
         if (route === 'form-stats') {
-          await p.locator('#stats-start').click();
+          // Both pickers must open on the same month, even across a month boundary.
+          await btn('Hôm nay').click();
+          await btn('Tùy chỉnh').click();
+          const range = p.getByRole('form', {name:'Khoảng ngày tùy chỉnh'});
+          await range.locator('[id$="-from"]').first().click();
           await p.locator('.date-picker-days:visible button').nth(17).click();
-          await p.locator('#stats-end').click();
+          await range.locator('[id$="-to"]').first().click();
           await p.locator('.date-picker-days:visible button').nth(9).click();
-          await p.getByText(/Ngày kết thúc phải/).waitFor();
-          await btn('Đặt lại').click();
+          await btn('Áp dụng').click();
+          await range.getByText(/Ngày kết thúc phải/).waitFor();
+          await btn('30 ngày').click();
         }
         if (route === 'workflows') {
           assert(

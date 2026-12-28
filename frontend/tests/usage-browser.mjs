@@ -41,8 +41,9 @@ try {
       assert((await p.locator('tbody tr').count()) > 0);
       const dl = p.waitForEvent('download');
       await btn('Xuất CSV').click();
-      await dl;
-      await p.locator('summary').first().click();
+      assert.equal(await (await dl).failure(), null);
+      await p.getByRole('link', { name: /Tra cứu yêu cầu dùng mẫu/ }).first().click();
+      await p.waitForURL('**/request-lookup?**');
     }
     if (route === 'ai-admin') {
       for (const t of ['Cấu hình', 'Hạn mức riêng', 'Nhật ký']) {
@@ -80,7 +81,7 @@ try {
       await btn('Thoát toàn màn hình').click();
     }
     if (route === 'requests/new') {
-      const sort = p.getByLabel('Sắp xếp biểu mẫu');
+      const sort = p.getByLabel('Sắp xếp biểu mẫu', {exact:true});
       assert.equal(await sort.inputValue(), 'popular');
       await sort.selectOption('asc');
       const pin = p.locator('.pin-action[aria-pressed=false]').last();

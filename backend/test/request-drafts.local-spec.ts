@@ -2262,6 +2262,10 @@ describe('Request drafts (local e2e)', () => {
     const task = await database.approvalTask.findFirstOrThrow({
       where: { requestId: id, assigneeAssignmentId: dungAssignmentId },
     });
+    const requester = await database.employeeAssignment.findUniqueOrThrow({
+      where: { id: accounts.ha },
+      select: { user: { select: { employeeCode: true } } },
+    });
     await getApprovalTask('dung', task.id)
       .expect(200)
       .expect('Cache-Control', 'no-store')
@@ -2283,7 +2287,22 @@ describe('Request drafts (local e2e)', () => {
           canApprove: true,
         });
         const { request } = body as { request: { formData: unknown } };
-        expect(request.formData).toEqual(original.formData);
+        const savedData = original.formData;
+        if (
+          !savedData ||
+          typeof savedData !== 'object' ||
+          Array.isArray(savedData)
+        )
+          throw new Error('Expected the original form data to be an object');
+        expect(request.formData).toEqual({
+          ...savedData,
+          requesterSnapshot: {
+            fullName: 'Hà',
+            employeeCode: requester.user.employeeCode,
+            unitName: 'Phòng Công nghệ thông tin',
+            positionName: 'Phó phòng',
+          },
+        });
       });
   });
 

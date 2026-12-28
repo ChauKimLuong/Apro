@@ -90,7 +90,9 @@ export class UsageController {
   async order(@Req() r: AuthenticatedRequest) {
     const units = await this.scope(r);
     return this.db.$queryRaw`
- SELECT t.id, f.user_id IS NOT NULL AS pinned FROM form_templates t
+ SELECT t.id, f.user_id IS NOT NULL AS pinned,
+        (dense_rank() OVER (ORDER BY COALESCE(c.uses,0)))::int AS rank
+ FROM form_templates t
  LEFT JOIN form_favorites f ON f.template_id=t.id AND f.user_id=${r.authUser.id}::uuid
  LEFT JOIN (SELECT form_template_id,count(*) AS uses FROM requests q JOIN request_submissions rs ON rs.request_id=q.id AND rs.round=1 GROUP BY form_template_id) c ON c.form_template_id=t.id
  WHERE t.status='ACTIVE' AND t.deleted_at IS NULL AND t.target_organizational_unit_id=ANY(${units}::uuid[])

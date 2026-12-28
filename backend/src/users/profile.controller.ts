@@ -176,29 +176,45 @@ export class ProfileController {
   }
   @Patch('calendar')
   async setCalendar(@Req() r: R, @Body() input: Policy) {
-    return this.updateWorkplacePolicy(r, 'Cập nhật lịch và hạn mức lưu trữ', () => input);
+    return this.updateWorkplacePolicy(
+      r,
+      'Cập nhật lịch và hạn mức lưu trữ',
+      () => input,
+    );
   }
   @Patch('calendar/schedule')
   async setSchedule(
     @Req() r: R,
-    @Body() input: Pick<Policy, 'holidays' | 'makeup' | 'business' | 'start' | 'end'>,
+    @Body()
+    input: Pick<Policy, 'holidays' | 'makeup' | 'business' | 'start' | 'end'>,
   ) {
-    return this.updateWorkplacePolicy(r, 'Cập nhật lịch làm việc', async (tx) => ({
-      ...await policy(tx),
-      holidays: input?.holidays,
-      makeup: input?.makeup,
-      business: input?.business,
-      start: input?.start,
-      end: input?.end,
-    }));
+    return this.updateWorkplacePolicy(
+      r,
+      'Cập nhật lịch làm việc',
+      async (tx) => ({
+        ...(await policy(tx)),
+        holidays: input?.holidays,
+        makeup: input?.makeup,
+        business: input?.business,
+        start: input?.start,
+        end: input?.end,
+      }),
+    );
   }
   @Patch('storage')
-  async setStorage(@Req() r: R, @Body() input: Pick<Policy, 'quota' | 'retention'>) {
-    return this.updateWorkplacePolicy(r, 'Cập nhật chính sách lưu trữ', async (tx) => ({
-      ...await policy(tx),
-      quota: input?.quota,
-      retention: input?.retention,
-    }));
+  async setStorage(
+    @Req() r: R,
+    @Body() input: Pick<Policy, 'quota' | 'retention'>,
+  ) {
+    return this.updateWorkplacePolicy(
+      r,
+      'Cập nhật chính sách lưu trữ',
+      async (tx) => ({
+        ...(await policy(tx)),
+        quota: input?.quota,
+        retention: input?.retention,
+      }),
+    );
   }
   private async updateWorkplacePolicy(
     r: R,

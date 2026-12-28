@@ -53,33 +53,34 @@ try {
     scans: [],
   };
   write('files', files);
-  const badge = fs
-    .readFileSync(path.join(tree, 'backend/README.md'), 'utf8')
-    .split(/\r?\n/)
-    .find((s) =>
-      s.startsWith(
-        '[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/',
-      ),
-    );
-  const packages = ['common', 'core', 'platform-express', 'testing'];
-  const comparisons = packages.map((pkg) => {
-    const folder = path.join(root, 'backend/node_modules/@nestjs', pkg);
-    const readme = fs
+  // The project README no longer contains the upstream Nest starter badge.
+  // Require an exact match against the installed package docs, even for history.
+  const upstreamBadge = (folder) => {
+    const name = fs
       .readdirSync(folder)
       .find((n) => n.toLowerCase() === 'readme.md');
-    return {
-      package: '@nestjs/' + pkg,
-      version: require(path.join(folder, 'package.json')).version,
-      identical: Boolean(
-        badge &&
-        readme &&
-        fs
-          .readFileSync(path.join(folder, readme), 'utf8')
-          .split(/\r?\n/)
-          .includes(badge),
-      ),
-    };
-  });
+    if (!name) return undefined;
+    return fs
+      .readFileSync(path.join(folder, name), 'utf8')
+      .split(/\r?\n/)
+      .find((line) =>
+        line.startsWith(
+          '[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/',
+        ),
+      );
+  };
+  const nest = path.join(root, 'backend/node_modules/@nestjs');
+  const badge = upstreamBadge(path.join(nest, 'common'));
+  const comparisons = ['common', 'core', 'platform-express', 'testing'].map(
+    (pkg) => {
+      const folder = path.join(nest, pkg);
+      return {
+        package: '@nestjs/' + pkg,
+        version: require(path.join(folder, 'package.json')).version,
+        identical: Boolean(badge && upstreamBadge(folder) === badge),
+      };
+    },
+  );
   write('upstream', comparisons);
   const env = { ...process.env };
   delete env.GITLEAKS_CONFIG;

@@ -1,6 +1,6 @@
 # Kiểm thử hồi quy Apro
 
-Danh mục gồm 321 mã ca duy nhất. F-01 có 61 ca, F-02 có 52 ca, F-03 có 25 ca và F-04 đến F-14 có 183 ca. Sáu ca US-40 thuộc nhiều nhóm và chỉ được tính một lần. Các bài kiểm tra dữ liệu nền tính riêng.
+Danh mục gồm 324 mã ca duy nhất. F-01 có 61 ca, F-02 có 52 ca, F-03 có 25 ca và F-04 đến F-14 có 186 ca. Sáu ca US-40 thuộc nhiều nhóm và chỉ được tính một lần. Các bài kiểm tra dữ liệu nền tính riêng.
 
 ## Chuẩn bị trên máy phát triển
 
@@ -11,6 +11,12 @@ docker compose up -d
 npx prisma generate
 npm run build
 ```
+
+### Hồi quy trên Chrome
+
+Chạy `npm run build` trong frontend và backend, sau đó chạy `npm run test:qa:web` trong backend. Có thể đặt `APRO_E2E_CHROME` trỏ đến tệp thực thi Chrome. Bộ kiểm thử dùng cấu hình kết nối PostgreSQL cục bộ từ `APRO_QA_DATABASE_URL` hoặc `.env`, tại 127.0.0.1 cổng 5434 với tên apro hoặc apro_ciood_chuong5 và schema public. Tài khoản PostgreSQL cần quyền tạo cơ sở dữ liệu. Chương trình tạo cơ sở dữ liệu riêng có tên ngẫu nhiên, khởi động Nest và Next trên các cổng tạm rồi dọn dữ liệu thử khi kết thúc.
+
+Bảy ca WEB-01 đến WEB-07 kiểm tra thu hồi quyền xem nhật ký, lịch sử nháp đã hủy, tra cứu tiếng Việt, nút lưu ở 768 px, mất kết nối, đính kèm sai định dạng và đăng xuất giữa hai tab. Hai ca kiểm tra lỗi 403 khi xuất CSV và mất mạng khi lưu nháp dùng phản hồi mô phỏng của Playwright. Kết quả từng ca nằm trong `reports/qa/<lần chạy>/web-results.json`. Bộ này chạy riêng với danh mục 324 ca.
 
 ### F-01
 
@@ -25,6 +31,8 @@ npm run test:f01:coverage
 Lệnh seed tạo tám tài khoản mẫu và lưu bí mật ngẫu nhiên vào `.env.test`. Chạy lại lệnh seed trước mỗi đợt để gia hạn mật khẩu tạm đã hết hạn của tài khoản mẫu. Giữ tệp này cho những lần chạy sau. Jest dùng Mailpit ở cổng 1025 và đọc thư thử qua cổng 8025.
 
 ### F-02 đến F-14
+
+Nếu `.env` dùng database demo `apro_ciood_chuong5`, đặt biến môi trường `APRO_QA_DATABASE_URL` trong phiên terminal chạy kiểm thử. Dùng chuỗi kết nối PostgreSQL cục bộ với máy chủ `127.0.0.1`, cổng `5434` và phần cuối `/apro?schema=public`. Các lệnh bên dưới dùng thông tin này để tạo hoặc chọn database QA riêng. Khi biến này không được đặt, các lệnh đọc `DATABASE_URL` từ `.env` và vẫn kiểm tra cùng điều kiện trước khi chạy. Giữ nguyên cấu hình của backend demo.
 
 ```sh
 npm run db:f02:setup

@@ -224,7 +224,13 @@ describe('F-02 | US-05 | BR-10', () => {
     expect(r.body).toMatchObject({ code: 'ORGANIZATION_POSITION_CREATED' });
     const key = (r.body as { data: { id: string } }).data.id;
     expect((await list()).filter((j) => j.name === name)).toEqual([
-      { id: key, name, type: 'MANAGER', status: 'ACTIVE' },
+      {
+        id: key,
+        name,
+        type: 'MANAGER',
+        status: 'ACTIVE',
+        organizationalUnitId: null,
+      },
     ]);
   });
   tc(4, async ({ J, U, A, B }) => {

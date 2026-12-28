@@ -169,7 +169,7 @@ try {
       await panel.locator('.workflow-version-item').first().waitFor();
       await button('Danh sách quy trình').click();
       await page.getByPlaceholder(/Tìm theo tên đơn/).fill(title.replace('Đề nghị công tác','de nghi cong tac'));
-      await page.getByText('Đang dùng · 2 bước').waitFor();
+      await page.getByText('Quy trình v1 · 2 bước').waitFor();
       await button('Xem quy trình',page.locator('article').filter({hasText:displayTitle})).click();
       await button('Tạo bản nháp chỉnh sửa').click();
       await button('Thêm bước').click();
@@ -177,10 +177,13 @@ try {
       await page.getByText('Bản nháp đã lưu',{exact:true}).waitFor();
       await button('Danh sách quy trình').click();
       const group=page.locator('article').filter({hasText:displayTitle});
-      await group.getByText('Đang dùng · 2 bước').waitFor();
+      await group.getByText('Quy trình v1 · 2 bước').waitFor();
       await group.getByText('Sửa nháp · 3 bước').waitFor();
       await path('/requests/new?template='+id);
       await button('Gửi phê duyệt').waitFor();
+      await page.locator('#field-so_ngay').fill('2');
+      // Wait for the server-side recipient preview after changing the field.
+      await page.getByRole('button', { name: 'Gửi phê duyệt', exact: true, disabled: false }).waitFor();
       assert(await button('Gửi phê duyệt').isEnabled());
       console.log(width,'workflow creation, persistence, simulation, activation and submit readiness passed');
     } catch (e) {

@@ -48,7 +48,7 @@ Sau khi build và đồng bộ danh mục, chạy `npm run seed:requesters` đ�
 
 ## AI tạo bản nháp mẫu đơn
 
-Đặt `GEMINI_API_KEY` trong môi trường của backend hoặc trong `backend/.env`. Model mặc định là `gemini-3.5-flash-lite`. Có thể chọn model bằng `GEMINI_FORM_MODEL`.
+Đặt `GEMINI_API_KEY` trong môi trường của backend hoặc trong `backend/.env`. Model mặc định là `gemini-3.5-flash-lite`. Có thể chọn model bằng `GEMINI_FORM_MODEL`. Khởi động lại backend sau khi đổi cấu hình. Khi chính sách AI đang bật nhưng máy chủ thiếu khóa, trang quản trị hiển thị “Thiếu khóa Gemini”. Trường `configured` trong phản hồi `GET /usage/ai` chỉ cho biết máy chủ đã nhận giá trị khóa, không xác nhận khóa còn hiệu lực hay còn hạn mức.
 
 Gọi `POST /form-templates/ai-draft` với phiên đăng nhập và header `X-Employee-Assignment-Id` của phân công có quyền `FORM_CREATE`. API nhận ba dạng yêu cầu.
 

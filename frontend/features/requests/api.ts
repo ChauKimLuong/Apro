@@ -90,7 +90,7 @@ export async function loadRequestRows(inbox: boolean, actor: Actor, signal?: Abo
       created_at: row.submittedAt, submitted_at: row.submittedAt,
     }));
   }
-  const [drafts, submitted] = await Promise.all(['drafts', 'submitted'].map((kind) =>
+  const [drafts, submitted] = await Promise.all(['drafts?includeCancelled=true', 'submitted'].map((kind) =>
     api<{ data: OwnRow[] }>('requests/' + kind, 'GET', undefined, { signal })));
   const rows = new Map([...drafts.data, ...submitted.data].map((item) => [item.id, ownSummary(item, actor)]));
   return [...rows.values()].sort((left, right) => right.created_at.localeCompare(left.created_at));
@@ -148,7 +148,8 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
   const path = 'requests/' + encodeURIComponent(id);
   const get = <T>(suffix: string) => api<T>(path + suffix, 'GET', undefined, { signal });
   const detail = await get<RequestResponse>('/detail');
-  if (detail.request.status === 'DRAFT') {
+  if (detail.request.status === 'DRAFT' ||
+      (detail.request.status === 'CANCELLED' && !detail.request.submittedAt)) {
     return { ...snapshot(detail.request, actor, true), canEdit: detail.canEdit, canSubmit: detail.canSubmit, canCancel: detail.canCancel };
   }
   // A returned request has both editable values and immutable submission rounds.

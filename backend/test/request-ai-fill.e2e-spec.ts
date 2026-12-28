@@ -196,12 +196,15 @@ describe('AI request fill (e2e)', () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps all four empty employee fields out of the prompt and rejects invented values', async () => {
+  it('keeps all four employee fields and their aliases out of the prompt and rejects invented values', async () => {
     const identity = [
       'Họ và tên',
       'Mã nhân viên',
       'Phòng ban',
       'Chức danh',
+      'Họ và tên nhân viên',
+      'Bộ phận / Phòng ban',
+      'Chức vụ hiện tại',
     ].map((label, i) => ({
       ...revision.fields[0],
       type: 'TEXT',

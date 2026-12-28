@@ -315,6 +315,12 @@
   }
 }
 @container (width < 740px) {
+  .form-studio .studio-header-actions {
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
   .studio-print-workspace {
     grid-template-columns: minmax(0, 1fr);
     overflow: auto;

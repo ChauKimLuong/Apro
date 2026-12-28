@@ -78,8 +78,16 @@ function submittedRequestNotFound() {
 export class RequestsService {
   constructor(private readonly requests: RequestsRepository) {}
 
-  async listDrafts(userId: string, actorAssignmentId: string) {
-    const result = await this.requests.listDrafts(userId, actorAssignmentId);
+  async listDrafts(
+    userId: string,
+    actorAssignmentId: string,
+    includeCancelled = false,
+  ) {
+    const result = await this.requests.listDrafts(
+      userId,
+      actorAssignmentId,
+      includeCancelled,
+    );
     if (result.kind === 'forbidden') throw draftAssignmentForbidden();
 
     return {
@@ -100,7 +108,12 @@ export class RequestsService {
     actorAssignmentId: string,
     draftOnly = false,
   ) {
-    const result = await this.requests.findDraft(id, userId, actorAssignmentId);
+    const result = await this.requests.findDraft(
+      id,
+      userId,
+      actorAssignmentId,
+      !draftOnly,
+    );
     if (result.kind === 'forbidden') throw draftAssignmentForbidden();
     if (result.kind === 'not_found') {
       if (!draftOnly) return this.getSubmitted(id, userId, actorAssignmentId);

@@ -83,7 +83,15 @@ export class ApprovalInboxService {
 
     return {
       data: tasks.map(
-        ({ id, requestId, dueAt, status, decidedAt, stepRun: { step, request }, ...history }) => ({
+        ({
+          id,
+          requestId,
+          dueAt,
+          status,
+          decidedAt,
+          stepRun: { step, request },
+          ...history
+        }) => ({
           taskId: id,
           ...describeDelegation(history),
           requestId,

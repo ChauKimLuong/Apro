@@ -4,7 +4,6 @@ import '@fontsource-variable/inter';
 import './globals.css';
 import '@/components/shared/select.css';
 import '@/features/theme/workspace-theme.css';
-import { aproLogoUrl } from '@/config/public-media';
 import { ThemeProvider } from '@/features/theme/theme-provider';
 import { themeBootstrap } from '@/features/theme/theme-bootstrap';
 import Providers from './providers';
@@ -20,10 +19,9 @@ const orvaFont = localFont({
   preload: false,
 });
 export const metadata: Metadata = {
-  title: 'Apro · Quản lý phê duyệt',
+  title: 'Quản lý phê duyệt',
   applicationName: 'Apro',
   description: 'Không gian làm việc và phê duyệt nội bộ doanh nghiệp',
-  icons: { icon: { url: aproLogoUrl, type: 'image/png', sizes: '549x549' } },
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

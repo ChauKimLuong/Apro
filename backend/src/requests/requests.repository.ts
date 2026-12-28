@@ -207,7 +207,11 @@ export class RequestsRepository {
     });
   }
 
-  listDrafts(userId: string, actorAssignmentId: string) {
+  listDrafts(
+    userId: string,
+    actorAssignmentId: string,
+    includeCancelled = false,
+  ) {
     return this.database.$transaction(
       async (tx) => {
         const canRead = await this.authorization.isActiveAssignmentForUser(
@@ -218,7 +222,11 @@ export class RequestsRepository {
         if (!canRead) return { kind: 'forbidden' } as const;
 
         const drafts = await tx.request.findMany({
-          where: { requesterAssignmentId: actorAssignmentId, status: 'DRAFT' },
+          where: {
+            requesterAssignmentId: actorAssignmentId,
+            submittedAt: null,
+            status: includeCancelled ? { in: ['DRAFT', 'CANCELLED'] } : 'DRAFT',
+          },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: {
             id: true,
@@ -236,7 +244,12 @@ export class RequestsRepository {
     );
   }
 
-  findDraft(id: string, userId: string, actorAssignmentId: string) {
+  findDraft(
+    id: string,
+    userId: string,
+    actorAssignmentId: string,
+    includeCancelled = false,
+  ) {
     return this.database.$transaction(
       async (tx) => {
         const canRead = await this.authorization.isActiveAssignmentForUser(
@@ -250,7 +263,13 @@ export class RequestsRepository {
           where: {
             id,
             requesterAssignmentId: actorAssignmentId,
-            status: { in: ['DRAFT', 'NEEDS_REVISION'] },
+            // Submitted cancellations use the immutable submission history instead.
+            OR: [
+              { status: { in: ['DRAFT', 'NEEDS_REVISION'] } },
+              ...(includeCancelled
+                ? [{ status: 'CANCELLED' as const, submittedAt: null }]
+                : []),
+            ],
           },
           select: {
             id: true,
@@ -297,8 +316,9 @@ export class RequestsRepository {
         return {
           kind: 'found',
           draft: { ...draft, ...(attachments.length && { attachments }) },
-          canEdit: grants.length > 0,
+          canEdit: draft.status !== 'CANCELLED' && grants.length > 0,
           canSubmit:
+            draft.status !== 'CANCELLED' &&
             canSubmit &&
             (draft.status === 'NEEDS_REVISION' ||
               !!(await this.findSubmissionWorkflow(tx, {

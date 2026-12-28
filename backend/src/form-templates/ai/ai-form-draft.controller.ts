@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../../auth/auth-session';
 import { AuthSessionGuard } from '../../auth/guards/auth-session.guard';
-import { FormCreateGuard } from '../guards/form-assignment-permission.guard';
+import { AiFormDraftGuard } from '../guards/form-assignment-permission.guard';
 import { GenerateAiFormDraftDto } from './ai-form-draft.dto';
 import { AiFormDraftService } from './ai-form-draft.service';
 
@@ -20,7 +20,7 @@ export class AiFormDraftController {
 
   @Post()
   @HttpCode(HttpStatus.OK)
-  @UseGuards(AuthSessionGuard, FormCreateGuard)
+  @UseGuards(AuthSessionGuard, AiFormDraftGuard)
   async generate(
     @Req() req: AuthenticatedRequest,
     @Body() input: GenerateAiFormDraftDto,

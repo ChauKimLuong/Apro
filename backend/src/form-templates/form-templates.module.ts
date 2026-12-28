@@ -9,6 +9,7 @@ import { FormTemplatesController } from './form-templates.controller';
 import { FormTemplatesRepository } from './form-templates.repository';
 import { FormTemplatesService } from './form-templates.service';
 import {
+  AiFormDraftGuard,
   FormCreateGuard,
   FormUpdateGuard,
 } from './guards/form-assignment-permission.guard';
@@ -20,6 +21,7 @@ import {
     AiFormDraftService,
     FormTemplatesService,
     FormTemplatesRepository,
+    AiFormDraftGuard,
     FormCreateGuard,
     FormUpdateGuard,
   ],

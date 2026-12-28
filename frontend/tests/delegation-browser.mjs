@@ -27,7 +27,7 @@ async function login(account, width) {
   page.on('pageerror', (err) => errors.push(err.message));
   await page.goto(base + '/login');
   await page
-    .getByText(/KIỂM THỬ QA/)
+    .getByLabel('Email công việc')
     .first()
     .waitFor();
   await page.getByLabel('Email công việc').fill(account + '@example.test');

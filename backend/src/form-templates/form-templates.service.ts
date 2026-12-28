@@ -374,6 +374,12 @@ export class FormTemplatesService {
     };
   }
 
+  async listLibraryUsage(userId: string, actorAssignmentId: string) {
+    const data = await this.forms.listLibraryUsage(userId, actorAssignmentId);
+    if (data === null) throw activeTemplateAssignmentForbidden();
+    return { data };
+  }
+
   async listManagedTemplates(userId: string, actorAssignmentId: string) {
     const templates = await this.forms.listManagedTemplates(
       userId,

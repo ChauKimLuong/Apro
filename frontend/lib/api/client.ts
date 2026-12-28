@@ -31,9 +31,26 @@ export async function aproFetch(
     body: multipart ? body : body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
     signal: signals.length ? AbortSignal.any(signals) : undefined,
+  }).catch((error: unknown) => {
+    signal?.throwIfAborted();
+    scope?.throwIfAborted();
+    // A network failure leaves the outcome of a write unknown.
+    if (error instanceof TypeError) {
+      throw new Error('Không kết nối được với máy chủ. Vui lòng kiểm tra kết nối mạng.', { cause: error });
+    }
+    throw error;
   });
   scope?.throwIfAborted();
-  if (response.ok) return response;
+  if (response.ok) {
+    if (method === 'POST' && (path === 'auth/logout' || path === 'auth/password')) {
+      try {
+        localStorage.setItem('apro:logout', String(Date.now()));
+      } catch {
+        // Session polling remains available if this browser blocks storage.
+      }
+    }
+    return response;
+  }
   const data = await response.json().catch(() => ({}));
   scope?.throwIfAborted();
   if (response.status === 401 && !['auth/login', 'auth/me'].includes(path) &&
