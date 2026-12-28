@@ -1,0 +1,467 @@
+{
+  "uid": "apro-postgres-staging",
+  "title": "Apro · PostgreSQL staging",
+  "tags": [
+    "apro",
+    "staging"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Đọc PostgreSQL",
+      "id": 1,
+      "description": "1 = thành công, 0 = lỗi khi đọc.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(max(apro_pg_up{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Kết nối hiện tại",
+      "id": 2,
+      "description": "Phiên khách của CSDL staging, loại trừ bộ đo.",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(max(apro_pg_connections{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Giới hạn kết nối",
+      "id": 3,
+      "description": "Giới hạn của toàn cụm.",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(max(apro_pg_max_connections{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Dung lượng CSDL",
+      "id": 4,
+      "description": "Dung lượng của cơ sở dữ liệu staging.",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(max(apro_pg_database_bytes{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Truy vấn từ 2 giây",
+      "id": 5,
+      "description": "Truy vấn đang chạy tại thời điểm lấy mẫu, có thể bỏ sót giữa hai mẫu.",
+      "gridPos": {
+        "x": 8,
+        "y": 6,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(max(apro_pg_long_running{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Phiên đang chờ khóa",
+      "id": 6,
+      "description": "Số phiên có wait_event_type bằng Lock.",
+      "gridPos": {
+        "x": 16,
+        "y": 6,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(max(apro_pg_lock_waiters{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Deadlock tích lũy",
+      "id": 7,
+      "description": "Tổng số deadlock từ lần đặt lại thống kê.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(max(apro_pg_deadlocks_total{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Kết nối so với giới hạn",
+      "id": 8,
+      "description": "Số kết nối tới staging so với giới hạn cụm.",
+      "gridPos": {
+        "x": 8,
+        "y": 12,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(100 * max(apro_pg_connections{project=\"apro\",environment=\"staging\"}) / max(apro_pg_max_connections{project=\"apro\",environment=\"staging\"})) and on() (time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"}) < 120)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Tuổi mẫu",
+      "id": 9,
+      "description": "Kiểm tra bộ đo nếu từ 120 giây.",
+      "gridPos": {
+        "x": 16,
+        "y": 12,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "time() - max(apro_pg_sample_seconds{project=\"apro\",environment=\"staging\"})",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    }
+  ]
+}

@@ -64,7 +64,9 @@ const revisionSummary = {
   description: true,
   workflows: {
     ...workflowAvailability,
-    select: { steps: { orderBy: { stepIndex: 'asc' }, take: 2, select: { name: true } } },
+    select: {
+      steps: { orderBy: { stepIndex: 'asc' }, take: 2, select: { name: true } },
+    },
   },
   _count: { select: { fields: true } },
 } as const;
@@ -201,6 +203,62 @@ export class FormTemplatesRepository {
     return where;
   }
 
+  listLibraryUsage(userId: string, actorAssignmentId: string) {
+    return this.database.$transaction(
+      async (tx) => {
+        const active = await this.activeTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        if (!active) return null;
+        const managed = await this.managedTemplateScope(
+          tx,
+          userId,
+          actorAssignmentId,
+        );
+        const grants = await this.authorization.findAssignmentPermissionScopes(
+          userId,
+          actorAssignmentId,
+          'FORM_STATS_VIEW',
+          tx,
+        );
+        const showCounts = grants.some((grant) => grant.scopeType === 'GLOBAL');
+        // Match the usage report across revisions. A resubmission is not a new request.
+        const counts = await tx.request.groupBy({
+          by: ['formTemplateId'],
+          where: {
+            templateRevision: {
+              template: {
+                deletedAt: null,
+                OR: managed ? [active, managed] : [active],
+              },
+            },
+            submissions: { some: { round: 1 } },
+          },
+          _count: { _all: true },
+          orderBy: { _count: { formTemplateId: 'asc' } },
+        });
+
+        // Send only relative popularity to staff without reporting permission.
+        // Unused templates have rank zero, ties share a rank.
+        let previous = 0;
+        let rank = 0;
+        const items = counts.map(({ formTemplateId, _count }) => {
+          if (_count._all !== previous) rank++;
+          previous = _count._all;
+          return {
+            id: formTemplateId,
+            rank,
+            ...(showCounts && { uses: _count._all }),
+          };
+        });
+        return { showCounts, items };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
   listManagedTemplates(userId: string, actorAssignmentId: string) {
     return this.database.$transaction(
       async (tx) => {
@@ -222,7 +280,12 @@ export class FormTemplatesRepository {
             status: true,
             currentRevision: { select: revisionSummary },
             workingDraft: {
-              select: { version: true, status: true, authorAssignmentId: true, reviewComment: true },
+              select: {
+                version: true,
+                status: true,
+                authorAssignmentId: true,
+                reviewComment: true,
+              },
             },
           },
         });
@@ -768,10 +831,12 @@ export class FormTemplatesRepository {
                 ...revisionDetailSelect,
                 workflows: {
                   ...workflowAvailability,
-                  select: { steps: {
-                    orderBy: { stepIndex: 'asc' },
-                    select: { name: true, conditions: true },
-                  } },
+                  select: {
+                    steps: {
+                      orderBy: { stepIndex: 'asc' },
+                      select: { name: true, conditions: true },
+                    },
+                  },
                 },
               },
             },

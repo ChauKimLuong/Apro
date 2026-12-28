@@ -12,6 +12,7 @@ import {
   type PrintConfig,
 } from '../types';
 import './documents.css';
+import { withoutRepeatedRequesterFields } from '@/features/requests/requester-fields';
 import { RequesterInfo, type RequesterInfoData } from '@/features/requests/components/requester-info';
 import { DocumentDecoration } from './document-decoration';
 import { useDocumentEconomy } from './document-appearance';
@@ -87,7 +88,7 @@ export function DocumentPaper({
         {config.introduction && <p className="document-introduction">{config.introduction}</p>}
         {profile && <RequesterInfo profile={profile} />}
         <div className="document-fields">
-          {fields.map((field) => {
+          {withoutRepeatedRequesterFields(fields, values, profile).map((field) => {
             if (field.type === 'SECTION')
               return (
                 <h3 className="document-section" key={field.key}>

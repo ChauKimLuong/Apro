@@ -1,0 +1,14 @@
+flowchart TD
+ A["Thiết kế biểu mẫu DRAFT"] --> B["PENDING_REVIEW"]
+ B -->|Trả| C["RETURNED"] --> A
+ B -->|Chấp thuận / ban hành| D["ACTIVE revision v1"]
+ D --> E["Workflow DRAFT: bước, người duyệt, điều kiện, SLA"]
+ E --> F["Kiểm tra cấu hình; mô phỏng (nghiệm thu)"]
+ F -->|Hợp lệ và đủ quyền| G["Workflow ACTIVE v1"]
+ G --> H["Hồ sơ mới chốt revision/workflow"]
+ G --> I["Tạo workflow DRAFT v2"]
+ I --> F
+ D --> J["Working draft revision v2"]
+ J --> B
+ D -->|Vô hiệu| K["INACTIVE"]
+ K -->|Tái kích hoạt| D

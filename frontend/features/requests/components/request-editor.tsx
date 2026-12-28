@@ -7,10 +7,9 @@ import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
 import { useUnsavedNavigation } from '@/components/shared/use-unsaved-navigation';
 import { useSession } from '@/features/auth/hooks/use-session';
-import type { Actor } from '@/features/auth/types';
+import { withRequesterDetails, withoutRepeatedRequesterFields } from '../requester-fields';
 import { Field, Template } from '@/features/forms/types';
 import { can } from '@/features/permissions/can';
-import { normalizeSearchText } from '@/lib/format/search-text';
 
 import { RequestItem, type FormData, type FormValue } from '@/features/requests/types';
 import { loadActiveTemplate, loadActiveTemplates } from '@/features/forms/catalog';
@@ -43,73 +42,6 @@ import type { RequestAiSuggestions } from '../api';
 import './request-editor.css';
 import { RequesterInfo } from './requester-info';
 import { requestDocumentContext } from '@/features/documents/request-document';
-
-function withRequesterDetails(fields: Field[], values: FormData, actor: Actor): FormData {
-  const textFields = fields
-    .filter(({ type }) => type === 'TEXT')
-    .map(({ key, label }) => ({
-      key,
-      label: normalizeSearchText(label)
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim(),
-    }));
-  const nameFields = textFields.filter(
-    ({ key, label }) =>
-      key === 'requester_name' ||
-      /^(ho (va )?ten( nhan vien| nguoi (de nghi|lap|lam don))?|nguoi de nghi)$/.test(label),
-  );
-  const unitFields = textFields.filter(
-    ({ key, label }) =>
-      key === 'requester_unit' ||
-      /^(don vi cong tac|don vi nguoi (de nghi|lap)|bo phan|phong ban|bo phan phong ban|phong ban bo phan)$/.test(label),
-  );
-  const plainUnitFields = textFields.filter(({ label }) => label === 'don vi');
-  // A plain “Đơn vị” can also mean a unit of measure on forms without requester details.
-  if (!unitFields.length && nameFields.length && plainUnitFields.length === 1) {
-    unitFields.push(plainUnitFields[0]);
-  }
-
-  const result = { ...values };
-  const defaults = [
-    [nameFields, actor.fullName],
-    [unitFields, actor.unitName],
-    [
-      textFields.filter(
-        ({ key, label }) =>
-          key === 'employeeCode' ||
-          key === 'employee_code' ||
-          /^(ma nhan vien( msnv)?|msnv)$/.test(label),
-      ),
-      actor.employeeCode,
-    ],
-    [
-      textFields.filter(
-        ({ key, label }) =>
-          key === 'requester_position' ||
-          /^(chuc danh|chuc danh (nhan vien|nguoi de nghi)|chuc vu)$/.test(label),
-      ),
-      actor.positionName,
-    ],
-    [
-      textFields.filter(
-        ({ key, label }) =>
-          key === 'requester_email' ||
-          /^(email cong viec|email (nhan vien|nguoi de nghi))$/.test(label),
-      ),
-      actor.email,
-    ],
-  ] as const;
-  for (const [matchingFields, value] of defaults) {
-    if (!value?.trim()) continue;
-    for (const { key } of matchingFields) {
-      const current = result[key];
-      if (current == null || (typeof current === 'string' && !current.trim())) {
-        result[key] = value;
-      }
-    }
-  }
-  return result;
-}
 
 function readRecentTemplates(key: string): string[] {
   try {
@@ -161,6 +93,16 @@ function validate(fields: Field[], data: FormData) {
     errors.endDate = 'Ngày kết thúc phải từ ngày bắt đầu trở đi.';
   return errors;
 }
+const attachmentTypes: Record<string, string> = {
+  pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+};
+
+function supportedAttachment(file: File) {
+  const extension = /\.([^.]+)$/.exec(file.name)?.[1].toLowerCase();
+  const type = extension && Object.hasOwn(attachmentTypes, extension) && attachmentTypes[extension];
+  return Boolean(type && (!file.type || file.type === type));
+}
+
 export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved?: () => void }) {
   const { actor, confirm } = useSession(),
     router = useRouter(),
@@ -185,7 +127,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
   const dirty = useRef(false),
     titleRef = useRef<HTMLHeadingElement>(null);
   useUnsavedNavigation(() => dirty.current);
-  const fields = draft?.fields || selected?.fields || [],
+  const fields = withoutRepeatedRequesterFields(draft?.fields || selected?.fields || [], values, actor),
     name = draft?.form_name || selected?.name || '',
     code = draft?.form_code || selected?.code || '',
     description = draft?.form_description || selected?.description || '';
@@ -511,8 +453,11 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
                     <span>{files.length ? files.map(f=>f.name).join(', ') : 'Chưa chọn tệp'}</span>
                   <input type="file" multiple accept="application/pdf,image/png,image/jpeg" onChange={(event) => {
                     const selectedFiles = Array.from(event.currentTarget.files ?? []);
-                    if (selectedFiles.length + (draft?.attachments?.length ?? 0) > 5 || selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) {
-                      action.setError('Tối đa 5 tệp, mỗi tệp không quá 2 MiB.');
+                    const invalidType = selectedFiles.some((file) => !supportedAttachment(file));
+                    if (invalidType || selectedFiles.length + (draft?.attachments?.length ?? 0) > 5 || selectedFiles.some((file) => file.size > 2 * 1024 * 1024)) {
+                      action.setError(invalidType
+                        ? 'Chỉ chấp nhận tệp PDF, PNG hoặc JPEG.'
+                        : 'Tối đa 5 tệp, mỗi tệp không quá 2 MiB.');
                       event.currentTarget.value = '';
                       setFiles([]);
                     } else {

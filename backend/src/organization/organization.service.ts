@@ -179,7 +179,14 @@ export class OrganizationService {
 
   private throwUnitWriteError(
     result:
-      | { kind: 'not-found' | 'invalid-parent' | 'cycle' | 'changed' }
+      | {
+          kind:
+            | 'not-found'
+            | 'invalid-parent'
+            | 'cycle'
+            | 'changed'
+            | 'executive-unit';
+        }
       | {
           kind: 'parent-type-conflict' | 'child-type-conflict';
           type: OrganizationalUnitType;
@@ -191,6 +198,11 @@ export class OrganizationService {
         code: 'ORGANIZATION_UNIT_NOT_FOUND',
         message: 'Không tìm thấy đơn vị tổ chức.',
       });
+    }
+    if (result.kind === 'executive-unit') {
+      throw new ConflictException(
+        'Đơn vị còn chức danh điều hành. Hãy chuyển chức danh trước khi đổi cấp đơn vị.',
+      );
     }
     if (result.kind === 'invalid-parent') {
       throw new BadRequestException({
@@ -227,6 +239,10 @@ export class OrganizationService {
 
   async createPosition(dto: CreateOrganizationPositionDto) {
     const position = await this.organization.createPosition(dto);
+    if (!position)
+      throw new BadRequestException(
+        'Đơn vị áp dụng phải đang hoạt động. Chức danh điều hành chỉ áp dụng ở cấp công ty.',
+      );
 
     return {
       code: 'ORGANIZATION_POSITION_CREATED',
@@ -272,7 +288,11 @@ export class OrganizationService {
   }
 
   async updatePosition(id: string, dto: UpdateOrganizationPositionDto) {
-    if (dto.name === undefined && dto.type === undefined) {
+    if (
+      dto.name === undefined &&
+      dto.type === undefined &&
+      dto.organizationalUnitId === undefined
+    ) {
       throw new BadRequestException({
         statusCode: 400,
         code: 'EMPTY_ORGANIZATION_POSITION_UPDATE',
@@ -281,6 +301,14 @@ export class OrganizationService {
     }
 
     const result = await this.organization.updatePosition(id, dto);
+    if (result.kind === 'invalid-scope')
+      throw new BadRequestException(
+        'Đơn vị áp dụng phải đang hoạt động. Chức danh điều hành chỉ áp dụng ở cấp công ty.',
+      );
+    if (result.kind === 'scope-in-use')
+      throw new ConflictException(
+        'Có nhân sự đang giữ hoặc sắp nhận chức danh này ngoài phạm vi đã chọn. Hãy kiểm tra lại phân công.',
+      );
 
     if (result.kind === 'not-found') {
       throw new NotFoundException({

@@ -24,6 +24,7 @@ const permissionNames = {
   METRICS_VIEW: 'Xem báo cáo thời hạn',
   AI_MANAGE: 'Quản lý AI và hạn mức',
   FORM_STATS_VIEW: 'Xem thống kê biểu mẫu',
+  REQUEST_LOOKUP: 'Tra cứu hồ sơ yêu cầu',
   SLA_OPERATE: 'Chạy kiểm tra thời hạn toàn tổ chức',
   AUDIT_LOG_VIEW: 'Xem nhật ký hoạt động',
 };

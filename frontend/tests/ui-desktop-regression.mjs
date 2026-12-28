@@ -23,7 +23,12 @@ try {
     await page.waitForURL('**/dashboard');
     const last=page.locator('nav a[href="/audit"]').first();
     await last.waitFor();
-    assert(await last.evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
+    await last.scrollIntoViewIfNeeded();
+    assert(await last.evaluate(e=>{
+      const box=e.getBoundingClientRect();
+      return box.top>=0 && box.bottom<=innerHeight &&
+        e.contains(document.elementFromPoint(box.x+box.width/2, box.y+box.height/2));
+    }));
     await page.goto('/settings');
     await page.getByText('Bảo mật',{exact:true}).first().click();
     assert(await page.locator('.account-password-note p').evaluate(e=>e.clientWidth>300 && e.clientHeight<140));
@@ -87,15 +92,17 @@ try {
     await page.locator('tbody tr').filter({hasText:'Tạm dừng xử lý'}).first().locator('a').first().click();
     await page.locator('.document-paper').getByText('Tạm dừng xử lý').first().waitFor();
     const tabs=page.getByRole('tab');
-    assert.equal(await tabs.count(),6);
+    const expectedTabs = ['Nội dung yêu cầu', 'Tiến trình duyệt', 'Các lần gửi', 'Không có tệp', 'Lịch sử'];
+    assert.deepEqual((await tabs.allInnerTexts()).map(text=>text.trim()),expectedTabs);
     assert(await page.getByRole('tablist').evaluate(e=>e.scrollWidth<=e.clientWidth));
-    for(let i=0;i<6;i++) await tabs.nth(i).click();
+    for(const name of expectedTabs) await page.getByRole('tab',{name,exact:true}).click();
     await page.reload();
     await page.getByRole('tab',{name:'Lịch sử',selected:true}).waitFor();
     await page.getByRole('link',{name:'In / Lưu PDF'}).click();
     await page.locator('.document-paper').getByText('Tạm dừng xử lý').first().waitFor();
     assert(!/YC-[A-F0-9]{8}/.test(await page.locator('.document-paper').first().innerText()));
-    await page.getByLabel('In số hồ sơ').check();
+    await page.getByText('Tùy chọn in', {exact:true}).click();
+    await page.getByLabel('In số tham chiếu').check();
     await page.locator('.document-reference').getByText(/YC-[A-F0-9]{8}/).first().waitFor();
     await page.goto('/roles');
     await button(/^Danh mục vai trò/).click();

@@ -8,7 +8,7 @@ assert(password, 'SEED_PROVISIONING_PASSWORD is required');
 for (const address of [url, backendUrl]) {
   assert(['127.0.0.1', 'localhost'].includes(new URL(address).hostname), 'Use a local Apro test stack');
 }
-const fixtureName = 'Đơn xin nghỉ phép - kiểm thử tích hợp';
+const fixtureName = 'Đơn xin nghỉ phép - kiểm thử tích hợp ' + Date.now();
 
 async function fixtures() {
   const login = await fetch(backendUrl + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'an@example.test', password }) });
@@ -119,7 +119,7 @@ try {
     }).observe(document.body, { childList: true, subtree: true });
   });
   await ha.goto(url + '/requests/new?template=' + fixture);
-  await ha.getByRole('heading', { name: 'Đơn xin nghỉ phép - kiểm thử tích hợp' }).waitFor();
+  await ha.getByRole('heading', { name: fixtureName }).waitFor();
   await date(ha, 'leave_from', 4);
   await date(ha, 'leave_until', 8);
   await ha.getByText('3 ngày làm việc', { exact: true }).waitFor();

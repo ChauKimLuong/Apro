@@ -1,257 +1,165 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { parseEnv } from 'node:util';
+import { createRequire } from 'node:module';
 import pg from 'pg';
 import { build } from 'esbuild';
 
-// Build the actual preset definitions in memory; PDF tests own the on-disk browser fixture.
+const backend = fileURLToPath(new URL('../../backend/', import.meta.url));
+const require = createRequire(new URL('../../backend/package.json', import.meta.url));
 const compiled = await build({
   entryPoints: [fileURLToPath(new URL('./business-document-cases.ts', import.meta.url))],
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  write: false,
+  bundle: true, platform: 'node', format: 'esm', write: false,
   tsconfig: fileURLToPath(new URL('../tsconfig.json', import.meta.url)),
 });
 const { businessDocumentCase } = await import(
   'data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64')
 );
-const cases = ['leave', 'purchase', 'travel'].map((kind) => businessDocumentCase(kind));
 
-const source =
-  process.env.DATABASE_URL ||
-  'postgres://flowpilot:flowpilot_local_change_me@localhost:5433/flowpilot';
-const dbName = 'flowpilot_business_' + Date.now();
-assert.match(dbName, /^flowpilot_business_\d+$/);
-const admin = new pg.Pool({ connectionString: source });
-const target = new URL(source);
-target.pathname = '/' + dbName;
-const backend = fileURLToPath(new URL('../../backend/', import.meta.url));
+// The current Apro DTO accepts scalar fields only. Represent every table cell
+// as a typed field and compare the entire snapshot, including row order.
+function adapt(sample) {
+  const fields = [], values = {};
+  function add(field, value, prefix = '') {
+    const key = prefix + field.key.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
+    assert(!Object.hasOwn(values, key), key);
+    fields.push({ key, label: prefix + field.label, type: field.type,
+      isRequired: field.is_required ?? true, fullWidth: field.full_width ?? false,
+      ...(field.type === 'SELECT' && { options: field.options }) });
+    values[key] = value;
+  }
+  for (const field of sample.fields) {
+    const value = sample.values[field.key];
+    if (field.type !== 'TABLE') add(field, value);
+    else {
+      assert.equal(sample.values.amount, value.reduce((sum, row) => sum + row.amount, 0));
+      for (const [i, row] of value.entries()) {
+        for (const column of field.columns) add(column, row[column.key], field.key + '_' + i + '_');
+      }
+    }
+  }
+  return { fields, values };
+}
+
+const envFile = parseEnv(await readFile(backend + '.env', 'utf8'));
+const url = new URL(process.env.DATABASE_URL || envFile.DATABASE_URL);
+assert(['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === '5434');
+url.pathname = '/postgres';
+const admin = new pg.Client({ connectionString: url.href });
+const name = 'apro_business_' + randomUUID().replaceAll('-', '');
+url.pathname = '/' + name;
 const output = fileURLToPath(new URL('../test-results/documents/', import.meta.url));
 await mkdir(output, { recursive: true });
-const portProbe = createServer();
-await new Promise((resolve) => portProbe.listen(0, '127.0.0.1', resolve));
-const port = portProbe.address().port;
-await new Promise((resolve) => portProbe.close(resolve));
-let child,
-  db,
-  created = false,
-  logs = '',
-  checks = 0;
+const probe = createServer();
+await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+const port = probe.address().port;
+await new Promise(resolve => probe.close(resolve));
+const env = { ...process.env, NODE_ENV: 'test', PORT: String(port),
+  DATABASE_URL: url.href, SEED_PROVISIONING_PASSWORD: randomUUID(),
+  PASSWORD_RESET_OTP_SECRET: randomUUID(), SMTP_HOST: '127.0.0.1', SMTP_PORT: '1025' };
+const origin = 'http://127.0.0.1:' + port;
+let child, db, created = false, checks = 0;
 const results = [];
-async function call(path, cookie, method = 'GET', body, expected = 200) {
-  const response = await fetch(`http://127.0.0.1:${port}/api/${path}`, {
-    method,
-    headers: {
-      origin: 'http://localhost:3000',
-      'content-type': 'application/json',
-      ...(cookie ? { cookie } : {}),
-    },
-    body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
-  });
-  const data = await response.json();
-  assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(data)}`);
+async function call(actor, method, path, body, expected) {
+  const response = await fetch(origin + path, { method, headers: {
+    'content-type': 'application/json', cookie: actor.cookie,
+    ...(actor.id && { 'X-Employee-Assignment-Id': actor.id }),
+  }, body: JSON.stringify(body) });
+  const json = await response.json();
+  assert.equal(response.status, expected, method + ' ' + path + ': ' + JSON.stringify(json).slice(0, 420));
   checks++;
-  return { data, cookie: response.headers.get('set-cookie')?.split(';')[0] };
+  return json.data ?? json;
 }
+async function login(user) {
+  const response = await fetch(origin + '/auth/login', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: user + '@example.test', password: env.SEED_PROVISIONING_PASSWORD }) });
+  assert.equal(response.status, 200);
+  const actor = { cookie: response.headers.get('set-cookie').split(';')[0] };
+  const assignments = await call(actor, 'GET', '/employee-assignments/me', undefined, 200);
+  actor.id = assignments.find(a => a.isPrimary && a.canAct).id;
+  return actor;
+}
+
+await admin.connect();
 try {
-  await admin.query('CREATE DATABASE ' + dbName);
+  await admin.query('CREATE DATABASE ' + name + ' TEMPLATE template0');
   created = true;
-  db = new pg.Pool({ connectionString: target.toString() });
-  const password = 'BusinessTest@2026!';
-  child = spawn(process.execPath, ['dist/main.js'], {
-    cwd: backend,
-    windowsHide: true,
-    env: {
-      ...process.env,
-      DATABASE_URL: target.toString(),
-      PORT: String(port),
-      APP_ORIGIN: 'http://localhost:3000',
-      DEMO_PASSWORD: password,
-      SEED_DEMO: 'true',
-      SLA_WORKER: 'false',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  child.stdout.on('data', (chunk) => {
-    logs += chunk;
-  });
-  child.stderr.on('data', (chunk) => {
-    logs += chunk;
-  });
+  const run = (...args) => execFileSync(process.execPath, args, { cwd: backend, env, stdio: 'inherit' });
+  run('node_modules/prisma/build/index.js', 'migrate', 'deploy');
+  run('prisma/seed-provisioning.cjs');
+  const { PrismaClient } = require('./dist/generated/prisma/client.js');
+  const { PrismaPg } = require('@prisma/adapter-pg');
+  db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href }) });
+  child = spawn(process.execPath, ['dist/main.js'], { cwd: backend, env, stdio: ['ignore', 'ignore', 'inherit'] });
   let ready = false;
-  for (let i = 0; i < 80; i++) {
-    if (child.exitCode !== null) break;
-    try {
-      if ((await fetch(`http://127.0.0.1:${port}/api/health`)).ok) {
-        ready = true;
-        break;
-      }
-    } catch {}
-    await delay(250);
+  for (let i = 0; i < 150 && child.exitCode === null; i++) {
+    const res = await fetch(origin + '/health/db').catch(() => null);
+    if (res?.ok) { ready = true; break; }
+    await delay(200);
   }
-  assert.ok(ready, 'Disposable API failed to start: ' + logs.slice(-3000));
-  const ceo = await call('auth/login', null, 'POST', { email: 'ceo@flowpilot.vn', password }, 201);
-  const member = await call(
-    'auth/login',
-    null,
-    'POST',
-    { email: 'huy@flowpilot.vn', password },
-    201,
-  );
-  const manager = await call(
-    'auth/login',
-    null,
-    'POST',
-    { email: 'linh@flowpilot.vn', password },
-    201,
-  );
-  for (const sample of cases) {
-    const fields = sample.fields.map((field) => ({
-      ...field,
-      isRequired: field.is_required,
-      fullWidth: field.full_width,
-    }));
-    const { data: form } = await call(
-      'forms',
-      ceo.cookie,
-      'POST',
-      {
-        code: 'TEST-' + sample.id.toUpperCase(),
-        name: sample.name,
-        fields,
-        printConfig: sample.printConfig,
-      },
-      201,
-    );
-    const template = (await call('forms', member.cookie)).data.find((f) => f.id === form.id);
-    const { data: draft } = await call(
-      'requests',
-      member.cookie,
-      'POST',
-      { workflowId: template.workflow_id, formData: sample.values },
-      201,
-    );
-    assert.deepEqual(draft.form_data, sample.values);
-    checks++;
-    await call(
-      `requests/${draft.id}/submit`,
-      member.cookie,
-      'POST',
-      { expectedRevision: draft.revision, idempotencyKey: crypto.randomUUID() },
-      201,
-    );
-    const submitted = (await call(`requests/${draft.id}`, manager.cookie)).data;
-    assert.equal(submitted.status, 'PENDING');
-    checks++;
-    if (sample.id === 'leave') {
-      const halfDay = businessDocumentCase('leave', false, true);
-      const { data: halfDraft } = await call(
-        'requests',
-        member.cookie,
-        'POST',
-        { workflowId: template.workflow_id, formData: halfDay.values },
-        201,
-      );
-      await call(
-        `requests/${halfDraft.id}/submit`,
-        member.cookie,
-        'POST',
-        { expectedRevision: halfDraft.revision, idempotencyKey: crypto.randomUUID() },
-        201,
-      );
-      const halfSubmitted = (await call(`requests/${halfDraft.id}`, member.cookie)).data;
-      assert.equal(halfSubmitted.form_data.leaveDays, 0.5);
-      assert.equal(halfSubmitted.submissions.at(-1).form_data_snapshot.leaveDays, 0.5);
-      assert.deepEqual(
-        [halfSubmitted.form_data.startPeriod, halfSubmitted.form_data.endPeriod],
-        ['Chiều', 'Chiều'],
-      );
-      checks += 3;
+  assert(ready, 'Disposable Apro API failed to start');
+  const creator = await login('an'), member = await login('ha'), manager = await login('dung');
+  for (const kind of ['leave', 'purchase', 'travel']) {
+    const sample = businessDocumentCase(kind);
+    const { fields, values } = adapt(sample);
+    const form = await call(creator, 'POST', '/form-templates', {
+      code: 'QA_' + kind.toUpperCase(), name: sample.name, fields, printConfig: sample.printConfig,
+      ...(kind !== 'purchase' && { leaveDaysConfig: {
+        startFieldKey: 'start_date', endFieldKey: 'end_date', method: 'WEEKDAYS',
+      } }),
+    }, 201);
+    await call(creator, 'POST', '/form-templates/drafts/' + form.id + '/publish', { expectedVersion: form.version }, 200);
+    const meta = { formTemplateId: form.id, templateVersion: form.version };
+    const flow = await call(creator, 'POST', '/workflows', meta, 201);
+    await call(creator, 'POST', '/workflows/' + flow.id + '/steps', {
+      name: 'Quản lý trực tiếp', mode: 'ALL', approverRules: [{ type: 'DIRECT_MANAGER' }],
+    }, 201);
+    await call(creator, 'PATCH', '/workflows/' + flow.id + '/activate', undefined, 200);
+    const invalid = kind === 'purchase' ? { items_0_quantity: 'hai' } : { end_date: '2026-12-01' };
+    await call(member, 'POST', '/requests/submit', { ...meta, requestId: randomUUID(), values: { ...values, ...invalid } }, 400);
+    for (const half of kind === 'leave' ? [false, true] : [false]) {
+      const input = half ? adapt(businessDocumentCase(kind, false, true)).values : values;
+      const { request } = await call(member, 'POST', '/requests', { ...meta, values: input }, 201);
+      assert.deepEqual(request.formData.values, input);
+      const id = request.id;
+      await call(member, 'POST', '/requests/' + id + '/submit', { expectedDraftVersion: request.draftVersion }, 200);
+      const find = () => db.request.findUniqueOrThrow({ where: { id }, include: { submissions: true } });
+      assert.equal((await find()).status, 'PENDING');
+      const task = await db.approvalTask.findFirstOrThrow({ where: { requestId: id, status: 'PENDING' } });
+      assert.equal(task.assigneeAssignmentId, manager.id);
+      await call(manager, 'POST', '/approval-tasks/' + task.id + '/approve', {}, 200);
+      const approved = await find();
+      assert.equal(approved.status, 'APPROVED');
+      assert.equal(approved.submissions.length, 1);
+      const snapshot = approved.submissions[0].formData;
+      assert.deepEqual(snapshot.values, input);
+      assert.deepEqual(snapshot.template.printConfig, sample.printConfig);
+      if (half) {
+        assert.equal(snapshot.values.leave_days, 0.5);
+        assert.deepEqual([snapshot.values.start_period, snapshot.values.end_period], ['Chiều', 'Chiều']);
+      }
+      const decision = await db.approvalTask.findUniqueOrThrow({ where: { id: task.id } });
+      assert(decision.status === 'APPROVED' && decision.decidedAt);
+      results.push({ kind, half, status: approved.status, fields: fields.length });
+      console.log('PASS', kind, half ? 'half day' : 'full', approved.status);
     }
-    if (sample.id !== 'purchase') {
-      const invalid = { ...sample.values, endDate: '2026-12-01' };
-      await call(
-        'requests',
-        member.cookie,
-        'POST',
-        { workflowId: template.workflow_id, formData: invalid },
-        400,
-      );
-    } else {
-      const invalid = { ...sample.values, items: [{ ...sample.values.items[0], quantity: 'hai' }] };
-      await call(
-        'requests',
-        member.cookie,
-        'POST',
-        { workflowId: template.workflow_id, formData: invalid },
-        400,
-      );
-      assert.equal(
-        sample.values.amount,
-        sample.values.items.reduce((sum, row) => sum + row.amount, 0),
-      );
-      checks++;
-    }
-    if (sample.id === 'travel') {
-      assert.equal(
-        sample.values.amount,
-        sample.values.expenses.reduce((sum, row) => sum + row.amount, 0),
-      );
-      checks++;
-    }
-    const task = submitted.tasks.find(
-      (t) => t.status === 'PENDING' && t.assignee_assignment_id === manager.data.actor.assignmentId,
-    );
-    assert.ok(task, `${sample.id}: direct manager should receive the approval task`);
-    checks++;
-    await call(
-      `requests/${draft.id}/decision`,
-      manager.cookie,
-      'POST',
-      {
-        decision: 'APPROVED',
-        comment: 'Đồng ý theo nội dung đề nghị.',
-        taskId: task.id,
-        expectedRevision: submitted.revision,
-        idempotencyKey: crypto.randomUUID(),
-      },
-      201,
-    );
-    const approved = (await call(`requests/${draft.id}`, member.cookie)).data;
-    assert.equal(approved.status, 'APPROVED');
-    assert.deepEqual(approved.submissions.at(-1).form_data_snapshot, sample.values);
-    assert.equal(approved.template_snapshot.print_config.decoration, sample.printConfig.decoration);
-    assert.equal(approved.template_snapshot.print_config.density, sample.printConfig.density);
-    assert.ok(approved.tasks.some((task) => task.status === 'APPROVED' && task.decided_at));
-    checks += 5;
-    results.push({
-      type: sample.id,
-      name: sample.name,
-      status: approved.status,
-      requestCode: approved.request_code,
-      tableRows: sample.values.items?.length ?? sample.values.expenses?.length ?? 0,
-    });
   }
   await writeFile(output + 'business-workflows.json', JSON.stringify({ checks, results }, null, 2));
-  console.log(
-    `${checks} business workflow checks passed: all three production presets created, submitted and approved; invalid dates/table values rejected; submission and print snapshots preserved.`,
-  );
-} catch (error) {
-  console.error(error);
-  process.exitCode = 1;
+  console.log(checks, 'API responses checked', results.length, 'approved requests');
 } finally {
   if (child && child.exitCode === null) {
     const exited = once(child, 'exit');
-    child.kill('SIGTERM');
+    child.kill();
     await Promise.race([exited, delay(5000)]);
   }
-  if (db) await db.end();
-  if (created) await admin.query('DROP DATABASE ' + dbName + ' WITH (FORCE)');
+  await db?.$disconnect();
+  if (created) await admin.query('DROP DATABASE ' + name + ' WITH (FORCE)');
   await admin.end();
-  console.log('Disposable business database removed. Demo data unchanged.');
 }

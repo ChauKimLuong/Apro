@@ -19,7 +19,7 @@ const orvaFont = localFont({
   preload: false,
 });
 export const metadata: Metadata = {
-  title: 'Apro · Quản lý phê duyệt',
+  title: 'Quản lý phê duyệt',
   applicationName: 'Apro',
   description: 'Không gian làm việc và phê duyệt nội bộ doanh nghiệp',
 };

@@ -1,0 +1,82 @@
+erDiagram
+  USER {
+    Uuid id PK
+    String fullName
+    String email UK
+    UserStatus status
+    String passwordHash
+    Timestamptz temporaryPasswordExpiresAt
+  }
+  AUTH_SESSION {
+    String tokenHash PK
+    Uuid userId
+    Timestamptz expiresAt
+  }
+  PASSWORD_RESET_CODE {
+    Uuid userId PK
+    String codeHash
+    Timestamptz issuedAt
+    Timestamptz expiresAt
+    Int failedAttempts
+    Timestamptz consumedAt
+  }
+  EMPLOYEE_ASSIGNMENT {
+    Uuid id PK
+    Uuid userId
+    Uuid organizationalUnitId
+    Uuid positionId
+    Uuid managerAssignmentId
+    AssignmentType type
+    Boolean isPrimary
+    Timestamptz startedAt
+    Timestamptz endedAt
+  }
+  ORGANIZATIONAL_UNIT {
+    Uuid id PK
+    String name
+    OrganizationalUnitType type
+    OrganizationalUnitStatus status
+    Uuid parentId
+  }
+  POSITION {
+    Uuid id PK
+    String name
+    PositionType type
+    PositionStatus status
+  }
+  ROLE_ASSIGNMENT {
+    Uuid id PK
+    Uuid employeeAssignmentId
+    Uuid systemRoleId
+    RoleScopeType scopeType
+    Timestamptz validFrom
+    Timestamptz validUntil
+    Timestamptz revokedAt
+  }
+  SYSTEM_ROLE {
+    Uuid id PK
+    String name
+    String description
+    String code UK
+    Boolean isActive
+  }
+  ROLE_PERMISSION {
+    Uuid systemRoleId
+    Uuid permissionId
+  }
+  PERMISSION {
+    Uuid id PK
+    PermissionCode code UK
+    String name
+  }
+  USER ||--o{ AUTH_SESSION : user
+  USER ||--o| PASSWORD_RESET_CODE : user
+  USER ||--o{ EMPLOYEE_ASSIGNMENT : user
+  ORGANIZATIONAL_UNIT ||--o{ EMPLOYEE_ASSIGNMENT : organizationalUnit
+  POSITION ||--o{ EMPLOYEE_ASSIGNMENT : position
+  EMPLOYEE_ASSIGNMENT o|--o{ EMPLOYEE_ASSIGNMENT : manager
+  ORGANIZATIONAL_UNIT o|--o{ ORGANIZATIONAL_UNIT : parent
+  EMPLOYEE_ASSIGNMENT ||--o{ ROLE_ASSIGNMENT : employeeAssignment
+  SYSTEM_ROLE ||--o{ ROLE_ASSIGNMENT : systemRole
+  SYSTEM_ROLE ||--o{ ROLE_PERMISSION : systemRole
+  PERMISSION ||--o{ ROLE_PERMISSION : permission

@@ -40,13 +40,22 @@ const html=render(WorkflowMetrics);
 assert.match(html,/75%/);
 assert.match(html,/Phòng kế toán/);
 assert.match(html,/Chạy kiểm tra hạn/);
-assert.match(html,/Tổng số hồ sơ · 3/);
+assert.match(html,/<h2>Tổng số hồ sơ<\/h2><strong>3<\/strong>/);
 delete permissions.SLA_OPERATE;
 assert.doesNotMatch(render(WorkflowMetrics),/Chạy kiểm tra hạn/);
 fixtures.dashboard={mine:{APPROVED:1,REJECTED:0},pendingInbox:0,inbox:[],personalQueue:[],recent:[],byMonth:[],byWeek:[],averageHours:0.5,completedSamples:1,approvalRate:100,overdueInbox:0};
 assert.match(render(Dashboard),/30 phút/);
 fixtures.dashboard.completedSamples=0;
 assert.doesNotMatch(render(Dashboard),/30 phút/);
+fixtures.dashboard.pendingInbox = 1;
+fixtures.dashboard.inbox = [{
+  id: 'pending-task',
+  form_name: 'Đề nghị mua sắm',
+  requester_name: 'Hà',
+  submitted_at: '2026-12-12',
+}];
+const approverDashboard = render(Dashboard);
+assert.match(approverDashboard, /Dòng chảy yêu cầu[\s\S]*Hồ sơ chờ duyệt[\s\S]*Đề nghị mua sắm/);
 fixtures['requests/r/comments']=[{id:'note',body:'Trao đổi <riêng>',author:{user:{fullName:'Hà'}},createdAt:'2026-12-12'}];
 assert.match(render(Comments,{id:'r'}),/Trao đổi &lt;riêng&gt;/);
 const todayVN = new Date(Date.now() + 7 * 3600000);
@@ -54,6 +63,11 @@ const yesterdayVN = new Date(+todayVN - 86_400_000);
 const reportDay = date => date.toISOString().slice(0, 10);
 const chartDate = date => reportDay(date).split('-').reverse().join('/');
 fixtures['usage/ai']={revision:2,model:'gemini-2.5-flash',spent:12.5,settings:{enabled:true,strict:false,limit:5,minutes:1,daily:50,tokens:50000,formLimit:3,formDaily:20,formOutput:8192,fillLimit:5,fillDaily:50,fillOutput:2048,timeout:30,warning:80,inputPrice:0.15,outputPrice:0.6,budget:100,overrides:[]},feedback:[{feature:'form',action:'positive',_count:6}],groups:[{userId:'u1',feature:'form',day:reportDay(todayVN),status:'OK',calls:3,input:900,output:500,total:1400,cost:0.0004}],logs:[],roles:[],users:[{id:'u1',fullName:'Nguyễn Minh An',employeeCode:'261201A'}]};
+fixtures['usage/ai'].configured=false;
+const missingKey=render(AiAdmin);
+assert.match(missingKey,/Thiếu khóa Gemini/);
+assert.doesNotMatch(missingKey,/AI đang bật/);
+fixtures['usage/ai'].configured=true;
 const aiMarkup=render(AiAdmin);
 assert.match(aiMarkup,/AI đang bật/);
 assert.match(aiMarkup,/title="Tháng này: [^"]*Còn lại/);

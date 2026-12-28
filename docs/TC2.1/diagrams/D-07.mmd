@@ -1,0 +1,12 @@
+stateDiagram-v2
+ [*] --> DRAFT
+ DRAFT --> PENDING: gửi lần đầu
+ PENDING --> NEEDS_REVISION: yêu cầu bổ sung
+ NEEDS_REVISION --> PENDING: gửi lại / tăng round
+ PENDING --> APPROVED: hết bước cần duyệt
+ PENDING --> REJECTED: bước bị từ chối
+ DRAFT --> CANCELLED: hủy nếu được phép
+ PENDING --> CANCELLED: hủy nếu được phép
+ APPROVED --> [*]
+ REJECTED --> [*]
+ CANCELLED --> [*]

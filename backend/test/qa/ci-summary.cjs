@@ -5,13 +5,18 @@ const { createCoverageMap } = require('istanbul-lib-coverage');
 const { createContext } = require('istanbul-lib-report');
 const reports = require('istanbul-reports');
 const out = path.resolve('reports/ci');
-const sha = process.env.GITHUB_SHA;
-const url =
-  process.env.GITHUB_SERVER_URL +
-  '/' +
-  process.env.GITHUB_REPOSITORY +
-  '/actions/runs/' +
-  process.env.GITHUB_RUN_ID;
+const sha =
+  process.env.GITHUB_SHA ||
+  require('node:child_process')
+    .execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' })
+    .trim();
+const url = process.env.GITHUB_RUN_ID
+  ? process.env.GITHUB_SERVER_URL +
+    '/' +
+    process.env.GITHUB_REPOSITORY +
+    '/actions/runs/' +
+    process.env.GITHUB_RUN_ID
+  : null;
 const read = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const all = createCoverageMap({});
 const cases = [],

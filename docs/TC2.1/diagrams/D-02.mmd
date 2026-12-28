@@ -1,0 +1,18 @@
+flowchart TB
+ B["Trình duyệt"] --> F["Next.js App Router / React"]
+ F --> P["Route handler /api/[...path]"]
+ P -->|HTTP JSON, cookie, assignment header| N["NestJS controllers / guard / DTO"]
+ N --> A["Auth / Authorization"]
+ N --> O["Users / Organization"]
+ N --> T["FormTemplates / Workflows"]
+ N --> R["Requests / Attachments"]
+ R --> W["WorkflowExecution / ApprovalInbox"]
+ S["ApprovalDeadlinesScheduler (60 s)"] --> W
+ W --> L["Notifications / AuditLog"]
+ A --> DB["Prisma / DatabaseService"]
+ O --> DB
+ T --> DB
+ R --> DB
+ W --> DB
+ L --> DB
+ DB --> PG[(PostgreSQL 17)]

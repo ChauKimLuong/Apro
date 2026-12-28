@@ -31,7 +31,7 @@ export function FormBuilderCanvas({
 
   return (
     <div className="studio-canvas-frame" style={{ '--studio-zoom': zoom / 100 } as CSSProperties}>
-      <section ref={canvas} className="builder-canvas" aria-label="Trang thiết kế">
+      <section ref={canvas} tabIndex={0} className="builder-canvas" aria-label="Trang thiết kế">
         {children}
       </section>
       <div className="studio-canvas-zoom" role="group" aria-label="Thu phóng biểu mẫu">

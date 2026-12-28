@@ -1,3 +1,4 @@
+import { expect } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import type { App } from 'supertest/types';
@@ -147,14 +148,14 @@ describe('F-03 | US-06 | BR-11', () => {
       .send({ userId, organizationalUnitId, positionId });
   tc(2, async ({ U, A, B, job }) => {
     const res = await add('concurrent', U, B, job).expect(201);
-    expect(res.body.code).toBe('CONCURRENT_ASSIGNMENT_CREATED');
+    expect(res.body).toHaveProperty('code', 'CONCURRENT_ASSIGNMENT_CREATED');
     const me = await (await session('single')).get(root + '/me').expect(200);
-    expect(me.body.data).toHaveLength(2);
-    expect(me.body.data).toEqual(
+    expect((me.body as { data: unknown[] }).data).toHaveLength(2);
+    expect((me.body as { data: unknown[] }).data).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: A, isPrimary: true, canAct: true }),
         expect.objectContaining({
-          id: res.body.data.id,
+          id: (res.body as { data: { id: string } }).data.id,
           isPrimary: false,
           type: 'CONCURRENT',
           canAct: true,
@@ -166,7 +167,7 @@ describe('F-03 | US-06 | BR-11', () => {
   });
   tc(3, async ({ U, B, job }) => {
     const res = await add('primary', U, B, job).expect(409);
-    expect(res.body.code).toBe('PRIMARY_ASSIGNMENT_EXISTS');
+    expect(res.body).toHaveProperty('code', 'PRIMARY_ASSIGNMENT_EXISTS');
     expect(
       await db.employeeAssignment.count({
         where: { userId: U, isPrimary: true, endedAt: null },
@@ -176,7 +177,7 @@ describe('F-03 | US-06 | BR-11', () => {
   });
   tc(4, async ({ U, A, job }) => {
     const res = await add('concurrent', U, A, job).expect(409);
-    expect(res.body.code).toBe('ASSIGNMENT_DUPLICATES_PRIMARY');
+    expect(res.body).toHaveProperty('code', 'ASSIGNMENT_DUPLICATES_PRIMARY');
     expect(await all()).toEqual(base);
   });
   tc(5, async ({ A, B }) => {
@@ -199,14 +200,14 @@ describe('F-03 | US-06 | BR-11', () => {
     for (const at of [+T - 1, +T, +H - 1, +H]) {
       jest.setSystemTime(at);
       const res = await u.get(root + '/me').expect(200);
-      expect(res.body.data.map((r: { id: string }) => r.id)).toEqual(
-        at >= +T && at < +H ? [A, B] : [A],
-      );
+      expect(
+        (res.body as { data: { id: string }[] }).data.map((r) => r.id),
+      ).toEqual(at >= +T && at < +H ? [A, B] : [A]);
     }
   });
   tc(6, async ({ U, B, job }) => {
     const res = await add('concurrent', U, B, job).expect(409);
-    expect(res.body.code).toBe('PRIMARY_ASSIGNMENT_REQUIRED');
+    expect(res.body).toHaveProperty('code', 'PRIMARY_ASSIGNMENT_REQUIRED');
     expect(await db.employeeAssignment.count({ where: { userId: U } })).toBe(0);
   });
   const move = (a: string, organizationalUnitId: string, positionId: string) =>
@@ -215,7 +216,7 @@ describe('F-03 | US-06 | BR-11', () => {
       .send({ organizationalUnitId, positionId });
   tc(7, async ({ A, B, job }) => {
     const res = await move(A, B, job).expect(200);
-    expect(res.body.code).toBe('PRIMARY_ASSIGNMENT_TRANSFERRED');
+    expect(res.body).toHaveProperty('code', 'PRIMARY_ASSIGNMENT_TRANSFERRED');
     const rows = await db.employeeAssignment.findMany({
       where: { userId: id.user.transfer },
     });
@@ -238,9 +239,13 @@ describe('F-03 | US-06 | BR-11', () => {
         .set(header, key)
         .expect(200);
       expect(
-        res.body.data.map((r: { assignmentId: string }) => r.assignmentId),
+        (res.body as { data: { assignmentId: string }[] }).data.map(
+          (r) => r.assignmentId,
+        ),
       ).toEqual([B]);
-      expect(res.body.data[0].roles).toEqual(
+      expect(
+        (res.body as { data: { roles: unknown[] }[] }).data[0].roles,
+      ).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             permissions: expect.arrayContaining([
@@ -260,7 +265,7 @@ describe('F-03 | US-06 | BR-11', () => {
         values: { noi_dung: 'QA06' },
       })
       .expect(403);
-    expect(denied.body.code).toMatch(
+    expect((denied.body as { code: string }).code).toMatch(
       /^REQUEST_(DRAFT_ASSIGNMENT_UNAVAILABLE|CREATE_FORBIDDEN)$/,
     );
     expect(await db.request.count()).toBe(before);
@@ -271,7 +276,7 @@ describe('F-03 | US-06 | BR-11', () => {
     const old = await read();
     expect(old).toMatchObject({ status: 'PENDING', assigneeAssignmentId: A });
     const res = await move(A, B, job).expect(409);
-    expect(res.body.code).toBe('ASSIGNMENT_HAS_DEPENDENCIES');
+    expect(res.body).toHaveProperty('code', 'ASSIGNMENT_HAS_DEPENDENCIES');
     expect(await all()).toEqual(base);
     expect(await read()).toEqual(old);
   });
@@ -281,13 +286,13 @@ describe('F-03 | US-06 | BR-11', () => {
       .query({ userId: U })
       .expect(200);
     const prev = base!.find((a) => a.id === A)!;
-    expect(res.body.data).toHaveLength(1);
-    expect(res.body.data[0]).toMatchObject({
+    expect((res.body as { data: unknown[] }).data).toHaveLength(1);
+    expect((res.body as { data: unknown[] }).data[0]).toMatchObject({
       id: A,
       organizationalUnit: { id: prev.organizationalUnitId },
       position: { id: prev.positionId },
       endedAt: prev.endedAt!.toISOString(),
     });
-    expect(res.body.data[0].id).not.toBe(B);
+    expect((res.body as { data: { id: string }[] }).data[0].id).not.toBe(B);
   });
 });

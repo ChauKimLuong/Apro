@@ -1,0 +1,9 @@
+flowchart LR
+ NV["Nhân viên"] -->|Lập/gửi, theo dõi| ORVA["ORVA"]
+ PD["Người phê duyệt"] -->|Quyết định, hộp việc| ORVA
+ QT["Quản trị viên"] -->|Tổ chức, quyền, cấu hình| ORVA
+ LD["Lãnh đạo"] -->|Giám sát, báo cáo| ORVA
+ ORVA -->|Kết quả và thông báo trong ứng dụng| NV
+ ORVA -->|Nhiệm vụ, SLA| PD
+ ORVA -->|KPI và lịch sử| LD
+ ORVA -->|Khôi phục tài khoản| SMTP["SMTP/Mailpit thử nghiệm"]

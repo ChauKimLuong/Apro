@@ -65,6 +65,37 @@ function AccountAccessLinks({ mailpit = false }: { mailpit?: boolean }) {
   );
 }
 
+function UnitPositionFields({ options, unitId = '', positionId = '', onChange }: {
+  options?: Awaited<ReturnType<typeof loadProvisioning>> | null;
+  unitId?: string;
+  positionId?: string;
+  onChange: (unitId: string, positionId: string) => void;
+}) {
+  const unit = options?.units.find((item) => item.id === unitId);
+  const positions = options?.positions.filter((item) => unit?.positionIds?.includes(item.id)) ?? [];
+  const available = positions.some((item) => item.id === positionId);
+  return (
+    <>
+      <label className="field-label">
+        Đơn vị *
+        <select required value={unitId} onChange={(event) => onChange(event.target.value, '')}>
+          <option value="">Chọn đơn vị</option>
+          {options?.units.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <label className="field-label">
+        Chức danh *
+        <select required disabled={!unitId} value={available ? positionId : ''}
+          onChange={(event) => onChange(unitId, event.target.value)}>
+          <option value="">{!unitId ? 'Chọn đơn vị trước' : positions.length ? 'Chọn chức danh' : 'Chưa có chức danh phù hợp'}</option>
+          {positions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      {unit && !positions.length && <p className="subtext">Hãy thêm chức danh cho đơn vị này trong Cơ cấu tổ chức.</p>}
+    </>
+  );
+}
+
 export function People() {
   const { actor, confirm } = useSession();
   const people = useResource<any[]>(can(actor, 'ROLE_ASSIGN') ? 'people-with-roles' : 'people', loadPeople),
@@ -382,18 +413,8 @@ export function People() {
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </label>
-            <label className="field-label">Đơn vị *
-              <select required value={form.unitId ?? ''} onChange={(e) => setForm({ ...form, unitId: e.target.value })}>
-                <option value="">Chọn đơn vị</option>
-                {provisioning.data?.units.map((item: { id: string; name: string }) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>
-            <label className="field-label">Chức danh *
-              <select required value={form.positionId ?? ''} onChange={(e) => setForm({ ...form, positionId: e.target.value })}>
-                <option value="">Chọn chức danh</option>
-                {provisioning.data?.positions.map((item: { id: string; name: string }) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>
+            <UnitPositionFields options={provisioning.data} unitId={form.unitId} positionId={form.positionId}
+              onChange={(unitId, positionId) => setForm({ ...form, unitId, positionId })} />
             <ErrorBox message={provisioning.error} />
             <ErrorBox message={action.error} />
             <div className="modal-actions">
@@ -454,40 +475,8 @@ export function People() {
                 setMode('detail');
             }}
           >
-            <label className="field-label">
-              Đơn vị *
-              <select
-                required
-                value={form.unitId}
-                onChange={(e) => setForm({ ...form, unitId: e.target.value })}
-              >
-                <option value="">Chọn đơn vị</option>
-                {options.data?.units
-                  .filter((u: any) => u.status === 'ACTIVE')
-                  .map((u: any) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="field-label">
-              Chức danh *
-              <select
-                required
-                value={form.positionId}
-                onChange={(e) => setForm({ ...form, positionId: e.target.value })}
-              >
-                <option value="">Chọn chức danh</option>
-                {options.data?.positions
-                  .filter((p: any) => p.status === 'ACTIVE')
-                  .map((p: any) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <UnitPositionFields options={options.data} unitId={form.unitId} positionId={form.positionId}
+              onChange={(unitId, positionId) => setForm({ ...form, unitId, positionId })} />
             <fieldset disabled={!!form.assignmentId && (form.unitId !== form.previousUnitId || form.positionId !== form.previousPositionId)}>
               <AssignmentPicker label="Quản lý trực tiếp" placeholder="Không có" items={assignments.filter(a=>a.user_id!==form.userId)}
                 value={form.managerAssignmentId || ''} onChange={managerAssignmentId=>setForm({...form,managerAssignmentId})}/>

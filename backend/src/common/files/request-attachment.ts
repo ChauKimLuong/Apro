@@ -153,11 +153,18 @@ export function matchesAttachments(
   if (stored.length !== submitted.length) return false;
   const fingerprint = ({ fileName, mimeType, checksum }: Fingerprint) =>
     JSON.stringify([fileName, mimeType, checksum]);
-  const expected = submitted.map(fingerprint).sort();
-  return stored
-    .map(fingerprint)
-    .sort()
-    .every((value, index) => value === expected[index]);
+  const remaining = new Map<string, number>();
+  for (const attachment of submitted) {
+    const key = fingerprint(attachment);
+    remaining.set(key, (remaining.get(key) ?? 0) + 1);
+  }
+  for (const attachment of stored) {
+    const key = fingerprint(attachment);
+    const count = remaining.get(key);
+    if (!count) return false;
+    remaining.set(key, count - 1);
+  }
+  return true;
 }
 
 export const attachmentDownloadSelect = {

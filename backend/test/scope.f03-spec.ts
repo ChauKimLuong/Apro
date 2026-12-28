@@ -96,11 +96,14 @@ describe('F-03 | US-08 | BR-12', () => {
     grants: await db.roleAssignment.findMany({ orderBy: { id: 'asc' } }),
   });
   function denied(label: string, r: request.Response, allowed = [403, 404]) {
-    observations[label] = { status: r.status, code: r.body.code };
+    observations[label] = {
+      status: r.status,
+      code: (r.body as { code?: string }).code,
+    };
     expect(allowed).toContain(r.status);
     expect(r.headers['content-type']).toMatch(/application\/json/);
     expect(
-      Object.keys(r.body).every((k) =>
+      Object.keys(r.body as Record<string, unknown>).every((k) =>
         [
           'statusCode',
           'error',
@@ -206,12 +209,12 @@ describe('F-03 | US-08 | BR-12', () => {
       .get(detail(Z))
       .set(header, id.assignment.ownera)
       .expect(200);
-    expect(owner.body.request.id).toBe(Z);
+    expect(owner.body).toHaveProperty('request.id', Z);
     const ownTask = await manager
       .get('/approval-tasks/' + assigned)
       .set(header, m)
       .expect(200);
-    expect(ownTask.body.task.id).toBe(assigned);
+    expect(ownTask.body).toHaveProperty('task.id', assigned);
     const r = await manager.get(detail(Z)).set(header, m);
     const otherTask = await manager
       .get('/approval-tasks/' + other)
@@ -253,7 +256,7 @@ describe('F-03 | US-08 | BR-12', () => {
       if (k === 'invalid') query.set(header, 'abc');
       const r = await query;
       denied(k, r, [400]);
-      expect(r.body.code).toBe('ASSIGNMENT_CONTEXT_REQUIRED');
+      expect(r.body).toHaveProperty('code', 'ASSIGNMENT_CONTEXT_REQUIRED');
     }
   });
   tc(7, async ({ Y, F }) => {

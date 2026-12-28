@@ -115,6 +115,7 @@ type Report = {
   feedback?: { feature: string; action: string; _count: number }[];
   settings: Policy;
   revision: number;
+  configured?: boolean;
   model: string;
   groups: Group[];
   spent: number | null;
@@ -587,6 +588,7 @@ export function AiAdmin() {
     );
   }
 
+  const missingKey = data.configured === false;
   const userMap = new Map(data.users.map((u) => [u.id, u]));
   const roles = new Map(data.roles.map((r) => [r.id, r.name]));
 
@@ -915,9 +917,9 @@ export function AiAdmin() {
               <div className="usage-card-head">
                 <div className="usage-chart-heading">
                   <h2 id="ai-trend-title">Hoạt động AI</h2>
-                  <span className={`usage-pill ${saved.enabled ? 'is-online' : 'is-offline'}`}>
+                  <span className={`usage-pill ${saved.enabled && !missingKey ? 'is-online' : 'is-offline'}`}>
                     <span className="usage-dot" aria-hidden="true" />
-                    {saved.enabled ? 'AI đang bật' : 'AI đã tắt'}
+                    {!saved.enabled ? 'AI đã tắt' : missingKey ? 'Thiếu khóa Gemini' : 'AI đang bật'}
                   </span>
                   <span className="usage-model">{data.model}</span>
                 </div>

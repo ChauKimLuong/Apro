@@ -20,8 +20,8 @@
     --border-active: rgb(136 192 208 / 40%);
     --text-primary: #eceff4;
     --text-secondary: #a7b1c2;
-    --text-muted: #7b869b;
-    --accent: #5e81ac;
+    --text-muted: #97a5bb;
+    --accent: #506f97;
     --accent-hover: #4c6b91;
     --accent-soft: rgb(136 192 208 / 15%);
     --accent-text: #88c0d0;
@@ -560,7 +560,7 @@
   html[data-theme='dark'] :is(.paper, .builder-sheet, .studio-preview-form) {
     color-scheme: light;
     --text: #172b45;
-    --muted: #63748a;
+    --muted: #53657c;
     --border: #e1e7ef;
     --primary: #2563eb;
     --surface: white;

@@ -367,10 +367,17 @@ export class FormTemplatesService {
         name: currentRevision.name,
         description: currentRevision.description,
         workflowReady: !!currentRevision.workflows.length,
-        approvalPath: currentRevision.workflows[0]?.steps.map((s) => s.name) ?? [],
+        approvalPath:
+          currentRevision.workflows[0]?.steps.map((s) => s.name) ?? [],
         fieldCount: currentRevision._count.fields,
       })),
     };
+  }
+
+  async listLibraryUsage(userId: string, actorAssignmentId: string) {
+    const data = await this.forms.listLibraryUsage(userId, actorAssignmentId);
+    if (data === null) throw activeTemplateAssignmentForbidden();
+    return { data };
   }
 
   async listManagedTemplates(userId: string, actorAssignmentId: string) {
@@ -387,7 +394,8 @@ export class FormTemplatesService {
         fieldCount: currentRevision._count.fields,
         description: currentRevision.description,
         workflowReady: !!currentRevision.workflows.length,
-        approvalPath: currentRevision.workflows[0]?.steps.map((s) => s.name) ?? [],
+        approvalPath:
+          currentRevision.workflows[0]?.steps.map((s) => s.name) ?? [],
         ...(workingDraft?.status === 'RETURNED' &&
           workingDraft.authorAssignmentId === actorAssignmentId && {
             reviewComment: workingDraft.reviewComment,
@@ -646,10 +654,12 @@ export class FormTemplatesService {
         printConfig: currentRevision.printConfig,
         fields: currentRevision.fields,
         workflowReady: !!currentRevision.workflows.length,
-        approvalSteps: currentRevision.workflows[0]?.steps.map(step => ({
-          name: step.name,
-          conditional: Array.isArray(step.conditions) && step.conditions.length > 0,
-        })) ?? [],
+        approvalSteps:
+          currentRevision.workflows[0]?.steps.map((step) => ({
+            name: step.name,
+            conditional:
+              Array.isArray(step.conditions) && step.conditions.length > 0,
+          })) ?? [],
         dateRanges: formDateRanges(currentRevision.fields, leaveDaysConfig),
         leaveDaysConfig: leaveDaysConfig ?? null,
       },

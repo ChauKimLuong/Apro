@@ -52,6 +52,7 @@ export async function editorReviewFetch(url: string, init?: RequestInit) {
   const form = {...record,id:'form-1',status:'ACTIVE'};
   const row = {...workflow,formTemplateId:form.id,status:'DRAFT',version:1,templateVersion:3,
     templateRevision:{...form,template:form},steps:workflow.draft_definition.steps.map(s=>({...s,approverRules:s.assignees}))};
+  if(url==='/api/form-templates/library-usage')return json({data:{showCounts:false,items:[]}});
   if(url==='/api/form-templates/active')return json({data:scenario==='draft-workflow'?[form]:[]});
   if(url==='/api/form-templates/drafts')return json({data:scenario==='draft-form'?[record]:[]});
   if(url==='/api/form-templates/review-queue')return json({data:scenario==='template-review'?[record]:[]});
