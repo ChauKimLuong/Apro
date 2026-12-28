@@ -28,6 +28,7 @@ const defaultRoles = {
       'METRICS_VIEW',
       'AI_MANAGE',
       'FORM_STATS_VIEW',
+      'REQUEST_LOOKUP',
       'SLA_OPERATE',
     ],
   },

@@ -165,7 +165,7 @@ async function setup(db) {
           data: { email: email(key), fullName, passwordHash: passwords[i], status: 'ACTIVE' },
         });
         await tx.$executeRaw`UPDATE users SET employee_code=upper(employee_code_base(full_name, ${startedAt}::timestamptz)) WHERE id=${user.id}::uuid`;
-        positions[title] ??= (await tx.position.create({ data: { name: title, type } })).id;
+        positions[title] ??= (await tx.position.create({ data: { name: title, type, organizationalUnitId: org[unit] } })).id;
         const a = await tx.employeeAssignment.create({
           data: {
             userId: user.id,

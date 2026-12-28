@@ -1,0 +1,102 @@
+name: Apro schema-compatible rollback candidate
+on:
+  push:
+    branches: [release/staging-schema-compat-rc4]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Verify previous application against upgraded permission catalog
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/postgres
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install prisma generate
+          npm run build
+          npx --no-install prisma migrate deploy
+          node <<'NODE'
+          const {DatabaseService} = require('./dist/database/database.service')
+          const db = new DatabaseService({getOrThrow: () => process.env.DATABASE_URL})
+          db.permission.findMany({select:{code:true}}).then(rows=>{
+            require('node:assert')(rows.some(row=>row.code==='REQUEST_LOOKUP'))
+          }).finally(()=>db.onModuleDestroy())
+          NODE
+  security:
+    name: 04 - Security Scan
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Scan tracked files with Gitleaks 8.30.1
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/snapshot"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/snapshot"
+          docker run --rm --network none -v "$RUNNER_TEMP/snapshot:/src:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir /src --no-banner --redact=100
+      - name: Audit backend dependencies
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: npm audit --package-lock-only --audit-level=high
+      - name: Audit frontend dependencies
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --package-lock-only --audit-level=high
+  publish:
+    name: 05 - Docker Publish
+    needs: security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend: ${{ steps.push.outputs.backend }}
+      frontend: ${{ steps.push.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare pinned Trivy vulnerability database
+        run: |
+          docker run --rm -v apro-scan-db:/root/.cache/trivy \
+            aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
+            image --download-db-only --no-progress
+      - name: Build, publish and read back both runtime images
+        id: push
+        env:
+          SCAN_PATH: ${{ runner.temp }}/runtime-scan
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish-staging.sh
+      - name: Archive runtime vulnerability reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: runtime-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-scan/*.json
+          if-no-files-found: error
