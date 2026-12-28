@@ -41,6 +41,20 @@ for i in {1..30}; do
   sleep 1
 done
 sql "CREATE TABLE marker (id bigint primary key); INSERT INTO marker VALUES ($GITHUB_RUN_ID);"
+# A health query alone cannot catch an older Prisma client rejecting a new enum value.
+sql "CREATE TYPE permission_code AS ENUM ('REQUEST_LOOKUP');
+     CREATE TABLE permissions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code permission_code, name text);
+     INSERT INTO permissions (code, name) VALUES ('REQUEST_LOOKUP', 'Lookup');"
+check_catalog() {
+  docker exec -i "$be" node <<'NODE'
+const { DatabaseService } = require('./dist/database/database.service');
+const db = new DatabaseService({ getOrThrow: () => process.env.DATABASE_URL });
+db.permission.findMany({select: {code: true}}).then(rows => {
+  require('node:assert/strict').equal(rows[0]?.code, 'REQUEST_LOOKUP');
+  console.log('Catalog read passed for REQUEST_LOOKUP');
+}).finally(() => db.onModuleDestroy());
+NODE
+}
 start_pair() {
   docker run -d --name "$be" --network "$net" --network-alias backend -e DATABASE_URL \
     -e PASSWORD_RESET_OTP_SECRET "$repo-backend@$1" >/dev/null
@@ -63,6 +77,7 @@ restore_pair() {
 }
 start_pair "$api" "$web" http://backend:3002
 ready
+check_catalog
 echo "Baseline $version login=200 db=200"
 docker rm -f "$fe" "$be" >/dev/null
 # Inject a bad upstream only in the disposable frontend.
@@ -72,11 +87,13 @@ for i in {1..30}; do
   sleep 1
 done
 [[ $(probe login) == 200 ]]
+check_catalog
 status=$(probe api/health/db)
 echo "Candidate $GITHUB_SHA login=200 db=$status"
 if [[ "$status" == 503 ]]; then
   start=$SECONDS
   restore_pair
+  check_catalog
 else
   echo 'Expected the controlled 503, drill is inconclusive' >&2
   exit 1

@@ -1,0 +1,467 @@
+{
+  "uid": "apro-ci-staging",
+  "title": "Apro · CI và triển khai",
+  "tags": [
+    "apro",
+    "staging"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Pipeline thành công",
+      "id": 1,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_percent{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Triển khai tự động",
+      "id": 2,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_deployments{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Đã hoàn tất",
+      "id": 3,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_completed{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Thời gian trung bình · cận trên",
+      "id": 4,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_mean_seconds{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Lâu nhất · cận trên",
+      "id": 5,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 8,
+        "y": 6,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_max_seconds{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cận trên vượt 15 phút",
+      "id": 6,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 16,
+        "y": 6,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_over_budget{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Lượt thất bại",
+      "id": 7,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_failures{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Lượt bị hủy",
+      "id": 8,
+      "description": "Mỗi lần chạy lại được tính riêng. Thời gian tính từ commit đến khi kết thúc bước triển khai. Xem log health check để chốt số liệu.",
+      "gridPos": {
+        "x": 8,
+        "y": 12,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "max(apro_ci_cancelled{project=\"apro\",environment=\"staging\"}) and on() (time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"}) < 1500)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Tuổi dữ liệu",
+      "id": 9,
+      "description": "Sau 25 phút kiểm tra kết nối GitHub và bộ thu.",
+      "gridPos": {
+        "x": 16,
+        "y": 12,
+        "h": 6,
+        "w": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "time() - max(apro_ci_sample_seconds{project=\"apro\",environment=\"staging\"})",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Thiếu mẫu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    }
+  ]
+}
