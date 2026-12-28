@@ -1,0 +1,7 @@
+{
+  "version": "v0.1.0-rc.1",
+  "commit": "7ac25b23b931e5fff38f9c9a3611749f045f9b11",
+  "backend": "sha256:33ee56f9279979f365913f517a0a1d9eb97389424f3e2a5192fc72aa8bc527ee",
+  "frontend": "sha256:88cd93a9f14639fe6ed903d6525f2ea5a01b7bb80be1a2be2d6e1fee87325a76",
+  "run": 50958702475
+}

@@ -1,0 +1,54 @@
+name: Apro manual staging rollback
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Approved version from .github/rollback.json'
+        required: true
+        type: string
+      confirm:
+        description: 'Enter RESTORE-STAGING to replace the running application'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: apro-staging-release
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/staging' && inputs.confirm == 'RESTORE-STAGING' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: apro-staging
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate approved release and staging head
+        id: approved
+        env:
+          TARGET: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source .github/scripts/approved-release.sh
+          [[ "$TARGET" == "$version" ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/staging" --jq .sha) == "$GITHUB_SHA" ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+      - name: Restore both approved images and verify HTTPS
+        env:
+          RELEASE_SHA: ${{ steps.approved.outputs.revision }}
+          API_IMAGE: ${{ steps.approved.outputs.api }}
+          WEB_IMAGE: ${{ steps.approved.outputs.web }}
+          SSH_KEY: ${{ secrets.DEPLOY_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/deploy-pinned.sh
