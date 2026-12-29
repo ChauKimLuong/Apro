@@ -187,10 +187,11 @@ export class WorkflowsService {
     id: string,
     body: SimulateWorkflowDto,
     userId: string,
-    actor: string, preview=false,
+    actor: string,
+    preview = false,
   ) {
     return readWorkflowResult(
-      await this.workflows.simulate(id, body, userId, actor,preview),
+      await this.workflows.simulate(id, body, userId, actor, preview),
       {
         code: 'WORKFLOW_NOT_FOUND',
         message: 'Không tìm thấy quy trình hoặc người gửi đang làm việc.',
@@ -438,7 +439,8 @@ export class WorkflowsService {
         throw new ConflictException({
           statusCode: 409,
           code: 'WORKFLOW_FIRST_STEP_CONDITIONAL',
-          message: 'Vui lòng bỏ điều kiện ở bước đầu tiên trước khi kích hoạt quy trình.',
+          message:
+            'Vui lòng bỏ điều kiện ở bước đầu tiên trước khi kích hoạt quy trình.',
         });
       case 'invalid-step':
       case 'invalid-approvers':

@@ -6,6 +6,7 @@ import {
   GeminiStructuredClient,
   invalidAiResponse as invalidAiDraft,
 } from '../../common/ai/gemini-structured.client';
+import { requesterFields } from '../../common/forms/requester-fields';
 import { assertValidFields } from '../form-field-validation';
 import {
   AiFormDraftDto,
@@ -156,6 +157,18 @@ export class AiFormDraftService {
     ) {
       return blocked;
     }
+    const profile = requesterFields(draft.fields);
+    const filtered = draft.fields.filter(
+      (field) => existingKeys.has(field.key) || !profile.has(field.key),
+    );
+    if (filtered.length !== draft.fields.length && filtered.length === 0) {
+      return {
+        status: 'needs_clarification',
+        message:
+          'Apro đã có thông tin người gửi. Mẫu này cần thêm thông tin nghiệp vụ nào?',
+      } as const;
+    }
+    draft.fields = filtered;
     return { status: 'draft', draft, notes } as const;
   }
 }

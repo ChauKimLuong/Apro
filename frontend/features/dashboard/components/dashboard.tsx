@@ -84,7 +84,7 @@ export function Dashboard() {
        <Link key={key} href={'/requests?status='+key}>{label}<b>{d.mine[key]??0}</b></Link>)}
       </nav>
 
-      {!(approver && queue.length) && <WorkloadChart activity={d} />}
+      <WorkloadChart activity={d} />
 
       <div className={styles.workarea}>
         <div className={styles.queueColumn}>
@@ -258,7 +258,6 @@ export function Dashboard() {
           </section>
         </aside>
       </div>
-      {approver && queue.length > 0 && <WorkloadChart activity={d} />}
     </div>
   );
 }

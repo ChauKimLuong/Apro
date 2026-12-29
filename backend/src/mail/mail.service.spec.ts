@@ -5,7 +5,7 @@ import { mailSettings } from './smtp';
 
 jest.mock('nodemailer', () => ({ createTransport: jest.fn() }));
 
-const config = (values: Record<string, string>) =>
+const config = (values: Record<string, string | undefined>) =>
   new ConfigService({
     NODE_ENV: 'development',
     JEST_WORKER_ID: '',
@@ -21,6 +21,29 @@ const remote = {
 };
 
 describe('Apro email', () => {
+  it('allows the demo login address for local Mailpit only', () => {
+    const login = 'http://127.0.0.2:3144/login';
+    const local = {
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '1025',
+      SMTP_USER: '',
+      SMTP_PASS: '',
+    };
+    expect(
+      mailSettings(config({ ...local, APP_LOGIN_URL: login })).loginUrl,
+    ).toBe(login);
+    expect(() =>
+      mailSettings(config({ ...remote, APP_LOGIN_URL: login })),
+    ).toThrow();
+    expect(() =>
+      mailSettings(
+        config({
+          ...local,
+          APP_LOGIN_URL: 'http://127.0.0.2.example.com/login',
+        }),
+      ),
+    ).toThrow();
+  });
   const sandbox = {
     APRO_DOCKER_MAILPIT: '1',
     SMTP_HOST: 'mailpit',
@@ -76,7 +99,10 @@ describe('Apro email', () => {
     expect(settings.transport).toMatchObject({ host: '127.0.0.1', port: 1025 });
     expect(settings.transport.auth).toBeUndefined();
   });
-  const sendMail = jest.fn();
+  const sendMail = jest.fn<
+    Promise<unknown>,
+    [{ text: string; html: string; subject: string }]
+  >();
   beforeEach(() => {
     sendMail.mockReset();
     (createTransport as jest.Mock).mockReturnValue({ sendMail });

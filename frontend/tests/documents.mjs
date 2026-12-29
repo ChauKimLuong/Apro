@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { withRequesterDetails, withoutRepeatedRequesterFields } from '../features/requests/requester-fields.ts';
 import { formatDocumentValue, resolvePrintConfig } from '../features/documents/types.ts';
 import {
   requestDocumentContext,
@@ -58,6 +59,18 @@ assert.equal(
     .occurredAt,
   null,
 );
-console.log(
-  '17 document checks passed: dates, numbers, legacy defaults, print metadata and actual approval timestamps.',
-);
+const profile = { fullName: 'Hà', employeeCode: 'QA01', unitName: 'Nhân sự', positionName: 'Chuyên viên' };
+const legacy = ['Họ và tên nhân viên', 'Mã nhân viên', 'Bộ phận / Phòng ban', 'Chức vụ hiện tại',
+  'Chức danh đề xuất', 'Họ và tên người nhận bàn giao', 'Phòng ban tiếp nhận']
+  .map((label, i) => ({ key: 'field_' + i, label, type: 'TEXT' }));
+const values = withRequesterDetails(legacy, {}, profile);
+assert.deepEqual(values, {
+  field_0: 'Hà', field_1: 'QA01', field_2: 'Nhân sự', field_3: 'Chuyên viên',
+});
+assert.deepEqual(withoutRepeatedRequesterFields(legacy, values, profile), legacy.slice(4));
+assert.deepEqual(withoutRepeatedRequesterFields(legacy, values, undefined), legacy);
+const historical = { ...values, field_2: 'Công nghệ' };
+assert.deepEqual(withoutRepeatedRequesterFields(legacy, historical, profile), [legacy[2], ...legacy.slice(4)]);
+const missingCode = { ...profile, employeeCode: undefined };
+assert.deepEqual(withoutRepeatedRequesterFields(legacy, values, missingCode), [legacy[1], ...legacy.slice(4)]);
+console.log('Document checks passed, including requester details and legacy fields.');

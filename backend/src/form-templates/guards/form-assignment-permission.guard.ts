@@ -11,18 +11,25 @@ import { AuthorizationRepository } from '../../authorization/authorization.repos
 abstract class FormAssignmentPermissionGuard implements CanActivate {
   constructor(
     private readonly authorization: AuthorizationRepository,
-    private readonly permission: 'FORM_CREATE' | 'FORM_UPDATE',
+    private readonly access: 'own-draft' | 'FORM_CREATE',
     private readonly deniedMessage: string,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const actorAssignmentId = readActorAssignmentId(request);
-    const allowed = await this.authorization.hasPermissionOnOwnAssignment(
-      request.authUser.id,
-      actorAssignmentId,
-      this.permission,
-    );
+    // Personal drafts allow active employees. Calling the AI provider requires an explicit grant.
+    const allowed =
+      this.access === 'own-draft'
+        ? await this.authorization.isActiveAssignmentForUser(
+            request.authUser.id,
+            actorAssignmentId,
+          )
+        : await this.authorization.hasPermissionOnOwnAssignment(
+            request.authUser.id,
+            actorAssignmentId,
+            this.access,
+          );
 
     if (!allowed) {
       throw new ForbiddenException({
@@ -40,17 +47,24 @@ abstract class FormAssignmentPermissionGuard implements CanActivate {
 @Injectable()
 export class FormCreateGuard extends FormAssignmentPermissionGuard {
   constructor(authorization: AuthorizationRepository) {
-    super(authorization, 'FORM_CREATE', 'Bạn không có quyền tạo mẫu biểu.');
+    super(authorization, 'own-draft', 'Bạn không có quyền tạo mẫu biểu.');
+  }
+}
+
+@Injectable()
+export class AiFormDraftGuard extends FormAssignmentPermissionGuard {
+  constructor(authorization: AuthorizationRepository) {
+    super(
+      authorization,
+      'FORM_CREATE',
+      'Bạn chưa có quyền tạo biểu mẫu bằng AI.',
+    );
   }
 }
 
 @Injectable()
 export class FormUpdateGuard extends FormAssignmentPermissionGuard {
   constructor(authorization: AuthorizationRepository) {
-    super(
-      authorization,
-      'FORM_UPDATE',
-      'Bạn không có quyền chỉnh sửa mẫu biểu.',
-    );
+    super(authorization, 'own-draft', 'Bạn không có quyền chỉnh sửa mẫu biểu.');
   }
 }

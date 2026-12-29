@@ -109,21 +109,27 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   const navItems = navigation.flatMap((g) =>
     g.items.map((item) => ({ ...item, group: g.breadcrumb })),
   );
-  const active = navItems
-    .filter((n) => path === n.path || path.startsWith(n.path + '/'))
-    .sort((a, b) => b.path.length - a.path.length)[0];
-  const section = active?.group || 'Không gian làm việc';
-  const current =
-    active?.label ||
-    (path === '/notifications'
-      ? 'Thông báo'
-      : path === '/settings'
-        ? 'Cài đặt tài khoản'
-        : path === '/help'
-          ? 'Hướng dẫn & Hỗ trợ'
-          : path === '/profile'
-            ? 'Hồ sơ cá nhân'
-            : 'Không gian làm việc');
+  const isRequestLookup = path === '/request-lookup' || path.startsWith('/request-lookup/');
+  const active = isRequestLookup
+    ? navItems.find((n) => n.path === '/form-stats' && allowed(n.permission))
+    : navItems
+        .filter((n) => path === n.path || path.startsWith(n.path + '/'))
+        .sort((a, b) => b.path.length - a.path.length)[0];
+  const section = isRequestLookup
+    ? active?.label || 'Quản trị'
+    : active?.group || 'Không gian làm việc';
+  const current = isRequestLookup
+    ? 'Tra cứu yêu cầu'
+    : active?.label ||
+      (path === '/notifications'
+        ? 'Thông báo'
+        : path === '/settings'
+          ? 'Cài đặt tài khoản'
+          : path === '/help'
+            ? 'Hướng dẫn & Hỗ trợ'
+            : path === '/profile'
+              ? 'Hồ sơ cá nhân'
+              : 'Không gian làm việc');
   let content = children;
   if (active?.permission && !allowed(active.permission))
     content = (

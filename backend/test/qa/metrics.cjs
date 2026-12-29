@@ -60,7 +60,7 @@ module.exports = (c) => {
       await stamp(id, 1, i * 10, i === 0 ? [1, 2] : i === 3 ? [] : [1]);
     }
     const r = await report(1);
-    await ui('minh', '/metrics', 'count', { text: 'Đang chờ xử lý' });
+    await ui('minh', '/metrics', 'count', { text: 'Hồ sơ đang chờ' });
     assert.equal(
       r.summary.requests,
       4,

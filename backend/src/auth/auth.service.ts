@@ -56,7 +56,7 @@ export class AuthService {
     private readonly mail: MailService,
   ) {}
 
-  async login(email: string, password: string,agent='') {
+  async login(email: string, password: string, agent = '') {
     const user = await this.authRepository.findUserByEmail(email);
 
     if (
@@ -92,9 +92,25 @@ export class AuthService {
       Math.min(sessionExpiry, temporaryExpiry ?? sessionExpiry),
     );
 
-    const device=(/Edg\//.test(agent)?"Edge":/Chrome/.test(agent)?"Chrome":/Firefox/.test(agent)?"Firefox":/Safari/.test(agent)?"Safari":"Trình duyệt")+(/Windows/.test(agent)?" · Windows":/Macintosh/.test(agent)?" · macOS":/Linux/.test(agent)?" · Linux":"");
+    const device =
+      (/Edg\//.test(agent)
+        ? 'Edge'
+        : /Chrome/.test(agent)
+          ? 'Chrome'
+          : /Firefox/.test(agent)
+            ? 'Firefox'
+            : /Safari/.test(agent)
+              ? 'Safari'
+              : 'Trình duyệt') +
+      (/Windows/.test(agent)
+        ? ' · Windows'
+        : /Macintosh/.test(agent)
+          ? ' · macOS'
+          : /Linux/.test(agent)
+            ? ' · Linux'
+            : '');
     const sessionCreated = await this.authRepository.createSession(
-      { tokenHash, userId: user.id, expiresAt,device },
+      { tokenHash, userId: user.id, expiresAt, device },
       user.passwordHash,
     );
 

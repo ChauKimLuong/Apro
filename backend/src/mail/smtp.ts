@@ -30,12 +30,15 @@ export function mailSettings(config: ConfigService) {
   if (!local && !login)
     throw new Error('Cần đặt APP_LOGIN_URL cho máy chủ gửi thư.');
   const url = new URL(login || 'http://127.0.0.1:3000/login');
+  // The local CiooD UI uses a separate loopback address for saved logins.
+  const demoLogin =
+    local && !user && port === 1025 && url.hostname === '127.0.0.2';
   if (
     url.username ||
     url.password ||
     !(
       url.protocol === 'https:' ||
-      (url.protocol === 'http:' && loopback.has(url.hostname))
+      (url.protocol === 'http:' && (loopback.has(url.hostname) || demoLogin))
     )
   )
     throw new Error('APP_LOGIN_URL cần dùng HTTPS hoặc HTTP trên máy cục bộ.');

@@ -6,13 +6,15 @@ import { FilterSelect } from '@/components/shared/filter-controls';
 import { HelpPopover } from '@/components/shared/help-popover';
 import { useAction } from '@/components/shared/use-action';
 import { api } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/errors';
+import { useSession } from '@/features/auth/hooks/use-session';
 import { useResource } from '@/lib/api/use-resource';
 import { downloadCsv } from '@/lib/format/csv';
 import { requestReference } from '@/features/requests/api';
 import { eventLabels, statusLabels } from '@/lib/format/labels';
 import { TbClock, TbDownload, TbGitBranch } from 'react-icons/tb';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import '@/components/shared/directory-page.css';
 import './audit.css';
 
@@ -94,7 +96,27 @@ export function Audit() {
   const paramsFor = (index: number) => new URLSearchParams({
     page: String(index), event, actor, day, [validRequest ? 'requestId' : 'search']: query,
   }).toString();
-  const resource = useResource<AuditPage>(paramsFor(page), loadAudit);
+  const { refresh } = useSession();
+  const [denied, setDenied] = useState(false);
+  const readPage = useCallback(async (params: string, signal?: AbortSignal) => {
+    try {
+      return await loadAudit(params, signal);
+    } catch (error) {
+      if (!signal?.aborted && error instanceof ApiError && error.status === 403) setDenied(true);
+      throw error;
+    }
+  }, []);
+  const resource = useResource<AuditPage>(denied ? null : paramsFor(page), readPage);
+  const refreshAccess = useEffectEvent(() => { void refresh(); });
+  const reload = resource.reload;
+  useEffect(() => {
+    if (denied) {
+      refreshAccess();
+      return;
+    }
+    window.addEventListener('focus', reload);
+    return () => window.removeEventListener('focus', reload);
+  }, [denied, reload]);
   const loading = resource.loading || search.trim() !== query;
   const hasFilters = Boolean(actor || day || query || search.trim() || event);
   useEffect(() => {
@@ -102,6 +124,7 @@ export function Audit() {
     const last = Math.max(1, Math.ceil(resource.data.total / resource.data.pageSize));
     if (page > last) setPage(last);
   }, [resource.data, resource.loading, resource.error, page]);
+  if (denied) return <ErrorBox message="Phân công đang chọn không có quyền xem nhật ký." />;
   function clearFilters() {
     setActor(''); setDay('');
     setSearch('');
@@ -114,7 +137,7 @@ export function Audit() {
       const rows: AuditLog[] = [];
       let next = 1;
       while (true) {
-        const result = await loadAudit(paramsFor(next++));
+        const result = await readPage(paramsFor(next++));
         rows.push(...result.items);
         if (rows.length >= result.total || !result.items.length) break;
       }

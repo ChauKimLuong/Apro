@@ -19,24 +19,10 @@ import {
   requestAiFillInstructions,
   requestAiFillSchema,
 } from './request-ai-fill.prompt';
+import { requesterFields } from '../../common/forms/requester-fields';
 import { validateDraftValues } from '../request-draft-values';
 import { RequestsRepository } from '../requests.repository';
 
-const profileKeys = new Set([
-  'requester',
-  'requester_name',
-  'requester_position',
-  'requester_unit',
-  'requester_email',
-  'employee_code',
-  'employeeCode',
-]);
-// Custom templates can use arbitrary keys for the same profile fields.
-function isProfileField({ key, label }: { key: string; label: string }) {
-  const normalized = label.trim().toLocaleLowerCase('vi').normalize('NFC').replace(/\s+/g, ' ');
-  return profileKeys.has(key) ||
-    /^(họ (và )?tên|mã nhân viên|msnv|phòng ban|chức danh|chức vụ|đơn vị công tác|bộ phận)$/.test(normalized);
-}
 const timeZone = 'Asia/Ho_Chi_Minh';
 const localCalendar = new Intl.DateTimeFormat('en', {
   timeZone,
@@ -119,10 +105,16 @@ export class RequestAiFillService {
         errors: current.errors,
       });
     }
+    const profile = requesterFields(fields);
+    const isProfileField = ({ key }: { key: string }) =>
+      profile.has(key) || key === 'requester' || key === 'requester_email';
     const missing = (values: Record<string, unknown>) =>
       fields
         .filter(
-          (field) => field.isRequired && !isProfileField(field) && !Object.hasOwn(values, field.key),
+          (field) =>
+            field.isRequired &&
+            !isProfileField(field) &&
+            !Object.hasOwn(values, field.key),
         )
         .map(({ key }) => key);
     const editableFields = fields

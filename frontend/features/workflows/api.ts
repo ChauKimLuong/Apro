@@ -1,6 +1,6 @@
 import type { Actor } from '@/features/auth/types';
 import { loadFormLibrary } from '@/features/forms/api';
-import { loadOrganization } from '@/features/organization/api';
+import type { Chart } from '@/features/organization/api';
 import { can } from '@/features/permissions/can';
 import { toField } from '@/features/forms/catalog';
 import { api } from '@/lib/api/client';
@@ -162,25 +162,25 @@ export async function saveWorkflow(current: WorkflowDetail, definition: Definiti
   return loadWorkflow(current.id);
 }
 
-export async function loadWorkflowDirectory(_path: string, signal: AbortSignal): Promise<WorkflowDirectory> {
-  const read = async (path: string) => {
+export async function loadWorkflowDirectory(path: string, signal: AbortSignal): Promise<WorkflowDirectory> {
+  const read = async <T>(endpoint: string): Promise<T[]> => {
     try {
-      return (await api<{ data: { id: string; name: string; isActive?: boolean }[] }>(path, 'GET', undefined, { signal })).data;
+      return (await api<{ data: T[] }>(endpoint, 'GET', undefined, { signal })).data;
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) return [];
       throw error;
     }
   };
-  const [org, roles, employees] = await Promise.all([
-    loadOrganization('organization', signal).catch((error) => {
-      if (error instanceof ApiError && error.status === 403) return { positions: [], units: [], chart: [] };
-      throw error;
-    }),
-    read('workflows/role-options'),
-    _path.endsWith('/people') ? api<{data:{id:string;email:string}[]}>('employees','GET',undefined,{signal}).then(result=>result.data) : [],
+  const includePeople = path.endsWith('/people');
+  const [units, positions, roles, chart, employees] = await Promise.all([
+    read<WorkflowDirectory['units'][number] & { parentId?: string | null }>('organization/units'),
+    read<WorkflowDirectory['positions'][number]>('organization/positions'),
+    read<WorkflowDirectory['roles'][number]>('workflows/role-options'),
+    includePeople ? read<Chart>('organization/chart') : [],
+    includePeople ? read<{ id: string; email: string }>('employees') : [],
   ]);
   const emailById=new Map(employees.map(person=>[person.id,person.email]));
-  const flatten = (units: typeof org.chart): WorkflowDirectory['assignments'] =>
+  const flatten = (units: Chart[]): WorkflowDirectory['assignments'] =>
     units.flatMap((unit) => [
       ...unit.members.flatMap((member) => member.assignments.map((assignment) => ({
         id: assignment.id, employeeCode: member.employeeCode, email:emailById.get(member.employeeId), isPrimary: assignment.isPrimary, name: member.fullName, full_name: member.fullName,
@@ -188,5 +188,10 @@ export async function loadWorkflowDirectory(_path: string, signal: AbortSignal):
       }))),
       ...flatten(unit.children),
     ]);
-  return { units: org.units, positions: org.positions, roles, assignments: flatten(org.chart) };
+  return {
+    units: units.map((unit) => ({ ...unit, parent_id: unit.parentId })),
+    positions,
+    roles,
+    assignments: flatten(chart),
+  };
 }

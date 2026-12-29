@@ -90,6 +90,15 @@ export class FormTemplatesController {
     );
   }
 
+  @Get('library-usage')
+  @UseGuards(AuthSessionGuard)
+  listLibraryUsage(@Req() request: AuthenticatedRequest) {
+    return this.forms.listLibraryUsage(
+      request.authUser.id,
+      readActorAssignmentId(request),
+    );
+  }
+
   @Get('manage')
   @UseGuards(AuthSessionGuard)
   listManagedTemplates(@Req() request: AuthenticatedRequest) {

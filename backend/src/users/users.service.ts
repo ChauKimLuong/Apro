@@ -94,7 +94,8 @@ export class UsersService {
       throw new BadRequestException({
         statusCode: 400,
         code: 'INVALID_EMPLOYEE_ASSIGNMENT',
-        message: 'Vui lòng chọn đơn vị và chức danh đang hoạt động.',
+        message:
+          'Vui lòng chọn đơn vị đang hoạt động và chức danh áp dụng cho đơn vị đó.',
       });
     }
 
@@ -192,7 +193,8 @@ export class UsersService {
       throw new BadRequestException({
         statusCode: 400,
         code: 'INVALID_EMPLOYEE_ASSIGNMENT',
-        message: 'Vui lòng chọn đơn vị và chức danh đang hoạt động.',
+        message:
+          'Vui lòng chọn đơn vị đang hoạt động và chức danh áp dụng cho đơn vị đó.',
       });
     }
 
@@ -345,7 +347,8 @@ export class UsersService {
       'invalid-target': {
         statusCode: 400,
         code: 'INVALID_EMPLOYEE_ASSIGNMENT',
-        message: 'Vui lòng chọn đơn vị và chức danh đang hoạt động.',
+        message:
+          'Vui lòng chọn đơn vị đang hoạt động và chức danh áp dụng cho đơn vị đó.',
       },
       'invalid-acting-user': {
         statusCode: 400,
@@ -471,7 +474,8 @@ export class UsersService {
       throw new BadRequestException({
         statusCode: 400,
         code: 'INVALID_EMPLOYEE_ASSIGNMENT',
-        message: 'Đơn vị hoặc chức danh không tồn tại hoặc đã ngừng hoạt động',
+        message:
+          'Vui lòng chọn đơn vị đang hoạt động và chức danh áp dụng cho đơn vị đó.',
       });
     }
 

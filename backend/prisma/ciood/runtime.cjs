@@ -52,7 +52,7 @@ async function run(job) {
       }))
         ids[a.user.email.split('@')[0]] = a.id;
     };
-    await job({ db, ids, identify, call });
+    await job({ db, ids, identify, call, host });
   } finally {
     for (const cookie of cookies.values())
       await fetch((await app.getUrl()) + '/auth/logout', { method: 'POST', headers: { cookie } }).catch(

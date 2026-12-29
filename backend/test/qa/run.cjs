@@ -21,13 +21,16 @@ const start = new Date(),
   );
 const database =
   'apro_ciood_qa_' + feature + '_' + randomBytes(6).toString('hex');
+const web = process.argv.includes('--web-regressions');
 const url = new URL(
-  require('node:util').parseEnv(fs.readFileSync('.env', 'utf8')).DATABASE_URL,
+  process.env.APRO_QA_DATABASE_URL ??
+    require('node:util').parseEnv(fs.readFileSync('.env', 'utf8')).DATABASE_URL,
 );
 assert(
   url.hostname === '127.0.0.1' &&
     url.port === '5434' &&
-    url.pathname === '/apro' &&
+    (url.pathname === '/apro' ||
+      (web && url.pathname === '/apro_ciood_chuong5')) &&
     url.search === '?schema=public',
 );
 url.pathname = '/postgres';
@@ -38,6 +41,7 @@ Object.assign(process.env, {
   DATABASE_URL: url.href,
   CIOOD_PRIVATE_DIR: priv,
   NODE_ENV: 'test',
+  GEMINI_API_KEY: '',
   QA_DIR: dir,
   QA_FEATURE: feature,
   QA_KPI04: feature === '10' && process.argv.includes('--kpi04') ? '1' : '0',
@@ -64,7 +68,12 @@ async function main() {
       ['node_modules/prisma/build/index.js', 'migrate', 'deploy'],
       { ...args, stdio: 'pipe' },
     );
-    execFileSync(process.execPath, ['test/qa/seed.cjs'], args);
+    execFileSync(
+      process.execPath,
+      ['test/qa/seed.cjs', ...(web ? ['--web-regressions'] : [])],
+      args,
+    );
+    if (web) return;
     const config = {
       ...require('../jest-e2e.json'),
       rootDir: root,

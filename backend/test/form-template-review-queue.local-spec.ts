@@ -673,7 +673,7 @@ describe('Form template review queue (local e2e)', () => {
     expect(detail.body).toMatchObject({
       data: {
         version: 2,
-        name: changes.name,
+        name: changes.name.toLocaleUpperCase('vi'),
         fields: [{ key: 'purpose' }, { key: 'equipment' }],
       },
     });
@@ -1081,7 +1081,7 @@ describe('Form template review queue (local e2e)', () => {
       expect(inactive.body).toMatchObject({
         data: {
           id: original.id,
-          name: revisedName,
+          name: revisedName.toLocaleUpperCase('vi'),
           events: [
             {
               eventType: 'FORM_TEMPLATE_DEACTIVATED',
@@ -1206,7 +1206,7 @@ describe('Form template review queue (local e2e)', () => {
         .set(header, assignments.an)
         .expect(200);
       expect(pending.body).toMatchObject({
-        data: { version: 2, baseVersion: 1, name: 'Bản sửa phiên bản 2' },
+        data: { version: 2, baseVersion: 1, name: 'BẢN SỬA PHIÊN BẢN 2' },
       });
 
       await review(
@@ -1235,7 +1235,7 @@ describe('Form template review queue (local e2e)', () => {
       );
 
       expect((await activeDetail().expect(200)).body).toMatchObject({
-        data: { version: 3, name: 'Bản sửa phiên bản 3' },
+        data: { version: 3, name: 'BẢN SỬA PHIÊN BẢN 3' },
       });
       await agents.quang.get(path).set(header, assignments.quang).expect(404);
       const old = await agents.an
@@ -1544,8 +1544,16 @@ describe('Form template review queue (local e2e)', () => {
             code: sample.createDraft.code,
             currentVersion: 2,
             revisions: [
-              { version: 2, name: sample.updateDraft.name, fieldCount: 2 },
-              { version: 1, name: sample.createDraft.name, fieldCount: 1 },
+              {
+                version: 2,
+                name: sample.updateDraft.name.toLocaleUpperCase('vi'),
+                fieldCount: 2,
+              },
+              {
+                version: 1,
+                name: sample.createDraft.name.toLocaleUpperCase('vi'),
+                fieldCount: 1,
+              },
             ],
           },
         });
@@ -1558,7 +1566,7 @@ describe('Form template review queue (local e2e)', () => {
             id: draft.id,
             currentVersion: 2,
             version: 1,
-            name: sample.createDraft.name,
+            name: sample.createDraft.name.toLocaleUpperCase('vi'),
             fields: [
               { ...sample.createDraft.fields[0], sortOrder: 1, options: [] },
             ],
@@ -1573,7 +1581,7 @@ describe('Form template review queue (local e2e)', () => {
             id: draft.id,
             currentVersion: 2,
             version: 2,
-            name: sample.updateDraft.name,
+            name: sample.updateDraft.name.toLocaleUpperCase('vi'),
             fields: sample.updateDraft.fields.map((field, index) => ({
               ...field,
               sortOrder: index + 1,
@@ -2139,7 +2147,7 @@ describe('Form template review queue (local e2e)', () => {
         fieldCount: 1,
         targetOrganizationalUnit: { id: units.department },
       });
-      expect(department?.name).toMatch(/^Mẫu QUEUE_/);
+      expect(department?.name).toMatch(/^MẪU QUEUE_/);
       expect(Number.isNaN(Date.parse(department?.reviewedAt ?? ''))).toBe(
         false,
       );
@@ -2221,7 +2229,7 @@ describe('Form template review queue (local e2e)', () => {
       expect(ha.body).toMatchObject({
         data: {
           id: draft.id,
-          name: revisedName,
+          name: revisedName.toLocaleUpperCase('vi'),
           version: 2,
           fieldCount: 2,
           canCreateRequest: true,

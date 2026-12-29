@@ -433,11 +433,13 @@ export function FormBuilder({ id }: { id?: string }) {
                   <button
                     type="button"
                     className="studio-title-button"
+                    aria-label="Thông tin mẫu"
                     title="Chỉnh sửa thông tin biểu mẫu"
                     aria-haspopup="dialog"
                     onClick={(e) => openFormInfo(e.currentTarget)}
                   >
-                    <TbPencil size={16} aria-hidden="true" />Thông tin mẫu
+                    <TbPencil size={16} aria-hidden="true" />
+                    <span>Thông tin mẫu</span>
                   </button>
                 </h1>
                 {template && template.request_count > 0 && (

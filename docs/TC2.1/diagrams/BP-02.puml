@@ -1,0 +1,64 @@
+@startuml
+title BP-02 – Quy trình phê duyệt đề xuất
+|Nhân viên|
+start
+:Chọn mẫu ACTIVE, nhập dữ liệu;
+repeat
+  :Gửi hồ sơ;
+  |Hệ thống|
+  :Kiểm tra phiên, quyền và dữ liệu;
+  |Nhân viên|
+  if (Không hợp lệ?) then (Có)
+    :Sửa dữ liệu theo lỗi;
+  endif
+repeat while (Không hợp lệ?) is (Có)
+-> Không;
+|Hệ thống|
+:Chốt revision/workflow, lưu submission;
+repeat
+  :Mở bước đầu vô điều kiện;
+  while (Còn bước?) is (Có)
+    if (Điều kiện phù hợp?) then (Có)
+      :Resolve người duyệt và SLA;
+      if (Đủ ứng viên hợp lệ?) then (Có)
+        :Tạo task, thông báo;
+      else (Không)
+        :BLOCKED, lưu lý do;
+        stop
+      endif
+      repeat
+        |Người phê duyệt|
+        :Quyết định;
+        |Hệ thống|
+        :Kiểm tra quyền, ghi task/audit;
+        if (Yêu cầu bổ sung?) then (Có)
+          :NEEDS_REVISION, đóng task chờ;
+          break
+        else (Không)
+          :Tổng hợp ALL/ANY;
+        endif
+      repeat while (Bước còn chờ?) is (Có)
+      if (Bước bị từ chối?) then (Có)
+        :REJECTED; đóng task, thông báo;
+        stop
+      endif
+      if (NEEDS_REVISION?) then (Có)
+        break
+      endif
+    else (Không)
+      :SKIPPED;
+    endif
+    :Xét bước tiếp theo;
+  endwhile (Không)
+  if (NEEDS_REVISION?) then (Có)
+    |Nhân viên|
+    :Bổ sung, gửi lại;
+    |Hệ thống|
+    :Kiểm tra dữ liệu, tăng round, giữ phiên bản;
+  else (Không)
+    :APPROVED; thông báo;
+    stop
+  endif
+repeat while (Vòng gửi mới hợp lệ?) is (Có)
+stop
+@enduml

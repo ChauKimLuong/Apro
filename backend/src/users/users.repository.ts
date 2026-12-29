@@ -1,4 +1,8 @@
 import { grantDefaultRequester } from './default-requester';
+import {
+  canAssignPosition,
+  positionFitsUnit,
+} from '../organization/position-scope';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
@@ -306,6 +310,9 @@ export class UsersRepository {
               : ({ kind: 'duplicate-assignment' } as const);
           }
 
+          if (!(await canAssignPosition(tx, input))) {
+            return { kind: 'invalid-assignment' } as const;
+          }
           const assignment = await tx.employeeAssignment.create({
             data: {
               user: { connect: { id: userId } },
@@ -387,6 +394,9 @@ export class UsersRepository {
               : ({ kind: 'duplicates-temporary' } as const);
           }
 
+          if (!(await canAssignPosition(tx, input))) {
+            return { kind: 'invalid-assignment' } as const;
+          }
           const assignment = await tx.employeeAssignment.create({
             data: {
               user: { connect: { id: input.userId } },
@@ -636,15 +646,8 @@ export class UsersRepository {
             return { kind: 'linked' } as const;
           }
 
-          const unit = await tx.organizationalUnit.findUnique({
-            where: { id: organizationalUnitId, status: 'ACTIVE' },
-            select: { id: true },
-          });
-          const position = await tx.position.findUnique({
-            where: { id: positionId, status: 'ACTIVE' },
-            select: { id: true },
-          });
-          if (!unit || !position) return { kind: 'invalid-target' } as const;
+          if (!(await canAssignPosition(tx, input)))
+            return { kind: 'invalid-target' } as const;
 
           const overlap = await tx.employeeAssignment.findFirst({
             where: {
@@ -858,23 +861,37 @@ export class UsersRepository {
     const [organizationalUnits, positions] = await Promise.all([
       this.database.organizationalUnit.findMany({
         where: { status: 'ACTIVE' },
-        select: { id: true, name: true },
+        select: { id: true, name: true, type: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
       this.database.position.findMany({
         where: { status: 'ACTIVE' },
-        select: { id: true, name: true },
+        select: {
+          id: true,
+          name: true,
+          type: true,
+          organizationalUnitId: true,
+        },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       }),
     ]);
 
-    return { organizationalUnits, positions };
+    return {
+      organizationalUnits: organizationalUnits.map((unit) => ({
+        ...unit,
+        positionIds: positions
+          .filter((position) => positionFitsUnit(position, unit))
+          .map(({ id }) => id),
+      })),
+      positions: positions.map(({ id, name, type }) => ({ id, name, type })),
+    };
   }
 
   async createEmployee(input: EmployeeAccountInput) {
     try {
       const user = await this.database.$transaction(
         async (tx) => {
+          if (!(await canAssignPosition(tx, input))) return null;
           const created = await tx.user.create({
             data: {
               fullName: input.fullName,
@@ -927,6 +944,7 @@ export class UsersRepository {
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
 
+      if (!user) return { kind: 'invalid-assignment' } as const;
       return { kind: 'created', user } as const;
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {

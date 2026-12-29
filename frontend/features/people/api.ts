@@ -76,7 +76,7 @@ export async function loadPeople(path: string, signal?: AbortSignal) {
 }
 
 export async function loadProvisioning(path: string, signal?: AbortSignal) {
-  const data = await api<{ organizationalUnits: Reference[]; positions: Reference[] }>(
+  const data = await api<{ organizationalUnits: (Reference & { positionIds: string[] })[]; positions: Reference[] }>(
     path,
     'GET',
     undefined,

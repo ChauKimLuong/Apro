@@ -1,4 +1,4 @@
-import {defaults} from '../workday';
+import { defaults } from '../workday';
 import { findFormDateRanges, isFormDate } from './form-date-ranges';
 
 export const leaveDaysKey = '@leaveDays';
@@ -52,7 +52,8 @@ export function formDateRanges(fields: DateField[], config?: LeaveDaysConfig) {
 
 export function countLeaveDays(
   start: unknown,
-  end: unknown, calendar=defaults,
+  end: unknown,
+  calendar = defaults,
 ): number | undefined {
   if (!isFormDate(start) || !isFormDate(end) || end < start) return;
 
@@ -65,19 +66,23 @@ export function countLeaveDays(
     const weekday = (first.getUTCDay() + offset) % 7;
     if (weekday >= 1 && weekday <= 5) total++;
   }
-  for(const d of calendar.holidays)if(d>=start&&d<=end&&new Date(d).getUTCDay()%6!==0)total--;
-  for(const d of calendar.makeup)if(d>=start&&d<=end&&new Date(d).getUTCDay()%6===0)total++;
+  for (const d of calendar.holidays)
+    if (d >= start && d <= end && new Date(d).getUTCDay() % 6 !== 0) total--;
+  for (const d of calendar.makeup)
+    if (d >= start && d <= end && new Date(d).getUTCDay() % 6 === 0) total++;
   return total;
 }
 
 export function submittedLeaveDays(
   config: LeaveDaysConfig | undefined,
-  values: Record<string, unknown>, calendar=defaults,
+  values: Record<string, unknown>,
+  calendar = defaults,
 ) {
   if (!config) return {};
   const leaveDays = countLeaveDays(
     values[config.startFieldKey],
-    values[config.endFieldKey],calendar,
+    values[config.endFieldKey],
+    calendar,
   );
   if (leaveDays === undefined)
     throw new Error('Missing valid leave dates in submission');

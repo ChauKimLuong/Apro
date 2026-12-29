@@ -147,7 +147,7 @@
 [data-theme="dark"] .org-chart .org-fold { color: var(--bg); }
 
 .org-switches {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:var(--shell-gutter,12px)}
-.org-switches .directory-tabs {margin-bottom:0}
+.org-switches .directory-tabs {margin-bottom:0;flex-wrap:wrap;max-width:100%}
 .org-tree-toggle {
   width: 32px;
   min-width: 32px;

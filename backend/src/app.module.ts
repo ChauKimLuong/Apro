@@ -1,6 +1,6 @@
-import {APP_INTERCEPTOR} from '@nestjs/core';
-import {AdminAudit} from './authorization/admin-audit.interceptor';
-import {ProfileController} from './users/profile.controller';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { AdminAudit } from './authorization/admin-audit.interceptor';
+import { ProfileController } from './users/profile.controller';
 import { UsageController } from './usage/usage.controller';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { GeminiAiModule } from './common/ai/gemini-ai.module';
@@ -34,7 +34,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     RequestsModule,
     NotificationsModule,
   ],
-  controllers: [AppController,ProfileController, UsageController],
-  providers: [AppService,{provide:APP_INTERCEPTOR,useClass:AdminAudit}],
+  controllers: [AppController, ProfileController, UsageController],
+  providers: [AppService, { provide: APP_INTERCEPTOR, useClass: AdminAudit }],
 })
 export class AppModule {}

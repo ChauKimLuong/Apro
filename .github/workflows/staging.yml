@@ -80,18 +80,26 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Exercise post-deploy fallback decisions
+        run: bash .github/scripts/test-guard.sh
       - name: Check approved rollback tag and schema compatibility
         run: bash .github/scripts/approved-release.sh
       - name: Test registry retries and deployment safeguards
-        run: bash .github/scripts/test-publish.sh
+        run: |
+          bash .github/scripts/test-publish.sh
+          bash .github/scripts/test-staging.sh
+          python3 -B .github/scripts/test_ops.py
+          python3 -B .github/scripts/test_restore.py
       - name: Require a reviewed database upgrade for schema changes
         run: |
-          test "$(git rev-parse HEAD:backend/prisma/migrations)" = a6616971f81277f333208f91fc95a4b2fe629b2f
-          test "$(git rev-parse HEAD:backend/prisma/models)" = 3ba37dbf9c6042dbad1d1b7f12a3b3e4a54df776
+          test "$(git rev-parse HEAD:backend/prisma/migrations)" = 82a8f2fc7f9ebe301d76bbbae44b2f634d111b1d
+          test "$(git rev-parse HEAD:backend/prisma/models)" = 7f5520c1385b3f005f6449bd2a28f4d8b0f4ee80
           test "$(git rev-parse HEAD:backend/prisma/schema.prisma)" = 411ad9f36a68a8311be50b2fae4355a91bb671a1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+      - name: Verify database monitoring output
+        run: python3 -B .github/scripts/test_pg_metrics.py
       - name: Test mail isolation
         working-directory: backend
         run: |
@@ -142,11 +150,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Prepare pinned Trivy vulnerability database
+        run: |
+          docker run --rm -v apro-scan-db:/root/.cache/trivy \
+            aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
+            image --download-db-only --no-progress
       - name: Build, publish and read back both runtime images
         id: push
         env:
+          SCAN_PATH: ${{ runner.temp }}/runtime-scan
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/publish-staging.sh
+      - name: Archive runtime vulnerability reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: runtime-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-scan/*.json
+          if-no-files-found: error
   rollback-check:
     name: 06 - Isolated Rollback Check
     needs: publish
@@ -182,8 +203,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Deploy pinned images to staging
         env:
+          AUTO_RESTORE: staging
           RELEASE_SHA: ${{ github.sha }}
           COMMITTED_AT: ${{ github.event.head_commit.timestamp }}
           SSH_KEY: ${{ secrets.DEPLOY_KEY }}
@@ -193,15 +216,52 @@ jobs:
           API_IMAGE: ${{ needs.publish.outputs.backend }}
           WEB_IMAGE: ${{ needs.publish.outputs.frontend }}
         run: |
-          bash .github/scripts/deploy-pinned.sh
+          evidence="$RUNNER_TEMP/apro-release.txt"
+          trap 'printf "deploy_exit=%s\n" "$?" >> "$evidence"' EXIT
+          printf 'run=%s attempt=%s sha=%s commit=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$COMMITTED_AT" > "$evidence"
+          printf 'api=%s\nweb=%s\n' "$API_IMAGE" "$WEB_IMAGE" >> "$evidence"
+          STAGING_EVIDENCE="$evidence" bash .github/scripts/deploy-pinned.sh
           verified=$(date -u +%s)
-          printf 'Staging healthy at %s UTC for %s\n' "$(date -u -d "@$verified" '+%F %T')" "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'Staging healthy at %s UTC for %s\n' "$(date -u -d "@$verified" '+%F %T')" "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY" "$evidence"
           if start=$(date -u -d "$COMMITTED_AT" +%s) && [[ -n "$COMMITTED_AT" && $verified -ge $start ]]; then
             seconds=$((verified - start))
-            echo "Commit to healthy staging: $seconds seconds" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Commit to healthy staging: $seconds seconds" | tee -a "$GITHUB_STEP_SUMMARY" "$evidence"
             if (( seconds > 900 )); then
               echo "::warning::Commit to staging exceeded 15 minutes"
             fi
           else
             echo "::warning::Missing or inconsistent commit timestamp"
           fi
+      - name: Inspect staging certificate lifetime
+        run: python3 .github/scripts/tls_check.py | tee -a "$RUNNER_TEMP/apro-release.txt"
+        shell: bash
+      - name: Archive staging health evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: staging-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/apro-release.txt
+          if-no-files-found: error
+  report:
+    name: Operations report
+    if: always()
+    needs: [build, lint, regression, preflight, security, publish, rollback-check, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate pipeline aggregation rules
+        run: python3 -B .github/scripts/test_ci_metrics.py
+      - name: Summarize this attempt
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/report.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: metrics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: metrics.json
+          if-no-files-found: error

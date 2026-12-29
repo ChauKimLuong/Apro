@@ -44,6 +44,17 @@ function toTemplate(record: FormRecord, access?: { edit?: boolean; review?: bool
   };
 }
 
+type LibraryUsage = {
+  showCounts: boolean;
+  items: { id: string; rank: number; uses?: number }[];
+};
+
+export async function loadLibraryUsage(actor: Actor, signal: AbortSignal) {
+  if (!actor.assignmentId) return null;
+  const { data } = await api<{ data: LibraryUsage }>('form-templates/library-usage', 'GET', undefined, { signal });
+  return data;
+}
+
 export async function loadFormLibrary(actor: Actor, signal?: AbortSignal) {
   if (!actor.assignmentId) return [];
   const get = (path: string) => api<{ data: FormRecord[] }>('form-templates/' + path, 'GET', undefined, { signal }).then(({ data }) => data);

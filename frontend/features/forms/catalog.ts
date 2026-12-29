@@ -13,6 +13,28 @@ type ActiveTemplate = { approvalPath?:string[]; targetOrganizationalUnit?: {id:s
   fields?: ApiField[]; fieldCount?: number; canCreateRequest?: boolean; canSubmitRequest?: boolean;
 };
 
+const byName = new Intl.Collator('vi', { numeric: true });
+
+export function hasPublishedVersion(template: Template) {
+  return template.status === 'ACTIVE' || template.status === 'INACTIVE';
+}
+
+// Compare the entire result set before paging. Unpublished versions have no usage history.
+export function compareTemplates(sort: string, ranks?: ReadonlyMap<string, { rank: number }>) {
+  return (a: Template, b: Template) => {
+    if (ranks && (sort === 'popular' || sort === 'least')) {
+      const published = Number(hasPublishedVersion(b)) - Number(hasPublishedVersion(a));
+      if (published) return published;
+      if (hasPublishedVersion(a)) {
+        const difference = (ranks.get(a.id)?.rank ?? 0) - (ranks.get(b.id)?.rank ?? 0);
+        if (difference) return sort === 'least' ? difference : -difference;
+      }
+    }
+    const name = byName.compare(a.name, b.name);
+    return (sort === 'desc' ? -name : name) || a.id.localeCompare(b.id);
+  };
+}
+
 export function toField(field: ApiField): Field {
   return {
     id: field.id, key: field.key, label: field.label, type: field.type,

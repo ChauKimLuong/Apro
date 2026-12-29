@@ -1,3 +1,4 @@
+import { validPositionScope } from './position-scope';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { isTransactionWriteConflict } from '../database/transaction-write-conflict';
@@ -22,6 +23,7 @@ const positionFields = {
   name: true,
   type: true,
   status: true,
+  organizationalUnitId: true,
 } satisfies Prisma.PositionSelect;
 
 const unitLevels = {
@@ -62,7 +64,7 @@ export class OrganizationRepository {
             type: true,
             isPrimary: true,
             user: { select: { id: true, employeeCode: true, fullName: true } },
-            position: { select: { name: true,type:true } },
+            position: { select: { name: true, type: true } },
           },
         },
       },
@@ -165,6 +167,29 @@ export class OrganizationRepository {
           }
 
           if (typeChanged) {
+            if (nextType !== 'COMPANY' && current.type === 'COMPANY') {
+              const executive = await tx.position.findFirst({
+                where: {
+                  type: 'EXECUTIVE',
+                  OR: [
+                    { organizationalUnitId: id },
+                    {
+                      assignments: {
+                        some: {
+                          organizationalUnitId: id,
+                          OR: [
+                            { endedAt: null },
+                            { endedAt: { gt: new Date() } },
+                          ],
+                        },
+                      },
+                    },
+                  ],
+                },
+                select: { id: true },
+              });
+              if (executive) return { kind: 'executive-unit' } as const;
+            }
             const invalidChildTypes = (
               Object.keys(unitLevels) as OrganizationalUnitType[]
             ).filter(
@@ -275,11 +300,26 @@ export class OrganizationRepository {
     });
   }
 
-  createPosition({ name, type }: { name: string; type: PositionType }) {
-    return this.database.position.create({
-      data: { name, type },
-      select: positionFields,
-    });
+  createPosition({
+    name,
+    type,
+    organizationalUnitId = null,
+  }: {
+    name: string;
+    type: PositionType;
+    organizationalUnitId?: string | null;
+  }) {
+    return this.database.$transaction(
+      async (tx) => {
+        if (!(await validPositionScope(tx, { type, organizationalUnitId })))
+          return null;
+        return tx.position.create({
+          data: { name, type, organizationalUnitId },
+          select: positionFields,
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async updatePositionStatus(id: string, status: ManagedPositionStatus) {
@@ -329,16 +369,59 @@ export class OrganizationRepository {
 
   async updatePosition(
     id: string,
-    { name, type }: { name?: string; type?: PositionType },
+    {
+      name,
+      type,
+      organizationalUnitId,
+    }: {
+      name?: string;
+      type?: PositionType;
+      organizationalUnitId?: string | null;
+    },
   ) {
     try {
       return await this.database.$transaction(
         async (tx) => {
           const current = await tx.position.findUnique({
             where: { id },
-            select: { type: true },
+            select: { type: true, organizationalUnitId: true },
           });
           if (!current) return { kind: 'not-found' } as const;
+          const scope = {
+            type: type ?? current.type,
+            organizationalUnitId:
+              organizationalUnitId === undefined
+                ? current.organizationalUnitId
+                : (organizationalUnitId?.toLowerCase() ?? null),
+          };
+          if (
+            scope.type !== current.type ||
+            scope.organizationalUnitId !== current.organizationalUnitId
+          ) {
+            if (!(await validPositionScope(tx, scope)))
+              return { kind: 'invalid-scope' } as const;
+            if (scope.organizationalUnitId || scope.type === 'EXECUTIVE') {
+              const incompatible = await tx.employeeAssignment.findFirst({
+                where: {
+                  positionId: id,
+                  OR: [{ endedAt: null }, { endedAt: { gt: new Date() } }],
+                  ...(scope.organizationalUnitId
+                    ? {
+                        organizationalUnitId: {
+                          not: scope.organizationalUnitId,
+                        },
+                      }
+                    : {
+                        organizationalUnit: {
+                          type: { not: 'COMPANY' as const },
+                        },
+                      }),
+                },
+                select: { id: true },
+              });
+              if (incompatible) return { kind: 'scope-in-use' } as const;
+            }
+          }
 
           if (type === 'STAFF' && current.type !== 'STAFF') {
             const now = new Date();
@@ -357,7 +440,7 @@ export class OrganizationRepository {
 
           const position = await tx.position.update({
             where: { id },
-            data: { name, type },
+            data: { name, type, organizationalUnitId },
             select: positionFields,
           });
           return { kind: 'updated', position } as const;
