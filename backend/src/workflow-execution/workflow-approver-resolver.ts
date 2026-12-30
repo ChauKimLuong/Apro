@@ -85,12 +85,12 @@ export class WorkflowApproverResolver {
       }
 
       if (!eligible.length) {
-        const reason = hasCandidates
-          ? 'Không có người đủ quyền duyệt trong đơn vị của người gửi.'
-          : rule.type === 'DIRECT_MANAGER' && !requester.managerAssignmentId
-            ? 'Người gửi chưa có quản lý trực tiếp. Kiểm tra phân công dự phòng.'
-            : 'Không có phân công phù hợp khác người gửi.';
-        issues.push('Quy tắc ' + (rules.indexOf(rule) + 1) + ' · ' + reason);
+        issues.push(
+          'Quy tắc ' +
+            (rules.indexOf(rule) + 1) +
+            ' · ' +
+            missingApproverReason(rule, requester, hasCandidates),
+        );
       }
       for (const candidate of eligible) {
         if (!assigneesByUser.has(candidate.userId)) {
@@ -169,6 +169,17 @@ export class WorkflowApproverResolver {
   }
 }
 
+function missingApproverReason(
+  rule: ApproverRule,
+  requester: Requester,
+  hasCandidates: boolean,
+) {
+  return hasCandidates
+    ? 'Không có người đủ quyền duyệt trong đơn vị của người gửi.'
+    : rule.type === 'DIRECT_MANAGER' && !requester.managerAssignmentId
+      ? 'Người gửi chưa có quản lý trực tiếp. Kiểm tra phân công dự phòng.'
+      : 'Không có phân công phù hợp khác người gửi.';
+}
 async function findManagerAtLevel(
   tx: Prisma.TransactionClient,
   requester: Requester,
@@ -176,7 +187,8 @@ async function findManagerAtLevel(
 ) {
   const seen = new Set([requester.id]);
   let managerId = requester.managerAssignmentId;
-  for (let depth = 1; managerId && !seen.has(managerId); depth++) {
+  let depth = 1;
+  while (managerId && !seen.has(managerId)) {
     if (depth === level) return managerId;
     seen.add(managerId);
     const manager: { managerAssignmentId: string | null } | null =
@@ -185,6 +197,7 @@ async function findManagerAtLevel(
         select: { managerAssignmentId: true },
       });
     managerId = manager?.managerAssignmentId ?? null;
+    depth++;
   }
   return null;
 }

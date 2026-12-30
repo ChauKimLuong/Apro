@@ -58,6 +58,65 @@ export function Dashboard() {
     },
   ];
 
+  const renderQueue = () => {
+    if (queue.length) {
+      return (
+        <ol className={styles.queue}>
+          {queue.map((request) => (
+            <li key={request.id}>
+              <Link
+                className={styles.queueRow}
+                href={requestHref(request.id, approver ? 'inbox' : 'requests')}
+              >
+                <TbFileDescription
+                  className={styles.requestIcon}
+                  size={19}
+                  aria-hidden="true"
+                />
+                <div className={styles.requestInfo}>
+                  <h3>{request.form_name}</h3>
+                  <p>
+                    {request.requester_name}
+                    <span aria-hidden="true"> · </span>
+                    {request.submitted_at ? 'Gửi ' : 'Tạo '}
+                    {fmtDate(request.submitted_at || request.created_at)}
+                    {request.dueAt && <> · Hạn {fmtDate(request.dueAt, true)}</>}
+                  </p>
+                </div>
+                <span className={styles.openRequest}>
+                  <span>Mở yêu cầu</span>
+                  <TbArrowUpRight size={21} aria-hidden="true" />
+                </span>
+              </Link>
+              {!approver && (
+                <div className={styles.queueStatus}>
+                  <Badge status={request.blocked ? 'BLOCKED' : request.status} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      );
+    }
+    return (
+      <div className={styles.cleared}>
+        <span className={styles.checkmark}>
+          <TbCheck size={25} aria-hidden="true" />
+        </span>
+        <h3>
+          {approver ? 'Mọi việc đã được xử lý.' : 'Chưa có yêu cầu trong cập nhật gần đây.'}
+        </h3>
+        <p>
+          {approver
+            ? 'Khi có yêu cầu cần bạn duyệt, hồ sơ sẽ xuất hiện ở đây.'
+            : 'Mở danh sách yêu cầu để xem toàn bộ hồ sơ của bạn.'}
+        </p>
+        <Link className={styles.textLink} href="/requests">
+          Xem yêu cầu của tôi <TbArrowRight size={17} aria-hidden="true" />
+        </Link>
+      </div>
+    );
+  };
   return (
     <div className={styles.desk}>
       <header className={styles.intro}>
@@ -99,60 +158,7 @@ export function Dashboard() {
             </Link>
           </div>
 
-          {queue.length ? (
-            <ol className={styles.queue}>
-              {queue.map((request) => (
-                <li key={request.id}>
-                  <Link
-                    className={styles.queueRow}
-                    href={requestHref(request.id, approver ? 'inbox' : 'requests')}
-                  >
-                    <TbFileDescription
-                      className={styles.requestIcon}
-                      size={19}
-                      aria-hidden="true"
-                    />
-                    <div className={styles.requestInfo}>
-                      <h3>{request.form_name}</h3>
-                      <p>
-                        {request.requester_name}
-                        <span aria-hidden="true"> · </span>
-                        {request.submitted_at ? 'Gửi ' : 'Tạo '}
-                        {fmtDate(request.submitted_at || request.created_at)}
-                        {request.dueAt && <> · Hạn {fmtDate(request.dueAt, true)}</>}
-                      </p>
-                    </div>
-                    <span className={styles.openRequest}>
-                      <span>Mở yêu cầu</span>
-                      <TbArrowUpRight size={21} aria-hidden="true" />
-                    </span>
-                  </Link>
-                  {!approver && (
-                    <div className={styles.queueStatus}>
-                      <Badge status={request.blocked ? 'BLOCKED' : request.status} />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <div className={styles.cleared}>
-              <span className={styles.checkmark}>
-                <TbCheck size={25} aria-hidden="true" />
-              </span>
-              <h3>
-                {approver ? 'Mọi việc đã được xử lý.' : 'Chưa có yêu cầu trong cập nhật gần đây.'}
-              </h3>
-              <p>
-                {approver
-                  ? 'Khi có yêu cầu cần bạn duyệt, hồ sơ sẽ xuất hiện ở đây.'
-                  : 'Mở danh sách yêu cầu để xem toàn bộ hồ sơ của bạn.'}
-              </p>
-              <Link className={styles.textLink} href="/requests">
-                Xem yêu cầu của tôi <TbArrowRight size={17} aria-hidden="true" />
-              </Link>
-            </div>
-          )}
+          {renderQueue()}
           {queue.length > 0 && (
             <div className={styles.queueFoot}>
               <span>

@@ -160,9 +160,11 @@ export function FormLibrary() {
   const [preview, setPreview] = useState<Template | null>(null),
     [review, setReview] = useState<Template | null>(null),
     [proposal, setProposal] = useState<Template | null>(null);
-  const previewTitle = preview && proposal
-    ? `${hasPublishedVersion(proposal) ? 'Bản chỉnh sửa' : 'Bản nháp'} v${preview.version} · ${preview.name}`
-    : preview?.name;
+  const previewSource = () => {
+    if (preview && proposal) return `${hasPublishedVersion(proposal) ? 'Bản chỉnh sửa' : 'Bản nháp'} v${preview.version} · ${preview.name}`;
+    return preview?.name;
+  };
+  const previewTitle = previewSource();
   const creator = can(actor, 'FORM_CREATE'),
     reviewer = can(actor, 'FORM_REVIEW'),
     publisher = can(actor, 'FORM_REVIEW');
@@ -201,15 +203,16 @@ export function FormLibrary() {
     sessionStorage.setItem('flowpilot:template-copy', JSON.stringify(detail));
     router.push('/forms/new');
   }
+  const libraryHeading = () => {
+    if (publisher) return 'Sau khi ban hành, hãy thiết lập quy trình để nhận đơn. Khi chỉnh sửa mẫu dùng chung, yêu cầu đã tạo vẫn giữ phiên bản cũ.';
+    if (creator) return 'Tạo mẫu nháp, sau đó chọn người thẩm định. Mẫu được duyệt sẽ xuất hiện trong thư viện dùng chung.';
+    return 'Mở Xem mẫu để đọc nội dung, hoặc chọn Sử dụng trên mẫu đang hoạt động để tạo yêu cầu nếu bạn có quyền.';
+  };
   const pageActions = (
     <>
       <HelpPopover label="Cách sử dụng thư viện biểu mẫu">
         {'Mỗi hồ sơ chỉ tính một lượt khi gửi lần đầu, kể cả trên phiên bản cũ. Các mẫu có cùng số lượt dùng được xếp theo tên. ' +
-          (publisher
-          ? 'Sau khi ban hành, hãy thiết lập quy trình để nhận đơn. Khi chỉnh sửa mẫu dùng chung, yêu cầu đã tạo vẫn giữ phiên bản cũ.'
-          : creator
-            ? 'Tạo mẫu nháp, sau đó chọn người thẩm định. Mẫu được duyệt sẽ xuất hiện trong thư viện dùng chung.'
-            : 'Mở Xem mẫu để đọc nội dung, hoặc chọn Sử dụng trên mẫu đang hoạt động để tạo yêu cầu nếu bạn có quyền.')}
+          (libraryHeading())}
       </HelpPopover>
       {creator && (
         <Link href="/forms/new" className="button primary" aria-label="Tạo mẫu đơn mới" title="Tạo mẫu đơn mới">
@@ -219,6 +222,245 @@ export function FormLibrary() {
       )}
     </>
   );
+  const renderTemplateCard = (f: (typeof visibleTemplates)[number]) => (
+    <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
+      {!listView && <FormCardCanopy template={f} count={getUsageCount(f)} />}
+      <div className="form-card-copy">
+        <h2>
+          <button type="button" className="form-preview-name" onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}>
+            {f.name}
+          </button>
+        </h2>
+        {f.description && <p className="form-card-description">{f.description}</p>}
+      </div>
+      <div className="form-card-facts">
+        {listView && (
+          <>
+            <Badge status={f.status} />
+            <span>v{f.version}</span>
+            <FormUsage count={getUsageCount(f)} />
+          </>
+        )}
+        <span>
+          <ListBullets size={16} aria-hidden="true" />
+          {f.fieldCount ?? f.fields.length} trường thông tin
+        </span>
+        {hasPublishedVersion(f) && (
+          <span>
+            <GitBranch size={16} aria-hidden="true" />
+            {f.workflow_status === 'ACTIVE' ? 'Đã có quy trình' : 'Chưa có quy trình'}
+          </span>
+        )}
+      </div>
+      {hasPublishedVersion(f) && f.workingDraft && (
+        <p className="form-card-note">
+          Bản chỉnh sửa v{f.workingDraft.version} · {statusLabels[f.workingDraft.status] ?? f.workingDraft.status}
+        </p>
+      )}
+      {f.creator_name && (
+        <p className="form-card-note">Người thiết kế: {f.creator_name}</p>
+      )}
+      {f.status === 'PENDING_REVIEW' && f.reviewer_name && (
+        <p className="form-card-note">Đang chờ: {f.reviewer_name}</p>
+      )}
+      {f.review_comment && (f.status === 'RETURNED' ||
+        (f.workingDraft?.isOwner && f.workingDraft.status === 'RETURNED')) && (
+        <p className="form-card-feedback">
+          <b>Góp ý</b>
+          {f.review_comment}
+        </p>
+      )}
+      <div className="form-card-bottom">
+        {hasPublishedVersion(f) && (
+          <div className="form-card-published-actions">
+            {f.status === 'ACTIVE' && f.workflow_status === 'MISSING' && can(actor, 'WORKFLOW_UPDATE') && (
+              <Link href={'/workflows?form=' + f.id} className="button primary small-button">
+                Thiết lập quy trình
+              </Link>
+            )}
+            {f.status === 'ACTIVE' && f.workflow_status === 'ACTIVE' && can(actor, 'REQUEST_CREATE') && (
+              <Link
+                href={'/requests/new?template=' + f.id}
+                className="button primary small-button"
+                title={f.workingDraft ? `Sử dụng phiên bản ${f.version} đang hoạt động` : undefined}
+              >
+                Sử dụng <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+            {canPropose(f) && (
+              <button
+                type="button"
+                className="button form-card-draft-action"
+                aria-label={`${proposalLabel} bản chỉnh sửa`}
+                title={`${proposalLabel} bản chỉnh sửa`}
+                disabled={updating}
+                onClick={() => setProposal(f)}
+              >
+                <TbSend size={17} aria-hidden="true" />
+                <span className="form-card-draft-label">Bản sửa</span>
+              </button>
+            )}
+          </div>
+        )}
+        {!hasPublishedVersion(f) && canPropose(f) && (
+          <button
+            type="button"
+            className="button small-button primary"
+            disabled={updating}
+            onClick={() => setProposal(f)}
+          >
+            {proposalLabel}{' '}
+            <TbSend className="tactile-icon" size={16} aria-hidden="true" />
+          </button>
+        )}
+        {reviewer &&
+          f.status === 'PENDING_REVIEW' &&
+          f.canReview && (
+            <button
+              type="button"
+              className="button small-button primary"
+              onClick={() => {
+                void action.run(async () => setReview(await loadFormDetails(f)));
+              }}
+            >
+              Thẩm định mẫu
+            </button>
+          )}
+        <button
+          type="button"
+          className="icon-button form-card-preview"
+          aria-label="Xem mẫu"
+          title="Xem mẫu"
+          onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}
+        >
+          <Eye size={17} aria-hidden="true" />
+        </button>
+        {(creator || reviewer) &&
+          (creator ||
+            f.can_edit ||
+            ((can(actor, 'WORKFLOW_UPDATE') || can(actor, 'FORM_MANAGE')) &&
+              hasPublishedVersion(f))) && (
+            <FormCardActions name={f.name}>
+              <button className="button form-card-menu-item" type="button" onClick={async () => {
+                if (await action.run(() => navigator.clipboard.writeText(f.code), 'Đã sao chép mã biểu mẫu.')) setCopied(f.id);
+              }}>{copied === f.id ? 'Sao chép lại mã' : 'Sao chép mã'}</button>
+              {f.can_edit && (
+                <Link
+                  className="button form-card-menu-item"
+                  href={'/forms/' + f.id}
+                  aria-label={'Chỉnh sửa ' + f.name}
+                  title="Chỉnh sửa"
+                >
+                  <PencilSimple size={18} aria-hidden="true" />
+                  Chỉnh sửa
+                </Link>
+              )}
+              {creator && (
+                <button
+                  type="button"
+                  className="button form-card-menu-item"
+                  aria-label={'Nhân bản ' + f.name}
+                  title="Nhân bản"
+                  onClick={() => action.run(()=>clone(f))}
+                >
+                  <Copy size={18} aria-hidden="true" /> Nhân bản
+                </button>
+              )}
+              {can(actor, 'WORKFLOW_UPDATE') &&
+                hasPublishedVersion(f) && (
+                  <Link
+                    className="button form-card-menu-item"
+                    href={'/workflows?form=' + f.id}
+                    aria-label={'Cấu hình duyệt ' + f.name}
+                    title="Cấu hình duyệt"
+                  >
+                    <GitBranch size={18} aria-hidden="true" /> Cấu hình duyệt
+                  </Link>
+                )}
+              {can(actor, 'FORM_MANAGE') && hasPublishedVersion(f) && (
+                <button
+                  type="button"
+                  className={
+                    'button form-card-menu-item' +
+                    (f.status === 'ACTIVE' ? ' danger-outline' : '')
+                  }
+                  disabled={updating}
+                  onClick={async () => {
+                    const next = f.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+                    if (
+                      await confirm(
+                        next === 'ACTIVE'
+                          ? 'Kích hoạt biểu mẫu?'
+                          : 'Ngừng sử dụng biểu mẫu?',
+                        next === 'ACTIVE'
+                          ? 'Biểu mẫu sẽ xuất hiện trong thư viện để nhân viên tạo yêu cầu.'
+                          : 'Nhân viên sẽ không thể tạo hoặc gửi đơn mới từ mẫu này. Đơn đang chờ vẫn được xử lý.',
+                      )
+                    )
+                      action.run(async () => {
+                        await api('form-templates/' + f.id + (next === 'ACTIVE' ? '/reactivate' : '/deactivate'), 'PATCH');
+                        resource.reload();
+                      }, 'Đã cập nhật trạng thái biểu mẫu.');
+                  }}
+                >
+                  {f.status === 'ACTIVE' ? (
+                    <>
+                      <TbCircleMinus size={18} aria-hidden="true" /> Ngừng sử dụng
+                    </>
+                  ) : (
+                    <>
+                      <TbCircleCheck size={18} aria-hidden="true" /> Kích hoạt
+                    </>
+                  )}
+                </button>
+              )}
+            </FormCardActions>
+          )}
+      </div>
+    </article>
+  );
+
+  const renderTemplates = () => {
+    if (resource.initialLoading) {
+      return (
+        <Loading />
+      );
+    }
+    if (visibleTemplates.length) {
+      return (
+        <div className={'form-library-grid catalog-grid'+(listView?' form-list-mode':'')} aria-busy={resource.refreshing}>
+          {visibleTemplates.map(renderTemplateCard)}
+        </div>
+      );
+    }
+    return (
+      !resource.error && (
+        <div className="form-library-empty cloud-surface">
+          <Empty
+            title={hasFilters ? 'Không tìm thấy biểu mẫu' : 'Chưa có biểu mẫu'}
+            description={
+              hasFilters
+                ? 'Thử từ khóa khác hoặc thay đổi trạng thái.'
+                : 'Biểu mẫu sẽ xuất hiện ở đây khi có mẫu phù hợp với quyền của bạn.'
+            }
+            action={
+              hasFilters && (
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    clear();
+                  }}
+                >
+                  Xóa bộ lọc
+                </button>
+              )
+            }
+          />
+        </div>
+      )
+    );
+  };
   return (
     <>
       <section className="form-library" aria-label="Thư viện biểu mẫu">
@@ -291,235 +533,7 @@ export function FormLibrary() {
             Thử tải lại biểu mẫu
           </button>
         )}
-        {resource.initialLoading ? (
-          <Loading />
-        ) : visibleTemplates.length ? (
-          <div className={'form-library-grid catalog-grid'+(listView?' form-list-mode':'')} aria-busy={resource.refreshing}>
-            {visibleTemplates.map((f) => (
-              <article className="form-library-card catalog-card cloud-surface" key={f.id + ':' + f.status}>
-                {!listView && <FormCardCanopy template={f} count={getUsageCount(f)} />}
-                <div className="form-card-copy">
-                  <h2>
-                    <button type="button" className="form-preview-name" onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}>
-                      {f.name}
-                    </button>
-                  </h2>
-                  {f.description && <p className="form-card-description">{f.description}</p>}
-                </div>
-                <div className="form-card-facts">
-                  {listView && (
-                    <>
-                      <Badge status={f.status} />
-                      <span>v{f.version}</span>
-                      <FormUsage count={getUsageCount(f)} />
-                    </>
-                  )}
-                  <span>
-                    <ListBullets size={16} aria-hidden="true" />
-                    {f.fieldCount ?? f.fields.length} trường thông tin
-                  </span>
-                  {hasPublishedVersion(f) && (
-                    <span>
-                      <GitBranch size={16} aria-hidden="true" />
-                      {f.workflow_status === 'ACTIVE' ? 'Đã có quy trình' : 'Chưa có quy trình'}
-                    </span>
-                  )}
-                </div>
-                {hasPublishedVersion(f) && f.workingDraft && (
-                  <p className="form-card-note">
-                    Bản chỉnh sửa v{f.workingDraft.version} · {statusLabels[f.workingDraft.status] ?? f.workingDraft.status}
-                  </p>
-                )}
-                {f.creator_name && (
-                  <p className="form-card-note">Người thiết kế: {f.creator_name}</p>
-                )}
-                {f.status === 'PENDING_REVIEW' && f.reviewer_name && (
-                  <p className="form-card-note">Đang chờ: {f.reviewer_name}</p>
-                )}
-                {f.review_comment && (f.status === 'RETURNED' ||
-                  (f.workingDraft?.isOwner && f.workingDraft.status === 'RETURNED')) && (
-                  <p className="form-card-feedback">
-                    <b>Góp ý</b>
-                    {f.review_comment}
-                  </p>
-                )}
-                <div className="form-card-bottom">
-                  {hasPublishedVersion(f) && (
-                    <div className="form-card-published-actions">
-                      {f.status === 'ACTIVE' && f.workflow_status === 'MISSING' && can(actor, 'WORKFLOW_UPDATE') && (
-                        <Link href={'/workflows?form=' + f.id} className="button primary small-button">
-                          Thiết lập quy trình
-                        </Link>
-                      )}
-                      {f.status === 'ACTIVE' && f.workflow_status === 'ACTIVE' && can(actor, 'REQUEST_CREATE') && (
-                        <Link
-                          href={'/requests/new?template=' + f.id}
-                          className="button primary small-button"
-                          title={f.workingDraft ? `Sử dụng phiên bản ${f.version} đang hoạt động` : undefined}
-                        >
-                          Sử dụng <ArrowRight size={16} aria-hidden="true" />
-                        </Link>
-                      )}
-                      {canPropose(f) && (
-                        <button
-                          type="button"
-                          className="button form-card-draft-action"
-                          aria-label={`${proposalLabel} bản chỉnh sửa`}
-                          title={`${proposalLabel} bản chỉnh sửa`}
-                          disabled={updating}
-                          onClick={() => setProposal(f)}
-                        >
-                          <TbSend size={17} aria-hidden="true" />
-                          <span className="form-card-draft-label">Bản sửa</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {!hasPublishedVersion(f) && canPropose(f) && (
-                    <button
-                      type="button"
-                      className="button small-button primary"
-                      disabled={updating}
-                      onClick={() => setProposal(f)}
-                    >
-                      {proposalLabel}{' '}
-                      <TbSend className="tactile-icon" size={16} aria-hidden="true" />
-                    </button>
-                  )}
-                  {reviewer &&
-                    f.status === 'PENDING_REVIEW' &&
-                    f.canReview && (
-                      <button
-                        type="button"
-                        className="button small-button primary"
-                        onClick={() => {
-                          void action.run(async () => setReview(await loadFormDetails(f)));
-                        }}
-                      >
-                        Thẩm định mẫu
-                      </button>
-                    )}
-                  <button
-                    type="button"
-                    className="icon-button form-card-preview"
-                    aria-label="Xem mẫu"
-                    title="Xem mẫu"
-                    onClick={() => action.run(async () => setPreview(await loadFormDetails(f)))}
-                  >
-                    <Eye size={17} aria-hidden="true" />
-                  </button>
-                  {(creator || reviewer) &&
-                    (creator ||
-                      f.can_edit ||
-                      ((can(actor, 'WORKFLOW_UPDATE') || can(actor, 'FORM_MANAGE')) &&
-                        hasPublishedVersion(f))) && (
-                      <FormCardActions name={f.name}>
-                        <button className="button form-card-menu-item" type="button" onClick={async () => {
-                          if (await action.run(() => navigator.clipboard.writeText(f.code), 'Đã sao chép mã biểu mẫu.')) setCopied(f.id);
-                        }}>{copied === f.id ? 'Sao chép lại mã' : 'Sao chép mã'}</button>
-                        {f.can_edit && (
-                          <Link
-                            className="button form-card-menu-item"
-                            href={'/forms/' + f.id}
-                            aria-label={'Chỉnh sửa ' + f.name}
-                            title="Chỉnh sửa"
-                          >
-                            <PencilSimple size={18} aria-hidden="true" />
-                            Chỉnh sửa
-                          </Link>
-                        )}
-                        {creator && (
-                          <button
-                            type="button"
-                            className="button form-card-menu-item"
-                            aria-label={'Nhân bản ' + f.name}
-                            title="Nhân bản"
-                            onClick={() => action.run(()=>clone(f))}
-                          >
-                            <Copy size={18} aria-hidden="true" /> Nhân bản
-                          </button>
-                        )}
-                        {can(actor, 'WORKFLOW_UPDATE') &&
-                          hasPublishedVersion(f) && (
-                            <Link
-                              className="button form-card-menu-item"
-                              href={'/workflows?form=' + f.id}
-                              aria-label={'Cấu hình duyệt ' + f.name}
-                              title="Cấu hình duyệt"
-                            >
-                              <GitBranch size={18} aria-hidden="true" /> Cấu hình duyệt
-                            </Link>
-                          )}
-                        {can(actor, 'FORM_MANAGE') && hasPublishedVersion(f) && (
-                          <button
-                            type="button"
-                            className={
-                              'button form-card-menu-item' +
-                              (f.status === 'ACTIVE' ? ' danger-outline' : '')
-                            }
-                            disabled={updating}
-                            onClick={async () => {
-                              const next = f.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-                              if (
-                                await confirm(
-                                  next === 'ACTIVE'
-                                    ? 'Kích hoạt biểu mẫu?'
-                                    : 'Ngừng sử dụng biểu mẫu?',
-                                  next === 'ACTIVE'
-                                    ? 'Biểu mẫu sẽ xuất hiện trong thư viện để nhân viên tạo yêu cầu.'
-                                    : 'Nhân viên sẽ không thể tạo hoặc gửi đơn mới từ mẫu này. Đơn đang chờ vẫn được xử lý.',
-                                )
-                              )
-                                action.run(async () => {
-                                  await api('form-templates/' + f.id + (next === 'ACTIVE' ? '/reactivate' : '/deactivate'), 'PATCH');
-                                  resource.reload();
-                                }, 'Đã cập nhật trạng thái biểu mẫu.');
-                            }}
-                          >
-                            {f.status === 'ACTIVE' ? (
-                              <>
-                                <TbCircleMinus size={18} aria-hidden="true" /> Ngừng sử dụng
-                              </>
-                            ) : (
-                              <>
-                                <TbCircleCheck size={18} aria-hidden="true" /> Kích hoạt
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </FormCardActions>
-                    )}
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          !resource.error && (
-            <div className="form-library-empty cloud-surface">
-              <Empty
-                title={hasFilters ? 'Không tìm thấy biểu mẫu' : 'Chưa có biểu mẫu'}
-                description={
-                  hasFilters
-                    ? 'Thử từ khóa khác hoặc thay đổi trạng thái.'
-                    : 'Biểu mẫu sẽ xuất hiện ở đây khi có mẫu phù hợp với quyền của bạn.'
-                }
-                action={
-                  hasFilters && (
-                    <button
-                      type="button"
-                      className="button"
-                      onClick={() => {
-                        clear();
-                      }}
-                    >
-                      Xóa bộ lọc
-                    </button>
-                  )
-                }
-              />
-            </div>
-          )
-        )}
+        {renderTemplates()}
         {templates.length > PAGE_SIZE && (
           <Pagination
             page={activePage}

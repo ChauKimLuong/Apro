@@ -256,6 +256,240 @@ export function FormStats() {
     return '/request-lookup' + (qs ? '?' + qs : '');
   }
 
+  const renderStatistics = (report: NonNullable<typeof data>["report"]) => {
+    if (rows.length === 0) {
+      return (
+        <Empty
+          title="Không có biểu mẫu phù hợp"
+          description="Thử đổi từ khóa hoặc đặt lại bộ lọc bảng."
+          action={
+            hasTableFilters ? (
+              <button type="button" className="button" onClick={clearTableFilters}>
+                Xóa lọc
+              </button>
+            ) : undefined
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">
+                  <button
+                    type="button"
+                    className={`usage-sort-btn ${sortBy === 'name' ? 'is-active' : ''}`}
+                    onClick={() => toggleSort('name')}
+                  >
+                    Biểu mẫu {renderSortIcon('name')}
+                  </button>
+                </th>
+                <th scope="col" className="num">
+                  <button
+                    type="button"
+                    className={`usage-sort-btn ${sortBy === 'uses' ? 'is-active' : ''}`}
+                    onClick={() => toggleSort('uses')}
+                  >
+                    Lượt gửi {renderSortIcon('uses')}
+                  </button>
+                </th>
+                <th scope="col" className="num">
+                  <button
+                    type="button"
+                    className={`usage-sort-btn ${sortBy === 'people' ? 'is-active' : ''}`}
+                    onClick={() => toggleSort('people')}
+                  >
+                    Người gửi {renderSortIcon('people')}
+                  </button>
+                </th>
+                <th
+                  scope="col"
+                  className="num"
+                  title="Tính trên các đơn đã duyệt hoặc từ chối"
+                >
+                  <button
+                    type="button"
+                    className={`usage-sort-btn ${sortBy === 'rate' ? 'is-active' : ''}`}
+                    onClick={() => toggleSort('rate')}
+                  >
+                    Tỷ lệ duyệt {renderSortIcon('rate')}
+                  </button>
+                </th>
+                <th scope="col" className="num">
+                  <button
+                    type="button"
+                    className={`usage-sort-btn ${sortBy === 'hours' ? 'is-active' : ''}`}
+                    onClick={() => toggleSort('hours')}
+                  >
+                    Xử lý TB {renderSortIcon('hours')}
+                  </button>
+                </th>
+                <th scope="col" className="num">
+                  Gần nhất
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRows.map((r) => {
+                const usesCount = Number(r.uses) || 0;
+                const peopleCount = Number(r.people) || 0;
+                const versions = report.versions.filter((v) => v.id === r.id);
+                const hasVersions = versions.length > 0;
+                const isExpanded = hasVersions && expandedIds.includes(r.id);
+
+                return (
+                  <Fragment key={r.id}>
+                    <tr className={isExpanded ? 'stats-row-expanded' : undefined}>
+                      <td>
+                        {hasVersions ? (
+                          <button
+                            type="button"
+                            className={`stats-form-toggle ${isExpanded ? 'is-open' : ''}`}
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleExpand(r.id)}
+                          >
+                            {isExpanded ? (
+                              <TbChevronDown
+                                size={15}
+                                className="stats-form-chevron"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <TbChevronRight
+                                size={15}
+                                className="stats-form-chevron"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="stats-form-name">{r.name}</span>
+                            {r.status !== 'ACTIVE' && (
+                              <span className="usage-pill is-muted">Ngừng</span>
+                            )}
+                          </button>
+                        ) : (
+                          <div className="stats-form-static">
+                            <span className="stats-form-name">{r.name}</span>
+                            {r.status !== 'ACTIVE' && (
+                              <span className="usage-pill is-muted">Ngừng</span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className={`num ${usesCount > 0 ? 'usage-emp-strong' : 'usage-emp-muted'}`}>
+                        {usesCount > 0 && canLookup ? (
+                          <Link
+                            className="text-link"
+                            aria-label={`Tra cứu yêu cầu dùng mẫu ${r.name}`}
+                            href={buildLookupHref(r.id)}
+                          >
+                            {numberFmt.format(usesCount)}
+                          </Link>
+                        ) : numberFmt.format(usesCount)}
+                      </td>
+
+                      <td className="num usage-emp-muted">{numberFmt.format(peopleCount)}</td>
+
+                      <td className="num">
+                        {r.rate !== null ? (
+                          <span
+                            className={
+                              Number(r.rate) >= 80 ? 'stats-rate-good' : 'stats-rate-warn'
+                            }
+                          >
+                            {String(r.rate).replace('.', ',')}%
+                          </span>
+                        ) : (
+                          <span className="usage-emp-muted">—</span>
+                        )}
+                      </td>
+
+                      <td className="num usage-emp-muted">{formatHours(r.hours)}</td>
+
+                      <td className="num usage-emp-muted">
+                        {formatVNDate(r.last)}
+                      </td>
+                    </tr>
+
+                    {isExpanded && (
+                      <tr className="stats-expand-row">
+                        <td colSpan={6}>
+                          <div className="stats-version-card">
+                            {versions.map((v) => {
+                              const vUses = Number(v.uses) || 0;
+                              const vPeople = Number(v.people) || 0;
+                              const sharePct =
+                                usesCount > 0 && vUses > 0
+                                  ? Math.max(4, Math.round((vUses / usesCount) * 100))
+                                  : 0;
+
+                              return (
+                                <div className="stats-version-row" key={v.version}>
+                                  <div className="stats-version-left">
+                                    <strong>Phiên bản {v.version}</strong>
+                                    <span className="stats-version-dot" aria-hidden="true">·</span>
+                                    <span className={`stats-version-uses ${vUses === 0 ? 'is-zero' : ''}`}>
+                                      {numberFmt.format(vUses)} lượt gửi
+                                    </span>
+                                    {v.isCurrent && (
+                                      <span className="stats-version-current">Hiện tại</span>
+                                    )}
+                                  </div>
+
+                                  <div className="stats-version-bar" aria-hidden="true">
+                                    <div className="stats-version-track">
+                                      {sharePct > 0 && (
+                                        <div
+                                          className="stats-version-fill"
+                                          style={{ width: `${sharePct}%` }}
+                                        />
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="stats-version-metrics">
+                                    <span>
+                                      Người gửi <strong>{numberFmt.format(vPeople)}</strong>
+                                    </span>
+                                    <span>
+                                      Duyệt{' '}
+                                      <strong>
+                                        {v.rate != null
+                                          ? `${String(v.rate).replace('.', ',')}%`
+                                          : '—'}
+                                      </strong>
+                                    </span>
+                                    <span>
+                                      TB <strong>{formatHours(v.hours ?? null)}</strong>
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {rows.length > pageSize && (
+          <Pagination
+            page={currentPage}
+            pageSize={pageSize}
+            total={rows.length}
+            onChange={setPage}
+          />
+        )}
+      </>
+    );
+  };
   return (
     <section
       className="directory-page workspace-list usage-page"
@@ -488,235 +722,7 @@ export function FormStats() {
               </div>
             </div>
 
-            {rows.length === 0 ? (
-              <Empty
-                title="Không có biểu mẫu phù hợp"
-                description="Thử đổi từ khóa hoặc đặt lại bộ lọc bảng."
-                action={
-                  hasTableFilters ? (
-                    <button type="button" className="button" onClick={clearTableFilters}>
-                      Xóa lọc
-                    </button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <>
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">
-                          <button
-                            type="button"
-                            className={`usage-sort-btn ${sortBy === 'name' ? 'is-active' : ''}`}
-                            onClick={() => toggleSort('name')}
-                          >
-                            Biểu mẫu {renderSortIcon('name')}
-                          </button>
-                        </th>
-                        <th scope="col" className="num">
-                          <button
-                            type="button"
-                            className={`usage-sort-btn ${sortBy === 'uses' ? 'is-active' : ''}`}
-                            onClick={() => toggleSort('uses')}
-                          >
-                            Lượt gửi {renderSortIcon('uses')}
-                          </button>
-                        </th>
-                        <th scope="col" className="num">
-                          <button
-                            type="button"
-                            className={`usage-sort-btn ${sortBy === 'people' ? 'is-active' : ''}`}
-                            onClick={() => toggleSort('people')}
-                          >
-                            Người gửi {renderSortIcon('people')}
-                          </button>
-                        </th>
-                        <th
-                          scope="col"
-                          className="num"
-                          title="Tính trên các đơn đã duyệt hoặc từ chối"
-                        >
-                          <button
-                            type="button"
-                            className={`usage-sort-btn ${sortBy === 'rate' ? 'is-active' : ''}`}
-                            onClick={() => toggleSort('rate')}
-                          >
-                            Tỷ lệ duyệt {renderSortIcon('rate')}
-                          </button>
-                        </th>
-                        <th scope="col" className="num">
-                          <button
-                            type="button"
-                            className={`usage-sort-btn ${sortBy === 'hours' ? 'is-active' : ''}`}
-                            onClick={() => toggleSort('hours')}
-                          >
-                            Xử lý TB {renderSortIcon('hours')}
-                          </button>
-                        </th>
-                        <th scope="col" className="num">
-                          Gần nhất
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleRows.map((r) => {
-                        const usesCount = Number(r.uses) || 0;
-                        const peopleCount = Number(r.people) || 0;
-                        const versions = report.versions.filter((v) => v.id === r.id);
-                        const hasVersions = versions.length > 0;
-                        const isExpanded = hasVersions && expandedIds.includes(r.id);
-
-                        return (
-                          <Fragment key={r.id}>
-                            <tr className={isExpanded ? 'stats-row-expanded' : undefined}>
-                              <td>
-                                {hasVersions ? (
-                                  <button
-                                    type="button"
-                                    className={`stats-form-toggle ${isExpanded ? 'is-open' : ''}`}
-                                    aria-expanded={isExpanded}
-                                    onClick={() => toggleExpand(r.id)}
-                                  >
-                                    {isExpanded ? (
-                                      <TbChevronDown
-                                        size={15}
-                                        className="stats-form-chevron"
-                                        aria-hidden="true"
-                                      />
-                                    ) : (
-                                      <TbChevronRight
-                                        size={15}
-                                        className="stats-form-chevron"
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                    <span className="stats-form-name">{r.name}</span>
-                                    {r.status !== 'ACTIVE' && (
-                                      <span className="usage-pill is-muted">Ngừng</span>
-                                    )}
-                                  </button>
-                                ) : (
-                                  <div className="stats-form-static">
-                                    <span className="stats-form-name">{r.name}</span>
-                                    {r.status !== 'ACTIVE' && (
-                                      <span className="usage-pill is-muted">Ngừng</span>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-
-                              <td className={`num ${usesCount > 0 ? 'usage-emp-strong' : 'usage-emp-muted'}`}>
-                                {usesCount > 0 && canLookup ? (
-                                  <Link
-                                    className="text-link"
-                                    aria-label={`Tra cứu yêu cầu dùng mẫu ${r.name}`}
-                                    href={buildLookupHref(r.id)}
-                                  >
-                                    {numberFmt.format(usesCount)}
-                                  </Link>
-                                ) : numberFmt.format(usesCount)}
-                              </td>
-
-                              <td className="num usage-emp-muted">{numberFmt.format(peopleCount)}</td>
-
-                              <td className="num">
-                                {r.rate !== null ? (
-                                  <span
-                                    className={
-                                      Number(r.rate) >= 80 ? 'stats-rate-good' : 'stats-rate-warn'
-                                    }
-                                  >
-                                    {String(r.rate).replace('.', ',')}%
-                                  </span>
-                                ) : (
-                                  <span className="usage-emp-muted">—</span>
-                                )}
-                              </td>
-
-                              <td className="num usage-emp-muted">{formatHours(r.hours)}</td>
-
-                              <td className="num usage-emp-muted">
-                                {formatVNDate(r.last)}
-                              </td>
-                            </tr>
-
-                            {isExpanded && (
-                              <tr className="stats-expand-row">
-                                <td colSpan={6}>
-                                  <div className="stats-version-card">
-                                    {versions.map((v) => {
-                                      const vUses = Number(v.uses) || 0;
-                                      const vPeople = Number(v.people) || 0;
-                                      const sharePct =
-                                        usesCount > 0 && vUses > 0
-                                          ? Math.max(4, Math.round((vUses / usesCount) * 100))
-                                          : 0;
-
-                                      return (
-                                        <div className="stats-version-row" key={v.version}>
-                                          <div className="stats-version-left">
-                                            <strong>Phiên bản {v.version}</strong>
-                                            <span className="stats-version-dot" aria-hidden="true">·</span>
-                                            <span className={`stats-version-uses ${vUses === 0 ? 'is-zero' : ''}`}>
-                                              {numberFmt.format(vUses)} lượt gửi
-                                            </span>
-                                            {v.isCurrent && (
-                                              <span className="stats-version-current">Hiện tại</span>
-                                            )}
-                                          </div>
-
-                                          <div className="stats-version-bar" aria-hidden="true">
-                                            <div className="stats-version-track">
-                                              {sharePct > 0 && (
-                                                <div
-                                                  className="stats-version-fill"
-                                                  style={{ width: `${sharePct}%` }}
-                                                />
-                                              )}
-                                            </div>
-                                          </div>
-
-                                          <div className="stats-version-metrics">
-                                            <span>
-                                              Người gửi <strong>{numberFmt.format(vPeople)}</strong>
-                                            </span>
-                                            <span>
-                                              Duyệt{' '}
-                                              <strong>
-                                                {v.rate != null
-                                                  ? `${String(v.rate).replace('.', ',')}%`
-                                                  : '—'}
-                                              </strong>
-                                            </span>
-                                            <span>
-                                              TB <strong>{formatHours(v.hours ?? null)}</strong>
-                                            </span>
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </Fragment>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                {rows.length > pageSize && (
-                  <Pagination
-                    page={currentPage}
-                    pageSize={pageSize}
-                    total={rows.length}
-                    onChange={setPage}
-                  />
-                )}
-              </>
-            )}
+            {renderStatistics(report)}
           </section>
         </>
       )}

@@ -51,39 +51,43 @@ function readRecentTemplates(key: string): string[] {
     return [];
   }
 }
+function validateField(f: Field, fieldValue: FormData[string], errors: Record<string, string>) {
+  if (f.type === 'NUMBER' && typeof fieldValue === 'number') {
+    if (f.min != null && fieldValue < f.min)
+      errors[f.key] = `Giá trị phải lớn hơn hoặc bằng ${f.min}.`;
+    if (f.max != null && fieldValue > f.max)
+      errors[f.key] = `Giá trị phải nhỏ hơn hoặc bằng ${f.max}.`;
+  }
+  if (f.is_required && isMissing(f, fieldValue))
+    errors[f.key] = 'Vui lòng hoàn thành ' + f.label.toLowerCase() + '.';
+  if (f.type === 'TABLE' && Array.isArray(fieldValue)) {
+    const incomplete = fieldValue.findIndex((row: Record<string, unknown>) =>
+      (f.columns ?? []).some((column) => {
+        const value = row?.[column.key];
+        return (
+          value === undefined || value === null || (typeof value === 'string' && !value.trim())
+        );
+      }),
+    );
+    if (incomplete >= 0)
+      errors[f.key] =
+        `Dòng ${incomplete + 1}: vui lòng điền đủ các cột của ${f.label.toLowerCase()}.`;
+  }
+}
+function isMissing(f: Field, fieldValue: FormData[string]) {
+  return (
+    fieldValue === undefined ||
+    (typeof fieldValue === 'string' && !fieldValue.trim()) ||
+    fieldValue === null ||
+    (f.type === 'TABLE' && Array.isArray(fieldValue) && !fieldValue.length) ||
+    (f.type === 'CHECKBOX' && fieldValue !== true)
+  );
+}
 function validate(fields: Field[], data: FormData) {
   const errors: Record<string, string> = {};
   for (const f of fields) {
     if (f.type === 'SECTION') continue;
-    const fieldValue = data[f.key];
-    if (f.type === 'NUMBER' && typeof fieldValue === 'number') {
-      if (f.min != null && fieldValue < f.min)
-        errors[f.key] = `Giá trị phải lớn hơn hoặc bằng ${f.min}.`;
-      if (f.max != null && fieldValue > f.max)
-        errors[f.key] = `Giá trị phải nhỏ hơn hoặc bằng ${f.max}.`;
-    }
-    if (
-      f.is_required &&
-      (fieldValue === undefined ||
-        (typeof fieldValue === 'string' && !fieldValue.trim()) ||
-        fieldValue === null ||
-        (f.type === 'TABLE' && Array.isArray(fieldValue) && !fieldValue.length) ||
-        (f.type === 'CHECKBOX' && fieldValue !== true))
-    )
-      errors[f.key] = 'Vui lòng hoàn thành ' + f.label.toLowerCase() + '.';
-    if (f.type === 'TABLE' && Array.isArray(fieldValue)) {
-      const incomplete = fieldValue.findIndex((row: Record<string, unknown>) =>
-        (f.columns ?? []).some((column) => {
-          const value = row?.[column.key];
-          return (
-            value === undefined || value === null || (typeof value === 'string' && !value.trim())
-          );
-        }),
-      );
-      if (incomplete >= 0)
-        errors[f.key] =
-          `Dòng ${incomplete + 1}: vui lòng điền đủ các cột của ${f.label.toLowerCase()}.`;
-    }
+    validateField(f, data[f.key], errors);
   }
   if (
     typeof data.startDate === 'string' &&
@@ -140,7 +144,12 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
   }, [selected]);
   const draftPrefix = 'flowpilot:draft:' + actor.assignmentId + ':';
   const templateDraftKey = (form: Template) => draftPrefix + form.id + ':v' + form.version;
-  const localKey = draft ? draftPrefix + draft.id : selected ? templateDraftKey(selected) : draftPrefix + 'new';
+  const draftStorageKey = () => {
+    if (draft) return draftPrefix + draft.id;
+    if (selected) return templateDraftKey(selected);
+    return draftPrefix + 'new';
+  };
+  const localKey = draftStorageKey();
   const aiTemplateId = draft?.form_template_id ?? selected?.id;
   const aiTemplateVersion = draft?.template_snapshot.version ?? selected?.version;
   const saveOperation = useRequestSave(localKey, draft);
@@ -260,18 +269,32 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
   const start = leave ? values[leave.startFieldKey] : null;
   const end = leave ? values[leave.endFieldKey] : null;
   const calendar=useResource<{holidays:string[],makeup:string[]}>("profile/calendar").data;
-  let leaveDays = typeof start === 'string' && typeof end === 'string' && start <= end
-    ? Array.from({ length: 7 }, (_, day) => {
-        const first = Date.parse(start + 'T00:00:00Z');
-        const last = Date.parse(end + 'T00:00:00Z');
-        const offset = (day - new Date(first).getUTCDay() + 7) % 7;
-        return day === 0 || day === 6 ? 0 : Math.max(0, Math.floor((last - first - offset * 86400000) / 604800000) + 1);
-      }).reduce((sum, count) => sum + count, 0)
-    : null;
-  if(leaveDays!==null&&calendar&&typeof start==='string'&&typeof end==='string'){
-    leaveDays+=calendar.makeup.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6===0).length-calendar.holidays.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6!==0).length;
-  }
+  const countLeaveDays = () => {
+    let leaveDays = typeof start === 'string' && typeof end === 'string' && start <= end
+      ? Array.from({ length: 7 }, (_, day) => {
+          const first = Date.parse(start + 'T00:00:00Z');
+          const last = Date.parse(end + 'T00:00:00Z');
+          const offset = (day - new Date(first).getUTCDay() + 7) % 7;
+          return day === 0 || day === 6 ? 0 : Math.max(0, Math.floor((last - first - offset * 86400000) / 604800000) + 1);
+        }).reduce((sum, count) => sum + count, 0)
+      : null;
+    if(leaveDays!==null&&calendar&&typeof start==='string'&&typeof end==='string'){
+      leaveDays+=calendar.makeup.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6===0).length-calendar.holidays.filter(d=>d>=start&&d<=end&&new Date(d).getUTCDay()%6!==0).length;
+    }
+    return leaveDays;
+  };
+  const leaveDays = countLeaveDays();
   async function save(submit: boolean) {
+    const confirmationTitle = () => {
+      if (plan?.duplicate) return 'Đã có đơn cùng nội dung đang chờ. Vẫn gửi thêm?';
+      if (plan&&!plan.valid) return 'Chưa xác định được người duyệt. Bạn vẫn muốn gửi?';
+      return 'Gửi yêu cầu phê duyệt?';
+    };
+
+    const confirmationNote = () => {
+      if (ready&&!plan) return 'Chưa kiểm tra được luồng và đơn trùng. Bạn vẫn có thể gửi để hệ thống kiểm tra điều kiện phê duyệt.';
+      return 'Sau khi gửi, nội dung đơn được giữ nguyên. Người duyệt sẽ nhận thông báo để xử lý.';
+    };
     if (submit) {
       const invalid = validate(fields, values);
       if (leave && typeof start === 'string' && typeof end === 'string' && start > end)
@@ -283,8 +306,8 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
       }
       if (
         !(await confirm(
-          plan?.duplicate?'Đã có đơn cùng nội dung đang chờ. Vẫn gửi thêm?':plan&&!plan.valid?'Chưa xác định được người duyệt. Bạn vẫn muốn gửi?':'Gửi yêu cầu phê duyệt?',
-          ready&&!plan?'Chưa kiểm tra được luồng và đơn trùng. Bạn vẫn có thể gửi để hệ thống kiểm tra điều kiện phê duyệt.':'Sau khi gửi, nội dung đơn được giữ nguyên. Người duyệt sẽ nhận thông báo để xử lý.',
+          confirmationTitle(),
+          confirmationNote(),
         ))
       )
         return;
@@ -325,14 +348,98 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
     );
   }
 
-  const approver = draft
-    ? draft.approver_name || draft.approver_position || 'Theo quy trình của mẫu'
-    : selected?.approver_type === 'POSITION'
-      ? selected.target_position_name || 'Theo chức danh trong quy trình'
-      : selected?.approver_type === 'DIRECT_MANAGER'
-        ? 'Quản lý trực tiếp của bạn'
-        : 'Theo quy trình của mẫu';
+  const approverLabel = () => {
+    if (draft) return draft.approver_name || draft.approver_position || 'Theo quy trình của mẫu';
+    if (selected?.approver_type === 'POSITION') return selected.target_position_name || 'Theo chức danh trong quy trình';
+    if (selected?.approver_type === 'DIRECT_MANAGER') return 'Quản lý trực tiếp của bạn';
+    return 'Theo quy trình của mẫu';
+  };
+  const approver = approverLabel();
 
+  const draftNotice = () => {
+    if (saveOperation.canRetryCreate) return 'Chưa nhận được phản hồi khi tạo đơn. Thử lại để mở bản nháp bằng dữ liệu đã gửi.';
+    if (saveOperation.creationUnknown) return 'Chưa xác định được kết quả tạo đơn. Hãy kiểm tra danh sách trước khi tạo lại.';
+    return 'Kết quả gửi chưa được xác nhận. Bấm Kiểm tra kết quả gửi để tiếp tục, nội dung được giữ nguyên.';
+  };
+
+  const submitLabel = () => {
+    if (action.busy) return 'Đang xử lý…';
+    if (saveOperation.pendingSubmit) return 'Kiểm tra kết quả gửi';
+    if (draft?.status === 'RETURNED') return 'Gửi lại phê duyệt';
+    return 'Gửi phê duyệt';
+  };
+
+  const renderApprovalPanel = () => {
+    return <aside className="request-compose-aside" aria-label="Thao tác và phê duyệt">
+      <section className="panel request-compose-panel cloud-surface">
+        <div className="request-compose-panel-heading">
+          <h2>Yêu cầu của bạn</h2>
+          <HelpPopover label="Cách lưu và gửi yêu cầu">
+            {
+              'Hoàn thành các trường có dấu * trước khi gửi. Lưu bản nháp để tiếp tục sau. Sau khi gửi, nội dung đơn và người duyệt được lưu theo hồ sơ.'
+            }
+          </HelpPopover>
+        </div>
+        {draft?.status === 'RETURNED' && (
+          <div className="request-compose-returned">
+            <b>Cần bổ sung</b>
+            {draft.decision_comment && <p>{draft.decision_comment}</p>}
+          </div>
+        )}
+        {selected?.workflow_status==='MISSING' ? <p className="helper" role="status">Chưa có quy trình phê duyệt cho phiên bản này. Bạn có thể lưu nháp và gửi sau khi quản trị viên thiết lập quy trình.</p> :
+          (draft?.canSubmit ?? selected?.canSubmitRequest)===false && <p className="helper">Chỉ lưu nháp. Hãy kiểm tra quyền gửi và quy trình của phiên bản này.</p>}
+        <div className="request-compose-actions">
+          <button
+            type="button"
+            className="button"
+            disabled={action.busy}
+            onClick={() => setPreview(true)}
+          >
+            <Eye size={18} aria-hidden="true" /> Xem trước A4
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={
+              action.busy || saveOperation.pendingSubmit || saveOperation.creationUnknown
+            }
+            onClick={() => save(false)}
+          >
+            <FloppyDisk size={18} aria-hidden="true" />{' '}
+            {action.busy ? 'Đang lưu…' : 'Lưu bản nháp'}
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            disabled={pendingPreview || action.busy || saveOperation.creationUnknown || !(draft?.canSubmit ?? selected?.canSubmitRequest ?? can(actor, 'REQUEST_SUBMIT'))}
+            onClick={() => save(true)}
+          >
+            <PaperPlaneTilt className="tactile-icon" size={18} aria-hidden="true" />{' '}
+            {submitLabel()}
+          </button>
+        </div>
+        {localSaved && (
+          <p className="request-compose-saved" role="status">
+            <CheckCircle size={16} aria-hidden="true" /> Đã lưu tạm trên trình duyệt này
+          </p>
+        )}
+      </section>
+      <section className="panel request-compose-panel request-compose-workflow cloud-surface">
+        <h2>
+          <ShieldCheck size={20} aria-hidden="true" /> Luồng phê duyệt
+        </h2>
+        <Step title="Soạn yêu cầu" active />
+        {pendingPreview&&<p role="status">Đang kiểm tra luồng duyệt và đơn trùng…</p>}
+        {plan?.duplicate&&<p role="alert">Bạn đã có một đơn cùng nội dung đang chờ duyệt.</p>}
+        {ready&&routePlan?.key===key&&!plan&&<p role="status">Chưa thể tính các bước dự kiến.</p>}
+        {plan?plan.steps.map(step=><Step key={step.id} title={step.name} description={step.condition.missing?.length ? 'Chờ nhập ' + step.condition.missing.map(missingLabel).join(', ') : step.error ? (step.error.includes('chưa có quản lý trực tiếp') ? 'Bạn chưa có quản lý trực tiếp. Hãy lưu nháp và liên hệ nhân sự để cập nhật phân công trước khi gửi.' : step.error.replace(/^Quy tắc \d+ · /g,'')) : (!step.condition.matched?'Bỏ qua vì không thỏa điều kiện':step.assignees.map(a=>a.name).join(', ')||'Chưa xác định người duyệt')}/>):!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
+          <Step key={i} title={step.name} description={step.conditional ? 'Có thể bỏ qua theo điều kiện' : 'Bước bắt buộc'} />
+        ) : <Step title="Chờ phê duyệt" description={approver} />}
+        <Step title="Nhận kết quả" />
+      </section>
+    </aside>;
+  };
+  const missingLabel = (key: string) => key === '@leaveDays' ? 'ngày nghỉ' : fields.find(f => f.key === key)?.label || 'thông tin điều kiện';
   return (
     <>
       <div className="request-compose no-print">
@@ -395,11 +502,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
               {(saveOperation.pendingSubmit || saveOperation.creationUnknown) && (
                 <div role="status">
                   <p>
-                    {saveOperation.canRetryCreate
-                      ? 'Chưa nhận được phản hồi khi tạo đơn. Thử lại để mở bản nháp bằng dữ liệu đã gửi.'
-                      : saveOperation.creationUnknown
-                        ? 'Chưa xác định được kết quả tạo đơn. Hãy kiểm tra danh sách trước khi tạo lại.'
-                        : 'Kết quả gửi chưa được xác nhận. Bấm Kiểm tra kết quả gửi để tiếp tục, nội dung được giữ nguyên.'}
+                    {draftNotice()}
                   </p>
                   <Link href="/requests">Kiểm tra yêu cầu đã lưu</Link>
                   {saveOperation.canRetryCreate && (
@@ -471,80 +574,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
               </fieldset>
             </section>
           </div>
-          <aside className="request-compose-aside" aria-label="Thao tác và phê duyệt">
-            <section className="panel request-compose-panel cloud-surface">
-              <div className="request-compose-panel-heading">
-                <h2>Yêu cầu của bạn</h2>
-                <HelpPopover label="Cách lưu và gửi yêu cầu">
-                  {
-                    'Hoàn thành các trường có dấu * trước khi gửi. Lưu bản nháp để tiếp tục sau. Sau khi gửi, nội dung đơn và người duyệt được lưu theo hồ sơ.'
-                  }
-                </HelpPopover>
-              </div>
-              {draft?.status === 'RETURNED' && (
-                <div className="request-compose-returned">
-                  <b>Cần bổ sung</b>
-                  {draft.decision_comment && <p>{draft.decision_comment}</p>}
-                </div>
-              )}
-              {selected?.workflow_status==='MISSING' ? <p className="helper" role="status">Chưa có quy trình phê duyệt cho phiên bản này. Bạn có thể lưu nháp và gửi sau khi quản trị viên thiết lập quy trình.</p> :
-                (draft?.canSubmit ?? selected?.canSubmitRequest)===false && <p className="helper">Chỉ lưu nháp. Hãy kiểm tra quyền gửi và quy trình của phiên bản này.</p>}
-              <div className="request-compose-actions">
-                <button
-                  type="button"
-                  className="button"
-                  disabled={action.busy}
-                  onClick={() => setPreview(true)}
-                >
-                  <Eye size={18} aria-hidden="true" /> Xem trước A4
-                </button>
-                <button
-                  type="button"
-                  className="button"
-                  disabled={
-                    action.busy || saveOperation.pendingSubmit || saveOperation.creationUnknown
-                  }
-                  onClick={() => save(false)}
-                >
-                  <FloppyDisk size={18} aria-hidden="true" />{' '}
-                  {action.busy ? 'Đang lưu…' : 'Lưu bản nháp'}
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={pendingPreview || action.busy || saveOperation.creationUnknown || !(draft?.canSubmit ?? selected?.canSubmitRequest ?? can(actor, 'REQUEST_SUBMIT'))}
-                  onClick={() => save(true)}
-                >
-                  <PaperPlaneTilt className="tactile-icon" size={18} aria-hidden="true" />{' '}
-                  {action.busy
-                    ? 'Đang xử lý…'
-                    : saveOperation.pendingSubmit
-                      ? 'Kiểm tra kết quả gửi'
-                      : draft?.status === 'RETURNED'
-                        ? 'Gửi lại phê duyệt'
-                        : 'Gửi phê duyệt'}
-                </button>
-              </div>
-              {localSaved && (
-                <p className="request-compose-saved" role="status">
-                  <CheckCircle size={16} aria-hidden="true" /> Đã lưu tạm trên trình duyệt này
-                </p>
-              )}
-            </section>
-            <section className="panel request-compose-panel request-compose-workflow cloud-surface">
-              <h2>
-                <ShieldCheck size={20} aria-hidden="true" /> Luồng phê duyệt
-              </h2>
-              <Step title="Soạn yêu cầu" active />
-              {pendingPreview&&<p role="status">Đang kiểm tra luồng duyệt và đơn trùng…</p>}
-              {plan?.duplicate&&<p role="alert">Bạn đã có một đơn cùng nội dung đang chờ duyệt.</p>}
-              {ready&&routePlan?.key===key&&!plan&&<p role="status">Chưa thể tính các bước dự kiến.</p>}
-              {plan?plan.steps.map(step=><Step key={step.id} title={step.name} description={step.condition.missing?.length ? 'Chờ nhập ' + step.condition.missing.map(key=>key==='@leaveDays'?'ngày nghỉ':fields.find(f=>f.key===key)?.label || 'thông tin điều kiện').join(', ') : step.error ? (step.error.includes('chưa có quản lý trực tiếp') ? 'Bạn chưa có quản lý trực tiếp. Hãy lưu nháp và liên hệ nhân sự để cập nhật phân công trước khi gửi.' : step.error.replace(/^Quy tắc \d+ · /g,'')) : (!step.condition.matched?'Bỏ qua vì không thỏa điều kiện':step.assignees.map(a=>a.name).join(', ')||'Chưa xác định người duyệt')}/>):!draft && selected?.approvalSteps?.length ? selected.approvalSteps.map((step,i)=>
-                <Step key={i} title={step.name} description={step.conditional ? 'Có thể bỏ qua theo điều kiện' : 'Bước bắt buộc'} />
-              ) : <Step title="Chờ phê duyệt" description={approver} />}
-              <Step title="Nhận kết quả" />
-            </section>
-          </aside>
+          renderApprovalPanel()
         </div>
       </div>
       {aiScope === localKey && aiTemplateId && aiTemplateVersion && (

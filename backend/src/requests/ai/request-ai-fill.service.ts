@@ -206,12 +206,46 @@ export class RequestAiFillService {
       string,
       { month: boolean; year: boolean }
     >();
-    for (const proposal of output.suggestions as unknown[]) {
+    const collectDate = (
+      fieldKey: string,
+      field: { label: string },
+      localDate: RegExpExecArray,
+    ) => {
+      // Accept DD, DD/MM, DD/MM/YYYY and DD/YYYY from the model.
+      const [, dateDay, dateMonth, fullDateYear, yearWithoutMonth] = localDate;
+      const dateYear = fullDateYear ?? yearWithoutMonth;
+      const monthDay = `${dateMonth?.padStart(2, '0') ?? month}-${dateDay.padStart(2, '0')}`;
+      const date = `${dateYear ?? year}-${monthDay}`;
+      if (
+        dateMonth &&
+        !dateYear &&
+        date < today &&
+        isFormDate(date) &&
+        /^ngay du (kien )?sinh$/.test(
+          field.label
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/\p{M}/gu, ''),
+        )
+      ) {
+        const nextYear = String(Number(year) + 1);
+        candidates.set(fieldKey, `${nextYear}-${monthDay}`);
+        nextDueDates.set(fieldKey, nextYear);
+      } else {
+        candidates.set(fieldKey, date);
+        assumedDateParts.set(fieldKey, {
+          month: !dateMonth,
+          year: !dateYear,
+        });
+      }
+    };
+    const collectProposal = (proposal: unknown) => {
       if (!isRecord(proposal) || typeof proposal.fieldKey !== 'string')
         throw invalidAiResponse();
       const { fieldKey, value } = proposal;
       const field = editableByKey.get(fieldKey);
-      if (!field || !hasValue(value)) continue;
+      if (!field || !hasValue(value)) return;
       if (candidates.has(fieldKey) || offsets.has(fieldKey))
         throw invalidAiResponse();
       if (field.type === 'DATE' && isRecord(value)) {
@@ -226,7 +260,7 @@ export class RequestAiFillService {
         ) {
           offsets.set(fieldKey, { fromFieldKey, amount, unit });
         }
-        continue;
+        return;
       }
       const localDate =
         field.type === 'DATE' && typeof value === 'string'
@@ -234,107 +268,88 @@ export class RequestAiFillService {
               value.trim(),
             )
           : null;
-      if (localDate) {
-        // Accept DD, DD/MM, DD/MM/YYYY and DD/YYYY from the model.
-        const [, dateDay, dateMonth, fullDateYear, yearWithoutMonth] =
-          localDate;
-        const dateYear = fullDateYear ?? yearWithoutMonth;
-        const monthDay = `${dateMonth?.padStart(2, '0') ?? month}-${dateDay.padStart(2, '0')}`;
-        const date = `${dateYear ?? year}-${monthDay}`;
+      if (localDate) collectDate(fieldKey, field, localDate);
+      else candidates.set(fieldKey, value);
+    };
+    for (const proposal of output.suggestions as unknown[])
+      collectProposal(proposal);
+    const validateCandidates = () => {
+      for (const [key, { fromFieldKey, amount, unit }] of offsets) {
         if (
-          dateMonth &&
-          !dateYear &&
-          date < today &&
-          isFormDate(date) &&
-          /^ngay du (kien )?sinh$/.test(
-            field.label
-              .trim()
-              .toLowerCase()
-              .normalize('NFD')
-              .replace(/\p{M}/gu, ''),
+          offsets.has(fromFieldKey) ||
+          !fields.some(
+            (field) => field.key === fromFieldKey && field.type === 'DATE',
           )
         ) {
-          const nextYear = String(Number(year) + 1);
-          candidates.set(fieldKey, `${nextYear}-${monthDay}`);
-          nextDueDates.set(fieldKey, nextYear);
-        } else {
-          candidates.set(fieldKey, date);
-          assumedDateParts.set(fieldKey, {
-            month: !dateMonth,
-            year: !dateYear,
-          });
+          continue;
         }
-      } else {
-        candidates.set(fieldKey, value);
+        const base =
+          candidates.get(fromFieldKey) ?? current.values[fromFieldKey];
+        if (!isFormDate(base)) continue;
+        const computed = dateAfter(base, amount, unit);
+        if (computed) candidates.set(key, computed);
       }
-    }
-    for (const [key, { fromFieldKey, amount, unit }] of offsets) {
-      if (
-        offsets.has(fromFieldKey) ||
-        !fields.some(
-          (field) => field.key === fromFieldKey && field.type === 'DATE',
-        )
-      ) {
-        continue;
+      const checked = validateDraftValues(
+        fields,
+        { ...current.values, ...Object.fromEntries(candidates) },
+        leave,
+      );
+      const invalid = new Set(checked.errors.map(({ field }) => field));
+      for (const { startKey, endKey } of formDateRanges(fields, leave)) {
+        if (
+          Object.hasOwn(checked.values, endKey) &&
+          invalid.has(`values.${endKey}`)
+        ) {
+          invalid.add(`values.${startKey}`);
+        }
       }
-      const base = candidates.get(fromFieldKey) ?? current.values[fromFieldKey];
-      if (!isFormDate(base)) continue;
-      const computed = dateAfter(base, amount, unit);
-      if (computed) candidates.set(key, computed);
-    }
-    const checked = validateDraftValues(
-      fields,
-      { ...current.values, ...Object.fromEntries(candidates) },
-      leave,
-    );
-    const invalid = new Set(checked.errors.map(({ field }) => field));
-    for (const { startKey, endKey } of formDateRanges(fields, leave)) {
-      if (
-        Object.hasOwn(checked.values, endKey) &&
-        invalid.has(`values.${endKey}`)
-      ) {
-        invalid.add(`values.${startKey}`);
+      for (const [key, { fromFieldKey }] of offsets) {
+        if (invalid.has(`values.${fromFieldKey}`)) invalid.add(`values.${key}`);
       }
-    }
-    for (const [key, { fromFieldKey }] of offsets) {
-      if (invalid.has(`values.${fromFieldKey}`)) invalid.add(`values.${key}`);
-    }
-    const suggestions = Object.fromEntries(
-      [...candidates.keys()]
-        .filter(
-          (key) =>
-            Object.hasOwn(checked.values, key) && !invalid.has(`values.${key}`),
-        )
-        .map((key) => [key, checked.values[key]]),
-    );
-    const dateAssumptions = [...assumedDateParts].flatMap(([key, parts]) =>
-      Object.hasOwn(suggestions, key) ? [parts] : [],
-    );
-    const defaults: string[] = [];
-    if (dateAssumptions.some((parts) => parts.month)) {
-      defaults.push(`tháng ${Number(month)} cho ngày chưa ghi tháng`);
-    }
-    if (dateAssumptions.some((parts) => parts.year)) {
-      defaults.push(`năm ${year} cho ngày chưa ghi năm`);
-    }
-    const notes: string[] = [];
-    if (defaults.length) notes.push(`Apro dùng ${defaults.join(' và ')}.`);
-    for (const [key, nextYear] of nextDueDates) {
-      if (Object.hasOwn(suggestions, key)) {
-        notes.push(
-          `Apro dùng năm ${nextYear} cho ngày dự sinh vì ngày/tháng này đã qua trong năm ${year}.`,
-        );
+      const suggestions = Object.fromEntries(
+        [...candidates.keys()]
+          .filter(
+            (key) =>
+              Object.hasOwn(checked.values, key) &&
+              !invalid.has(`values.${key}`),
+          )
+          .map((key) => [key, checked.values[key]]),
+      );
+      return suggestions;
+    };
+    const suggestions = validateCandidates();
+    const describeSuggestions = () => {
+      const dateAssumptions = [...assumedDateParts].flatMap(([key, parts]) =>
+        Object.hasOwn(suggestions, key) ? [parts] : [],
+      );
+      const defaults: string[] = [];
+      if (dateAssumptions.some((parts) => parts.month)) {
+        defaults.push(`tháng ${Number(month)} cho ngày chưa ghi tháng`);
       }
-    }
-    if ([...offsets.keys()].some((key) => Object.hasOwn(suggestions, key))) {
-      notes.push('Apro tính ngày theo mốc và thời lượng bạn đã nêu.');
-    }
-    let message: string | null = notes.length
-      ? `${notes.join(' ')} Hãy kiểm tra trước khi áp dụng.`
-      : null;
-    if (!Object.keys(suggestions).length) {
-      message = 'AI chưa đề xuất được giá trị hợp lệ. Hãy mô tả cụ thể hơn.';
-    }
+      if (dateAssumptions.some((parts) => parts.year)) {
+        defaults.push(`năm ${year} cho ngày chưa ghi năm`);
+      }
+      const notes: string[] = [];
+      if (defaults.length) notes.push(`Apro dùng ${defaults.join(' và ')}.`);
+      for (const [key, nextYear] of nextDueDates) {
+        if (Object.hasOwn(suggestions, key)) {
+          notes.push(
+            `Apro dùng năm ${nextYear} cho ngày dự sinh vì ngày/tháng này đã qua trong năm ${year}.`,
+          );
+        }
+      }
+      if ([...offsets.keys()].some((key) => Object.hasOwn(suggestions, key))) {
+        notes.push('Apro tính ngày theo mốc và thời lượng bạn đã nêu.');
+      }
+      let message: string | null = notes.length
+        ? `${notes.join(' ')} Hãy kiểm tra trước khi áp dụng.`
+        : null;
+      if (!Object.keys(suggestions).length) {
+        message = 'AI chưa đề xuất được giá trị hợp lệ. Hãy mô tả cụ thể hơn.';
+      }
+      return message;
+    };
+    const message = describeSuggestions();
     return {
       status: 'draft',
       message,

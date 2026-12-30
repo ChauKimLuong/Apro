@@ -3,20 +3,33 @@ import { isEmail } from 'class-validator';
 
 const loopback = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
-export function mailSettings(config: ConfigService) {
+function checkMailpit(host: string, get: (name: string) => string) {
+  if (
+    host !== 'mailpit' ||
+    get('SMTP_PORT') !== '1025' ||
+    get('SMTP_USER') ||
+    get('SMTP_PASS')
+  ) {
+    throw new Error(
+      'Docker Mailpit chỉ dùng mailpit:1025 và không dùng tài khoản SMTP.',
+    );
+  }
+}
+function smtpConnection(config: ConfigService) {
   const get = (name: string) => config.get<string>(name)?.trim() || '';
   // Never let credentials or a remote host from .env reach a test run.
   const test = get('NODE_ENV') === 'test' || !!get('JEST_WORKER_ID');
   const host = test ? '127.0.0.1' : get('SMTP_HOST') || '127.0.0.1';
   const dockerMailpit = !test && get('APRO_DOCKER_MAILPIT') === '1';
-  if (dockerMailpit && (host !== 'mailpit' || get('SMTP_PORT') !== '1025' ||
-      get('SMTP_USER') || get('SMTP_PASS'))) {
-    throw new Error('Docker Mailpit chỉ dùng mailpit:1025 và không dùng tài khoản SMTP.');
-  }
+  if (dockerMailpit) checkMailpit(host, get);
   const local = loopback.has(host) || dockerMailpit;
-  const port = test ? 1025 : Number(get('SMTP_PORT') || (local ? 1025 : 587));
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new Error('SMTP_PORT phải nằm trong khoảng 1–65535.');
+  const readPort = () => {
+    const port = test ? 1025 : Number(get('SMTP_PORT') || (local ? 1025 : 587));
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      throw new Error('SMTP_PORT phải nằm trong khoảng 1–65535.');
+    return port;
+  };
+  const port = readPort();
   const user = test ? '' : get('SMTP_USER');
   const pass = test ? '' : config.get<string>('SMTP_PASS') || '';
   if (!!user !== !!pass || (!local && !user))
@@ -26,7 +39,22 @@ export function mailSettings(config: ConfigService) {
     : get('SMTP_FROM') || (local ? 'no-reply@apro.test' : user);
   if (!isEmail(from) || (!local && /\.test$/i.test(from)))
     throw new Error('SMTP_FROM phải là địa chỉ gửi hợp lệ.');
-  const login = test ? '' : get('APP_LOGIN_URL');
+  return {
+    host,
+    local,
+    user,
+    pass,
+    from,
+    port,
+    login: test ? '' : get('APP_LOGIN_URL'),
+  };
+}
+function loginAddress(
+  login: string,
+  local: boolean,
+  user: string,
+  port: number,
+) {
   if (!local && !login)
     throw new Error('Cần đặt APP_LOGIN_URL cho máy chủ gửi thư.');
   const url = new URL(login || 'http://127.0.0.1:3000/login');
@@ -42,10 +70,15 @@ export function mailSettings(config: ConfigService) {
     )
   )
     throw new Error('APP_LOGIN_URL cần dùng HTTPS hoặc HTTP trên máy cục bộ.');
+  return url.href;
+}
+export function mailSettings(config: ConfigService) {
+  const { host, local, user, pass, from, port, login } = smtpConnection(config);
+  const loginUrl = loginAddress(login, local, user, port);
   const secure = port === 465;
   return {
     from,
-    loginUrl: url.href,
+    loginUrl,
     mailpit: local && port === 1025 && !user,
     transport: {
       host,

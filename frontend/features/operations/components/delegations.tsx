@@ -109,6 +109,136 @@ export function Delegations() {
       )}
     </>
   );
+  const renderDelegation = (item: (typeof rows)[number]) => {
+    const state = delegationStatus(item);
+    return (
+      <tr key={item.id}>
+        <td>
+          <div className="person-cell">
+            <Avatar id={item.delegate_id} name={item.delegate_name} small />
+            <div><b>{item.delegate_name}</b><small className="subtext">{item.handled==null ? item.transferred+' nhiệm vụ đã chuyển' : 'Đã xử lý '+item.handled+'/'+item.transferred+' nhiệm vụ'}</small></div>
+          </div>
+        </td>
+        <td>
+          <span className="delegation-time">
+            <span>
+              <small>Từ</small>
+              {fmtDate(item.starts_at, true)}
+            </span>
+            <span>
+              <small>Đến</small>
+              {fmtDate(item.ends_at, true)}
+            </span>
+          </span>
+        </td>
+        <td className="delegation-reason">{item.reason}</td>
+        <td>
+          <span className={`operation-status ${state.toLowerCase()}`}>
+            <span />
+            {statusLabels[state]}
+          </span>
+        </td>
+        <td>
+          {editable && (state === 'ACTIVE' || state === 'SCHEDULED') && (
+            <div className="delegation-revoke-actions">
+              <label className="delegation-recall-option">
+                <input
+                  type="checkbox"
+                  checked={!!recall[item.id]}
+                  onChange={(event) => setRecall({ ...recall, [item.id]: event.target.checked })}
+                />
+                <span>Nhận lại việc đang chờ</span>
+              </label>
+              <button
+                type="button"
+                className="button small-button danger-outline"
+                disabled={action.busy}
+                onClick={async () => {
+                  action.setError('');
+                  if (
+                    !(await confirm(
+                      'Thu hồi lịch ủy quyền?',
+                      recall[item.id]
+                        ? 'Nhận lại các nhiệm vụ chưa xử lý. Quyết định đã ghi nhận được giữ nguyên.'
+                        : 'Những nhiệm vụ đã chuyển vẫn thuộc người nhận. Lịch sẽ ngừng áp dụng cho các lần chuyển tiếp theo.',
+                    ))
+                  )
+                    return;
+                  await action.run(async () => {
+                    await api('operations/delegations/' + item.id + '/revoke', 'POST', {
+                      recall: !!recall[item.id],
+                    });
+                    list.reload();
+                  }, 'Đã thu hồi lịch ủy quyền.');
+                }}
+              >
+                Thu hồi
+              </button>
+            </div>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const renderDelegations = () => {
+    if (list.loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (list.error) {
+      return (
+        <div className="directory-retry">
+          <button type="button" className="button" onClick={list.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (rows.length) {
+      return (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Người nhận ủy quyền</th>
+                  <th scope="col">Thời gian</th>
+                  <th scope="col">Lý do</th>
+                  <th scope="col">Trạng thái</th>
+                  <th scope="col">
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice((current - 1) * 10, current * 10).map(renderDelegation)}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={current} pageSize={10} total={rows.length} onChange={setPage} />
+        </>
+      );
+    }
+    return (
+      <Empty
+        title={hasFilters ? 'Không tìm thấy lịch ủy quyền' : 'Chưa có lịch ủy quyền'}
+        description={
+          hasFilters
+            ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+            : 'Tạo lịch để bố trí người xử lý thay khi bạn vắng mặt.'
+        }
+        action={
+          hasFilters ? (
+            <button type="button" className="button" onClick={clearFilters}>
+              Xóa bộ lọc
+            </button>
+          ) : undefined
+        }
+      />
+    );
+  };
   return (
     <section className="directory-page workspace-list delegations-page" aria-label="Ủy quyền phê duyệt">
       <h1 className="sr-only">Ủy quyền phê duyệt</h1>
@@ -150,123 +280,7 @@ export function Delegations() {
         <div className="toolbar-actions">{pageActions}</div>
       </div>
       <div className="panel directory-results delegations-results" aria-busy={list.loading}>
-        {list.loading ? (
-          <Loading />
-        ) : list.error ? (
-          <div className="directory-retry">
-            <button type="button" className="button" onClick={list.reload}>
-              Thử lại
-            </button>
-          </div>
-        ) : rows.length ? (
-          <>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Người nhận ủy quyền</th>
-                    <th scope="col">Thời gian</th>
-                    <th scope="col">Lý do</th>
-                    <th scope="col">Trạng thái</th>
-                    <th scope="col">
-                      <span className="sr-only">Thao tác</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice((current - 1) * 10, current * 10).map((item) => {
-                    const state = delegationStatus(item);
-                    return (
-                      <tr key={item.id}>
-                        <td>
-                          <div className="person-cell">
-                            <Avatar id={item.delegate_id} name={item.delegate_name} small />
-                            <div><b>{item.delegate_name}</b><small className="subtext">{item.handled==null ? item.transferred+' nhiệm vụ đã chuyển' : 'Đã xử lý '+item.handled+'/'+item.transferred+' nhiệm vụ'}</small></div>
-                          </div>
-                        </td>
-                        <td>
-                          <span className="delegation-time">
-                            <span>
-                              <small>Từ</small>
-                              {fmtDate(item.starts_at, true)}
-                            </span>
-                            <span>
-                              <small>Đến</small>
-                              {fmtDate(item.ends_at, true)}
-                            </span>
-                          </span>
-                        </td>
-                        <td className="delegation-reason">{item.reason}</td>
-                        <td>
-                          <span className={`operation-status ${state.toLowerCase()}`}>
-                            <span />
-                            {statusLabels[state]}
-                          </span>
-                        </td>
-                        <td>
-                          {editable && (state === 'ACTIVE' || state === 'SCHEDULED') && (
-                            <div className="delegation-revoke-actions">
-                              <label className="delegation-recall-option">
-                                <input
-                                  type="checkbox"
-                                  checked={!!recall[item.id]}
-                                  onChange={(event) => setRecall({ ...recall, [item.id]: event.target.checked })}
-                                />
-                                <span>Nhận lại việc đang chờ</span>
-                              </label>
-                              <button
-                                type="button"
-                                className="button small-button danger-outline"
-                                disabled={action.busy}
-                                onClick={async () => {
-                                  action.setError('');
-                                  if (
-                                    !(await confirm(
-                                      'Thu hồi lịch ủy quyền?',
-                                      recall[item.id]
-                                        ? 'Nhận lại các nhiệm vụ chưa xử lý. Quyết định đã ghi nhận được giữ nguyên.'
-                                        : 'Những nhiệm vụ đã chuyển vẫn thuộc người nhận. Lịch sẽ ngừng áp dụng cho các lần chuyển tiếp theo.',
-                                    ))
-                                  )
-                                    return;
-                                  await action.run(async () => {
-                                    await api('operations/delegations/' + item.id + '/revoke', 'POST', {
-                                      recall: !!recall[item.id],
-                                    });
-                                    list.reload();
-                                  }, 'Đã thu hồi lịch ủy quyền.');
-                                }}
-                              >
-                                Thu hồi
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <Pagination page={current} pageSize={10} total={rows.length} onChange={setPage} />
-          </>
-        ) : (
-          <Empty
-            title={hasFilters ? 'Không tìm thấy lịch ủy quyền' : 'Chưa có lịch ủy quyền'}
-            description={
-              hasFilters
-                ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
-                : 'Tạo lịch để bố trí người xử lý thay khi bạn vắng mặt.'
-            }
-            action={
-              hasFilters ? (
-                <button type="button" className="button" onClick={clearFilters}>
-                  Xóa bộ lọc
-                </button>
-              ) : undefined
-            }
-          />
-        )}
+        {renderDelegations()}
       </div>
       {creating && (
         <Modal

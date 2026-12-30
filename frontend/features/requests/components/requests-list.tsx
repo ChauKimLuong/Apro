@@ -36,14 +36,20 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
   const statuses = handled
     ? ['RETURNED', 'APPROVED', 'REJECTED']
     : ['DRAFT', 'PENDING', 'BLOCKED', 'RETURNED', 'APPROVED', 'REJECTED', 'CANCELLED'];
-  const status = inbox && !handled
-    ? 'PENDING'
-    : statuses.includes(selectedStatus)
-      ? selectedStatus
-      : '';
+  const selectedFilter = () => {
+    if (inbox && !handled) return 'PENDING';
+    if (statuses.includes(selectedStatus)) return selectedStatus;
+    return '';
+  };
+  const status = selectedFilter();
   const rawPage = searchParams.get('page') || '1';
   const page = /^\d+$/.test(rawPage) ? Math.max(1, Math.min(100000, Number(rawPage))) : 1;
-  const view = handled ? 'handled' : inbox ? 'inbox' : 'mine';
+  const requestView = () => {
+    if (handled) return 'handled';
+    if (inbox) return 'inbox';
+    return 'mine';
+  };
+  const view = requestView();
   const [search, setSearch] = useState(query);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -151,6 +157,82 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
       )}
     </>
   );
+  const countLabel = () => {
+    if (handled) return 'nhiệm vụ đã xử lý';
+    if (inbox) return 'yêu cầu chờ xử lý';
+    return 'yêu cầu';
+  };
+
+  const emptyTitle = () => {
+    if (hasQueryOrStatus) return 'Không tìm thấy yêu cầu';
+    if (inbox) {
+      if (handled) return 'Chưa có nhiệm vụ đã xử lý';
+      return 'Không có yêu cầu chờ xử lý';
+    }
+    return 'Chưa có yêu cầu';
+  };
+
+  const emptyDescription = () => {
+    if (hasQueryOrStatus) return 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.';
+    if (inbox) {
+      if (handled) return 'Các quyết định của chức danh đang chọn sẽ xuất hiện tại đây.';
+      return 'Yêu cầu được giao sẽ xuất hiện tại đây khi cần bạn phê duyệt.';
+    }
+    return 'Chọn biểu mẫu và tạo yêu cầu đầu tiên của bạn.';
+  };
+
+  const renderRequests = () => {
+    if (loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (resource.error) {
+      return (
+        <div className="requests-retry">
+          <button type="button" className="button" onClick={resource.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    return (
+      resource.data &&
+      (resource.data.items.length ? (
+        <>
+          <RequestRows
+            key={params.toString()}
+            rows={resource.data.items}
+            inbox={inbox}
+            handled={handled}
+            reload={resource.reload}
+            returnTo={pathname + (searchParams.size ? '?' + searchParams.toString() : '')}
+          />
+          <Pagination
+            {...resource.data}
+            onChange={(nextPage) => updateFilters({ page: String(nextPage) })}
+          />
+        </>
+      ) : (
+        <Empty
+          title={
+            emptyTitle()
+          }
+          description={
+            emptyDescription()
+          }
+          action={
+            !hasFilters && !inbox && can(actor, 'REQUEST_CREATE') ? (
+              <Link href="/requests/new" className="button primary">
+                <Plus size={18} aria-hidden="true" />
+                Tạo yêu cầu
+              </Link>
+            ) : undefined
+          }
+        />
+      ))
+    );
+  };
   return (
     <section
       className="workspace-list requests-list"
@@ -220,64 +302,13 @@ export function RequestsList({ inbox }: { inbox: boolean }) {
           {!loading &&
             !resource.error &&
             resource.data &&
-            `${resource.data.total} ${handled ? 'nhiệm vụ đã xử lý' : inbox ? 'yêu cầu chờ xử lý' : 'yêu cầu'}`}
+            `${resource.data.total} ${countLabel()}`}
         </span>
         <div className="toolbar-actions">{pageActions}</div>
       </div>
       <div className="panel requests-results" aria-busy={loading}>
         <ErrorBox message={resource.error} />
-        {loading ? (
-          <Loading />
-        ) : resource.error ? (
-          <div className="requests-retry">
-            <button type="button" className="button" onClick={resource.reload}>
-              Thử lại
-            </button>
-          </div>
-        ) : (
-          resource.data &&
-          (resource.data.items.length ? (
-            <>
-              <RequestRows
-                key={params.toString()}
-                rows={resource.data.items}
-                inbox={inbox}
-                handled={handled}
-                reload={resource.reload}
-                returnTo={pathname + (searchParams.size ? '?' + searchParams.toString() : '')}
-              />
-              <Pagination
-                {...resource.data}
-                onChange={(nextPage) => updateFilters({ page: String(nextPage) })}
-              />
-            </>
-          ) : (
-            <Empty
-              title={
-                hasQueryOrStatus
-                  ? 'Không tìm thấy yêu cầu'
-                  : inbox
-                    ? handled ? 'Chưa có nhiệm vụ đã xử lý' : 'Không có yêu cầu chờ xử lý'
-                    : 'Chưa có yêu cầu'
-              }
-              description={
-                hasQueryOrStatus
-                  ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
-                  : inbox
-                    ? handled ? 'Các quyết định của chức danh đang chọn sẽ xuất hiện tại đây.' : 'Yêu cầu được giao sẽ xuất hiện tại đây khi cần bạn phê duyệt.'
-                    : 'Chọn biểu mẫu và tạo yêu cầu đầu tiên của bạn.'
-              }
-              action={
-                !hasFilters && !inbox && can(actor, 'REQUEST_CREATE') ? (
-                  <Link href="/requests/new" className="button primary">
-                    <Plus size={18} aria-hidden="true" />
-                    Tạo yêu cầu
-                  </Link>
-                ) : undefined
-              }
-            />
-          ))
-        )}
+        {renderRequests()}
       </div>
     </section>
   );

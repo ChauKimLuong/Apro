@@ -153,6 +153,91 @@ export function RequestTemplatePicker({
     setPage(1);
   }
 
+  const renderMatchingTemplates = () => {
+    if (matches.length > 0) {
+      return (
+        <div className="request-template-grid catalog-grid">
+          {visibleTemplates.map((template) => {
+            const { label, icon: Icon } = categoryFor(template);
+            const duplicateName = (nameCounts.get(normalizeSearchText(template.name)) ?? 0) > 1;
+            const isPinned = pinned.has(template.id);
+            return (
+              <article key={template.id} className="request-template-card catalog-card cloud-surface">
+                <CatalogCardCanopy code={template.code} statusLabel={label}>
+                  <div className="request-picker-sheet" aria-hidden="true">
+                    <span><Icon size={14} /></span>
+                    <i /><i /><i />
+                  </div>
+                </CatalogCardCanopy>
+                <h3 className="request-template-title" title={template.name}>{template.name}</h3>
+                {duplicateName && (
+                  <div className="request-template-disambig">
+                    <span>
+                      {template.targetUnitName || 'Toàn tổ chức'}
+                      {template.approvalPath?.length ? ' · ' + template.approvalPath.join(' → ') : ''}
+                    </span>
+                  </div>
+                )}
+                {template.description && <p className="request-template-description" title={template.description}>{template.description}</p>}
+                <div className="request-template-facts">
+                  <span>{template.fieldCount ?? template.fields.length} trường thông tin</span>
+                </div>
+                <div className="request-template-card-footer">
+                  <button
+                    className="button request-template-choose"
+                    type="button"
+                    aria-label={'Tạo yêu cầu từ mẫu ' + template.name}
+                    onClick={() => onChoose(template)}
+                  >
+                    Tạo yêu cầu <TbArrowRight size={17} aria-hidden="true" />
+                  </button>
+                </div>
+                <button
+                  className="pin-action"
+                  type="button"
+                  aria-label={(isPinned ? 'Bỏ ghim ' : 'Ghim ') + template.name}
+                  aria-pressed={isPinned}
+                  disabled={!!pinning || !rank.has(template.id)}
+                  onClick={() => pin(template.id)}
+                >
+                  {isPinned ? <TbPinnedFilled size={17} aria-hidden="true" /> : <TbPin size={17} aria-hidden="true" />}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      );
+    }
+    return (
+      <div className="panel cloud-surface">
+        <Empty
+          title={hasFilters ? 'Không tìm thấy biểu mẫu' : 'Chưa có mẫu đơn sẵn dùng'}
+          description={
+            hasFilters
+              ? 'Thử từ khóa khác.'
+              : 'Mẫu đã ban hành và có quy trình hoạt động sẽ xuất hiện ở đây.'
+          }
+          action={
+            hasFilters ? (
+              <button
+                type="button"
+                className="button"
+                onClick={() => changeSearch('')}
+              >
+                Xóa từ khóa
+              </button>
+            ) : (
+              canCreateForm && (
+                <Link className="button primary" href="/forms/new">
+                  Tạo mẫu đơn mới
+                </Link>
+              )
+            )
+          }
+        />
+      </div>
+    );
+  };
   return (
     <section className="request-picker" aria-label="Chọn biểu mẫu tạo yêu cầu">
       <PageHeader hideTitle title="Chọn biểu mẫu" />
@@ -221,86 +306,7 @@ export function RequestTemplatePicker({
               <h2 id="request-templates-title" ref={resultsTitle} tabIndex={-1}>
                 {hasFilters ? 'Kết quả tìm mẫu' : 'Biểu mẫu sẵn dùng'}
               </h2>
-              {matches.length > 0 ? (
-                <div className="request-template-grid catalog-grid">
-                  {visibleTemplates.map((template) => {
-                    const { label, icon: Icon } = categoryFor(template);
-                    const duplicateName = (nameCounts.get(normalizeSearchText(template.name)) ?? 0) > 1;
-                    const isPinned = pinned.has(template.id);
-                    return (
-                      <article key={template.id} className="request-template-card catalog-card cloud-surface">
-                        <CatalogCardCanopy code={template.code} statusLabel={label}>
-                          <div className="request-picker-sheet" aria-hidden="true">
-                            <span><Icon size={14} /></span>
-                            <i /><i /><i />
-                          </div>
-                        </CatalogCardCanopy>
-                        <h3 className="request-template-title" title={template.name}>{template.name}</h3>
-                        {duplicateName && (
-                          <div className="request-template-disambig">
-                            <span>
-                              {template.targetUnitName || 'Toàn tổ chức'}
-                              {template.approvalPath?.length ? ' · ' + template.approvalPath.join(' → ') : ''}
-                            </span>
-                          </div>
-                        )}
-                        {template.description && <p className="request-template-description" title={template.description}>{template.description}</p>}
-                        <div className="request-template-facts">
-                          <span>{template.fieldCount ?? template.fields.length} trường thông tin</span>
-                        </div>
-                        <div className="request-template-card-footer">
-                          <button
-                            className="button request-template-choose"
-                            type="button"
-                            aria-label={'Tạo yêu cầu từ mẫu ' + template.name}
-                            onClick={() => onChoose(template)}
-                          >
-                            Tạo yêu cầu <TbArrowRight size={17} aria-hidden="true" />
-                          </button>
-                        </div>
-                        <button
-                          className="pin-action"
-                          type="button"
-                          aria-label={(isPinned ? 'Bỏ ghim ' : 'Ghim ') + template.name}
-                          aria-pressed={isPinned}
-                          disabled={!!pinning || !rank.has(template.id)}
-                          onClick={() => pin(template.id)}
-                        >
-                          {isPinned ? <TbPinnedFilled size={17} aria-hidden="true" /> : <TbPin size={17} aria-hidden="true" />}
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="panel cloud-surface">
-                  <Empty
-                    title={hasFilters ? 'Không tìm thấy biểu mẫu' : 'Chưa có mẫu đơn sẵn dùng'}
-                    description={
-                      hasFilters
-                        ? 'Thử từ khóa khác.'
-                        : 'Mẫu đã ban hành và có quy trình hoạt động sẽ xuất hiện ở đây.'
-                    }
-                    action={
-                      hasFilters ? (
-                        <button
-                          type="button"
-                          className="button"
-                          onClick={() => changeSearch('')}
-                        >
-                          Xóa từ khóa
-                        </button>
-                      ) : (
-                        canCreateForm && (
-                          <Link className="button primary" href="/forms/new">
-                            Tạo mẫu đơn mới
-                          </Link>
-                        )
-                      )
-                    }
-                  />
-                </div>
-              )}
+              {renderMatchingTemplates()}
               <Pagination
                 totalPages={totalPages}
                 currentPage={currentPage}

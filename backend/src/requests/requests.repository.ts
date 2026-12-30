@@ -653,16 +653,19 @@ export class RequestsRepository {
               .filter((g) => g.scopeType === 'ORGANIZATIONAL_UNIT')
               .map((g) => g.employeeAssignment.organizationalUnitId),
           );
-          const children = new Map<string, string[]>();
-          for (const { id, parentId } of units)
-            if (parentId) {
-              const group = children.get(parentId) ?? [];
-              group.push(id);
-              children.set(parentId, group);
-            }
-          for (const id of allowed)
-            for (const child of children.get(id) ?? []) allowed.add(child);
-          const inScope = { in: [...allowed] };
+          const includeDescendants = () => {
+            const children = new Map<string, string[]>();
+            for (const { id, parentId } of units)
+              if (parentId) {
+                const group = children.get(parentId) ?? [];
+                group.push(id);
+                children.set(parentId, group);
+              }
+            for (const id of allowed)
+              for (const child of children.get(id) ?? []) allowed.add(child);
+            return { in: [...allowed] };
+          };
+          const inScope = includeDescendants();
           const template = { targetOrganizationalUnitId: inScope };
           where.OR = [
             { request: { requester: { organizationalUnitId: inScope } } },
@@ -1295,10 +1298,10 @@ export class RequestsRepository {
 
         const template = await lockFormTemplate(tx, input.formTemplateId);
         // A stable ID lets the client recover a successful submit after an interrupted response.
-        if (input.requestId) {
+        const replaySubmission = async (requestId: string) => {
           const existing = await tx.request.findFirst({
             where: {
-              id: input.requestId,
+              id: requestId,
               requesterAssignmentId: actorAssignmentId,
             },
           });
@@ -1333,6 +1336,10 @@ export class RequestsRepository {
             }
             return { kind: 'submission_conflict' } as const;
           }
+        };
+        if (input.requestId) {
+          const replay = await replaySubmission(input.requestId);
+          if (replay) return replay;
         }
 
         const templateError = await this.submissionTemplateError(

@@ -180,12 +180,14 @@ export async function loadWorkflowDirectory(path: string, signal: AbortSignal): 
     includePeople ? read<{ id: string; email: string }>('employees') : [],
   ]);
   const emailById=new Map(employees.map(person=>[person.id,person.email]));
+  const memberAssignments = (unit: Chart) =>
+    unit.members.flatMap((member) => member.assignments.map((assignment) => ({
+    id: assignment.id, employeeCode: member.employeeCode, email:emailById.get(member.employeeId), isPrimary: assignment.isPrimary, name: member.fullName, full_name: member.fullName,
+    position_name: assignment.position.name, unit_name: unit.name,
+  })));
   const flatten = (units: Chart[]): WorkflowDirectory['assignments'] =>
     units.flatMap((unit) => [
-      ...unit.members.flatMap((member) => member.assignments.map((assignment) => ({
-        id: assignment.id, employeeCode: member.employeeCode, email:emailById.get(member.employeeId), isPrimary: assignment.isPrimary, name: member.fullName, full_name: member.fullName,
-        position_name: assignment.position.name, unit_name: unit.name,
-      }))),
+      ...memberAssignments(unit),
       ...flatten(unit.children),
     ]);
   return {

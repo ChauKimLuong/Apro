@@ -1,6 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+async function readBody(req: NextRequest) {
+  let body: Uint8Array | undefined;
+  if (!['GET', 'HEAD'].includes(req.method) && req.body) {
+    const reader = req.body.getReader(),
+      chunks: Uint8Array[] = [],
+      limit = 11 * 1024 * 1024;
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        return NextResponse.json(
+          { message: 'Nội dung vượt giới hạn cho phép.' },
+          { status: 413 },
+        );
+      }
+      chunks.push(value);
+    }
+    body = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  }
+  return body;
+}
 async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
   if (path.some((segment) => segment === '.' || segment === '..')) {
@@ -17,32 +46,8 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
     if (v) headers.set(h, v);
   }
   try {
-    let body: Uint8Array | undefined;
-    if (!['GET', 'HEAD'].includes(req.method) && req.body) {
-      const reader = req.body.getReader(),
-        chunks: Uint8Array[] = [],
-        limit = 11 * 1024 * 1024;
-      let total = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > limit) {
-          await reader.cancel();
-          return NextResponse.json(
-            { message: 'Nội dung vượt giới hạn cho phép.' },
-            { status: 413 },
-          );
-        }
-        chunks.push(value);
-      }
-      body = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) {
-        body.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-    }
+    const body = await readBody(req);
+    if (body instanceof NextResponse) return body;
     const upstream = await fetch(url, {
       method: req.method,
       headers,
