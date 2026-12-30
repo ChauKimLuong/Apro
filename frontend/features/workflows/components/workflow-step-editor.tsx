@@ -286,6 +286,71 @@ export function WorkflowStepEditor({
                       conditions: s.when!.conditions.map((v, j) => (i === j ? next : v)),
                     },
                   });
+              const renderConditionInput = () => {
+                if (r.operator === 'IN') {
+                  return (
+                    <textarea
+                      rows={2}
+                      value={Array.isArray(r.value) ? r.value.join('\n') : ''}
+                      onChange={(e) => patch({ ...r, value: e.target.value.split('\n') })}
+                    />
+                  );
+                }
+                if (field?.type === 'CHECKBOX') {
+                  return (
+                    <select
+                      value={String(r.value)}
+                      onChange={(e) => patch({ ...r, value: e.target.value === 'true' })}
+                    >
+                      <option value="true">Đã xác nhận</option>
+                      <option value="false">Chưa xác nhận</option>
+                    </select>
+                  );
+                }
+                if (field?.type === 'SELECT') {
+                  return (
+                    <select
+                      value={inputValue}
+                      onChange={(e) => patch({ ...r, value: e.target.value })}
+                    >
+                      {field.options.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  );
+                }
+                if (isMoneyField(field)) {
+                  return (
+                    <MoneyInput
+                      value={inputValue}
+                      placeholder="Ví dụ: 20.000.000"
+                      onValueChange={(value) => patch({ ...r, value })}
+                    />
+                  );
+                }
+                return (
+                  <input
+                    type={
+                      field?.type === 'NUMBER'
+                        ? 'number'
+                        : field?.type === 'DATE'
+                          ? 'date'
+                          : 'text'
+                    }
+                    step="any"
+                    value={inputValue}
+                    onChange={(e) =>
+                      patch({
+                        ...r,
+                        value:
+                          field?.type === 'NUMBER' && e.target.value !== ''
+                            ? Number(e.target.value)
+                            : e.target.value,
+                      })
+                    }
+                  />
+                );
+              };
               return (
                 <div className="workflow-condition-row" key={i}>
                   <label className="field-label">
@@ -330,57 +395,7 @@ export function WorkflowStepEditor({
                   {!['IS_EMPTY', 'IS_NOT_EMPTY'].includes(r.operator) && (
                     <label className="field-label">
                       {r.operator === 'IN' ? 'Giá trị (mỗi dòng một mục)' : 'Giá trị'}
-                      {r.operator === 'IN' ? (
-                        <textarea
-                          rows={2}
-                          value={Array.isArray(r.value) ? r.value.join('\n') : ''}
-                          onChange={(e) => patch({ ...r, value: e.target.value.split('\n') })}
-                        />
-                      ) : field?.type === 'CHECKBOX' ? (
-                        <select
-                          value={String(r.value)}
-                          onChange={(e) => patch({ ...r, value: e.target.value === 'true' })}
-                        >
-                          <option value="true">Đã xác nhận</option>
-                          <option value="false">Chưa xác nhận</option>
-                        </select>
-                      ) : field?.type === 'SELECT' ? (
-                        <select
-                          value={inputValue}
-                          onChange={(e) => patch({ ...r, value: e.target.value })}
-                        >
-                          {field.options.map((o) => (
-                            <option key={o}>{o}</option>
-                          ))}
-                        </select>
-                      ) : isMoneyField(field) ? (
-                        <MoneyInput
-                          value={inputValue}
-                          placeholder="Ví dụ: 20.000.000"
-                          onValueChange={(value) => patch({ ...r, value })}
-                        />
-                      ) : (
-                        <input
-                          type={
-                            field?.type === 'NUMBER'
-                              ? 'number'
-                              : field?.type === 'DATE'
-                                ? 'date'
-                                : 'text'
-                          }
-                          step="any"
-                          value={inputValue}
-                          onChange={(e) =>
-                            patch({
-                              ...r,
-                              value:
-                                field?.type === 'NUMBER' && e.target.value !== ''
-                                  ? Number(e.target.value)
-                                  : e.target.value,
-                            })
-                          }
-                        />
-                      )}
+                      {renderConditionInput()}
                     </label>
                   )}
                   <button

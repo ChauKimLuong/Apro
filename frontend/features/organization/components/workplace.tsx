@@ -75,10 +75,11 @@ function formatWeekday(day: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+const compareIds = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function sameList(a: string[], b: string[]) {
   if (a.length !== b.length) return false;
-  const sortedA = [...a].sort();
-  const sortedB = [...b].sort();
+  const sortedA = [...a].sort(compareIds);
+  const sortedB = [...b].sort(compareIds);
   return sortedA.every((value, index) => value === sortedB[index]);
 }
 
@@ -448,6 +449,98 @@ function StoragePanel({
     }, 'Đã lưu chính sách lưu trữ.');
   }
 
+  const renderStorageUsage = () => {
+    if (usage.initialLoading) {
+      return (
+        <Loading />
+      );
+    }
+    return (
+      usage.data && (
+        <div
+          className="workplace-usage-scroll"
+          role="region"
+          aria-labelledby="workplace-usage-title"
+          aria-busy={usage.loading}
+          tabIndex={0}
+        >
+          <table aria-labelledby="workplace-usage-title">
+            <thead>
+              <tr>
+                <th scope="col">Đơn vị</th>
+                <th scope="col">{limit ? 'Đã dùng / hạn mức' : 'Đã dùng'}</th>
+                <th scope="col">Số tệp</th>
+                <th scope="col">Rà soát</th>
+                <th scope="col">Tiết kiệm</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredUnits.map((unit) => {
+                const ratio = limit ? unit.bytes / limit : 0;
+                const percent = Math.min(100, Math.round(ratio * 100));
+                const status =
+                  ratio > 1
+                    ? 'Vượt mức'
+                    : ratio === 1
+                      ? 'Đã đầy'
+                      : ratio >= 0.8
+                        ? 'Gần đầy'
+                        : '';
+                const tone = ratio >= 1 ? 'full' : ratio >= 0.8 ? 'warn' : 'ok';
+                return (
+                  <tr key={unit.id}>
+                    <th scope="row">{unit.name}</th>
+                    <td>
+                      <div className="workplace-usage-cell">
+                        <div className="workplace-usage-numbers">
+                          <span>
+                            <strong>{fileSize(unit.bytes)}</strong>
+                            {limit > 0 && (
+                              <span className="helper"> / {fileSize(limit)}</span>
+                            )}
+                          </span>
+                          {status && (
+                            <span className="workplace-quota-status" data-tone={tone}>
+                              {status}
+                            </span>
+                          )}
+                        </div>
+                        {limit > 0 && (
+                          <div className="workplace-progress" aria-hidden="true">
+                            <span data-tone={tone} style={{ width: `${percent}%` }} />
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td>{numberFormat.format(unit.files)}</td>
+                    <td>
+                      {unit.review > 0 ? (
+                        <span className="workplace-review-badge">
+                          {numberFormat.format(unit.review)}
+                        </span>
+                      ) : (
+                        <span className="helper">0</span>
+                      )}
+                    </td>
+                    <td>{fileSize(unit.savedBytes ?? 0)}</td>
+                  </tr>
+                );
+              })}
+              {filteredUnits.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="workplace-table-empty">
+                    {usage.data.length === 0
+                      ? 'Chưa có đơn vị.'
+                      : 'Không tìm thấy đơn vị phù hợp.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )
+    );
+  };
   return (
     <div className="workplace-storage-shell">
       <div className="workplace-metrics" aria-label="Tổng quan lưu trữ">
@@ -601,93 +694,7 @@ function StoragePanel({
           </div>
 
           <ErrorBox message={usage.error} />
-          {usage.initialLoading ? (
-            <Loading />
-          ) : (
-            usage.data && (
-              <div
-                className="workplace-usage-scroll"
-                role="region"
-                aria-labelledby="workplace-usage-title"
-                aria-busy={usage.loading}
-                tabIndex={0}
-              >
-                <table aria-labelledby="workplace-usage-title">
-                  <thead>
-                    <tr>
-                      <th scope="col">Đơn vị</th>
-                      <th scope="col">{limit ? 'Đã dùng / hạn mức' : 'Đã dùng'}</th>
-                      <th scope="col">Số tệp</th>
-                      <th scope="col">Rà soát</th>
-                      <th scope="col">Tiết kiệm</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredUnits.map((unit) => {
-                      const ratio = limit ? unit.bytes / limit : 0;
-                      const percent = Math.min(100, Math.round(ratio * 100));
-                      const status =
-                        ratio > 1
-                          ? 'Vượt mức'
-                          : ratio === 1
-                            ? 'Đã đầy'
-                            : ratio >= 0.8
-                              ? 'Gần đầy'
-                              : '';
-                      const tone = ratio >= 1 ? 'full' : ratio >= 0.8 ? 'warn' : 'ok';
-                      return (
-                        <tr key={unit.id}>
-                          <th scope="row">{unit.name}</th>
-                          <td>
-                            <div className="workplace-usage-cell">
-                              <div className="workplace-usage-numbers">
-                                <span>
-                                  <strong>{fileSize(unit.bytes)}</strong>
-                                  {limit > 0 && (
-                                    <span className="helper"> / {fileSize(limit)}</span>
-                                  )}
-                                </span>
-                                {status && (
-                                  <span className="workplace-quota-status" data-tone={tone}>
-                                    {status}
-                                  </span>
-                                )}
-                              </div>
-                              {limit > 0 && (
-                                <div className="workplace-progress" aria-hidden="true">
-                                  <span data-tone={tone} style={{ width: `${percent}%` }} />
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                          <td>{numberFormat.format(unit.files)}</td>
-                          <td>
-                            {unit.review > 0 ? (
-                              <span className="workplace-review-badge">
-                                {numberFormat.format(unit.review)}
-                              </span>
-                            ) : (
-                              <span className="helper">0</span>
-                            )}
-                          </td>
-                          <td>{fileSize(unit.savedBytes ?? 0)}</td>
-                        </tr>
-                      );
-                    })}
-                    {filteredUnits.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="workplace-table-empty">
-                          {usage.data.length === 0
-                            ? 'Chưa có đơn vị.'
-                            : 'Không tìm thấy đơn vị phù hợp.'}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )
-          )}
+          {renderStorageUsage()}
         </div>
       </section>
     </div>

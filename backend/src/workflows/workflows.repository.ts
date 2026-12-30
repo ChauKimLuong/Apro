@@ -240,7 +240,7 @@ export class WorkflowsRepository {
     return this.database.$transaction(
       async (tx) => {
         let duplicate = false;
-        if (preview) {
+        const selectPreview = async () => {
           const units = await this.authorization.listAssignmentUnitAncestors(
             actor,
             tx,
@@ -288,6 +288,10 @@ export class WorkflowsRepository {
             select: { id: true },
           }));
           id = flow.id;
+        };
+        if (preview) {
+          const denied = await selectPreview();
+          if (denied) return denied;
         }
         const workflow = await tx.workflow.findUnique({
           where: { id },
@@ -299,7 +303,7 @@ export class WorkflowsRepository {
         if (!workflow) return { kind: 'not-found' } as const;
         const unit =
           workflow.templateRevision.template.targetOrganizationalUnitId;
-        if (!preview)
+        const validatePermissions = async () => {
           for (const permission of [
             'WORKFLOW_VIEW',
             'WORKFLOW_UPDATE',
@@ -316,6 +320,11 @@ export class WorkflowsRepository {
             )
               return { kind: 'forbidden' } as const;
           }
+        };
+        if (!preview) {
+          const denied = await validatePermissions();
+          if (denied) return denied;
+        }
         const at = new Date();
         const requester = await tx.employeeAssignment.findFirst({
           where: {
@@ -337,18 +346,16 @@ export class WorkflowsRepository {
             await policy(tx),
           );
         const fields = workflowConditionFields(workflow.templateRevision);
-        const steps = [];
-        for (const step of workflow.steps) {
+        const simulateStep = async (step: (typeof workflow.steps)[number]) => {
           if (isConditionalFirstStep(step)) {
-            steps.push({
+            return {
               id: step.id,
               name: step.name,
               error:
                 'Bước đầu tiên phải luôn chạy. Vui lòng bỏ điều kiện ở bước này.',
               assignees: [],
               condition: { matched: false, conditions: [] },
-            });
-            continue;
+            };
           }
           // Only disclose missing field keys for the sender's preview, never rule values.
           const parsed =
@@ -401,7 +408,7 @@ export class WorkflowsRepository {
               name: preview ? u.fullName : u.fullName + ' · ' + u.employeeCode,
             }));
           }
-          steps.push({
+          return {
             id: step.id,
             name: step.name,
             error,
@@ -411,8 +418,10 @@ export class WorkflowsRepository {
               conditions: [],
               ...(missing.length && !matched ? { missing } : {}),
             },
-          });
-        }
+          };
+        };
+        const steps = [];
+        for (const step of workflow.steps) steps.push(await simulateStep(step));
         return {
           kind: 'found',
           data: {

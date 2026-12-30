@@ -71,29 +71,30 @@ export class CommentsController {
         },
       },
     });
-    if (row && (await this.auth.isActiveAssignmentForUser(user, actor, tx))) {
-      if (row.requesterAssignmentId === actor) return actor;
-      const unit = row.requester.organizationalUnitId;
-      for (const run of row.stepRuns) {
-        for (const task of run.tasks) {
-          if (task.delegation) {
-            if (
-              task.delegation.delegateId === actor &&
-              (task.actorAssignmentId === actor ||
-                (await mayActForOwner(tx, this.auth, task.delegation, unit)))
-            )
-              return actor;
-          } else if (
-            await this.auth.hasPermissionForUnit(
-              user,
-              actor,
-              'REQUEST_APPROVE',
-              unit,
-              tx,
-            )
+    if (!row || !(await this.auth.isActiveAssignmentForUser(user, actor, tx))) {
+      throw new NotFoundException('Không tìm thấy cuộc trao đổi cho đơn này.');
+    }
+    if (row.requesterAssignmentId === actor) return actor;
+    const unit = row.requester.organizationalUnitId;
+    for (const run of row.stepRuns) {
+      for (const task of run.tasks) {
+        if (task.delegation) {
+          if (
+            task.delegation.delegateId === actor &&
+            (task.actorAssignmentId === actor ||
+              (await mayActForOwner(tx, this.auth, task.delegation, unit)))
           )
             return actor;
-        }
+        } else if (
+          await this.auth.hasPermissionForUnit(
+            user,
+            actor,
+            'REQUEST_APPROVE',
+            unit,
+            tx,
+          )
+        )
+          return actor;
       }
     }
     throw new NotFoundException('Không tìm thấy cuộc trao đổi cho đơn này.');

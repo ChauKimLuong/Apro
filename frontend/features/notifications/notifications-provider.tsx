@@ -47,13 +47,38 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
     let inFlight = false;
     let trailing = false;
     let lastStarted = 0;
-    const load = async (force = false) => {
+    const notifyUnread = async (fresh: NotificationItem[]) => {
+      const { noticeSettings: prefs } = await api<{ noticeSettings: { types: string[]; desktop: boolean } | null }>('profile')
+        .catch(() => ({ noticeSettings: { desktop: false, types: [] as string[] } }));
       if (lifecycle.signal.aborted) return;
+      const selected = fresh.filter(item => prefs ? prefs.types.includes(item.type) : item.type === 'APPROVAL_REQUIRED');
+      if (selected.length) setQueue(previous => [...previous, ...selected]);
+      if (prefs?.desktop && selected.length) showDesktopNotice(selected.length);
+    };
+    const syncChangedRequests = (data: Inbox['data'], known: Set<string>) => {
+      const changedIds = new Set(data.flatMap(item =>
+        item.requestId && !known.has(item.id + item.createdAt) ? [item.requestId] : [],
+      ));
+      if (changedIds.size) {
+        window.dispatchEvent(new CustomEvent('apro:requests-changed', { detail: changedIds }));
+      }
+    };
+    const canStartLoad = (force: boolean) => {
+      if (lifecycle.signal.aborted) return false;
       if (inFlight) {
         trailing ||= force;
-        return;
+        return false;
       }
-      if (!force && (document.visibilityState !== 'visible' || Date.now() - lastStarted < 250)) return;
+      return force || (document.visibilityState === 'visible' && Date.now() - lastStarted >= 250);
+    };
+    const showDesktopNotice = (count: number) => {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      try {
+        new Notification('Apro', { body: 'Bạn có ' + count + ' thông báo mới.', tag: 'apro' });
+      } catch {}
+    };
+    const load = async (force = false) => {
+      if (!canStartLoad(force)) return;
       inFlight = true;
       lastStarted = Date.now();
       try {
@@ -73,21 +98,11 @@ export function NotificationsProvider({ children, seen }: { children: ReactNode;
         const known = seen.get(assignment);
         // Sync open requests independently of read state and toast preferences.
         if (known) {
-          const changedIds = new Set(result.data.flatMap(item =>
-            item.requestId && !known.has(item.id + item.createdAt) ? [item.requestId] : [],
-          ));
-          if (changedIds.size) {
-            window.dispatchEvent(new CustomEvent('apro:requests-changed', { detail: changedIds }));
-          }
-        }
-        const fresh = known ? items.filter(item=>!item.read_at&&!known.has(item.id+item.created_at)&&item.request_id).reverse():[];
-        if(fresh.length){
-          const {noticeSettings:p}=await api<{noticeSettings:{types:string[],desktop:boolean}|null}>('profile').catch(()=>({noticeSettings:{desktop:false,types:[] as string[]}}));
-          if(lifecycle.signal.aborted)return;
-          const selected=fresh.filter(item=>p?p.types.includes(item.type):item.type==='APPROVAL_REQUIRED');
-          if(selected.length)setQueue(previous=>[...previous,...selected]);
-          if(p?.desktop&&selected.length&&'Notification' in window&&Notification.permission==='granted'){
-            try{new Notification('Apro',{body:'Bạn có '+selected.length+' thông báo mới.',tag:'apro'})}catch{}
+          syncChangedRequests(result.data, known);
+          const fresh = items.filter(item => !item.read_at && !known.has(item.id + item.created_at) && item.request_id).reverse();
+          if (fresh.length) {
+            await notifyUnread(fresh);
+            if (lifecycle.signal.aborted) return;
           }
         }
         const ids = known ?? new Set<string>();

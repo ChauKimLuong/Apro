@@ -90,24 +90,32 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
         setMessage('');
         input.current?.focus();
       } else if (result.status === 'needs_clarification') {
-        const previousMessage = clarification
-          ? clarification.previousMessage + '\n' + trimmed
-          : trimmed;
-        if (previousMessage.length > messageLimit) {
-          setClarification(null);
-          setMessage(previousMessage);
-          setFeedback('Hãy rút gọn phần mô tả để AI có thể xử lý yêu cầu.');
-        } else {
-          setClarification({ previousMessage, question: result.message });
-          setMessage('');
-        }
-        input.current?.focus();
+        const showClarification = () => {
+          const previousMessage = clarification
+            ? clarification.previousMessage + '\n' + trimmed
+            : trimmed;
+          if (previousMessage.length > messageLimit) {
+            setClarification(null);
+            setMessage(previousMessage);
+            setFeedback('Hãy rút gọn phần mô tả để AI có thể xử lý yêu cầu.');
+          } else {
+            setClarification({ previousMessage, question: result.message });
+            setMessage('');
+          }
+          input.current?.focus();
+        };
+        showClarification();
       } else {
         setFeedback(result.message);
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setFeedback(limited(error) ? '' : error instanceof ApiError ? error.message : 'Không nhận được phản hồi từ AI. Vui lòng thử lại.');
+        const errorFeedback = () => {
+          if (limited(error)) return '';
+          if (error instanceof ApiError) return error.message;
+          return 'Không nhận được phản hồi từ AI. Vui lòng thử lại.';
+        };
+        setFeedback(errorFeedback());
       }
     } finally {
       if (request.current === controller) {
@@ -117,6 +125,12 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
     }
   }
 
+  const actionCaption = () => {
+    if (pending) return 'Đang xử lý…';
+    if (clarification) return 'Gửi bổ sung';
+    if (revision) return 'Gửi yêu cầu sửa';
+    return 'Tạo bản nháp';
+  };
   return (
     <Modal title={revision ? 'Chỉnh mẫu bằng AI' : 'Tạo mẫu bằng AI'} onClose={onClose}>
       <div className="studio-ai-dialog">
@@ -187,7 +201,7 @@ export function AiFormDraftDialog({ currentDraft, onApply, onClose }: {
             disabled={pending || seconds > 0 || !trimmed || tooLong || Boolean(problem)}
           >
             <TbSparkles size={17} aria-hidden="true" />
-            {pending ? 'Đang xử lý…' : clarification ? 'Gửi bổ sung' : revision ? 'Gửi yêu cầu sửa' : 'Tạo bản nháp'}
+            {actionCaption()}
           </button>
           {proposal && (
             <button

@@ -36,6 +36,14 @@ export function RequestTable({
       />
     );
   const detailHref = (id: string) => requestHref(id, source, { returnTo });
+  const progressLabel = (r: (typeof items)[number]) => {
+    if (r.blocked) return 'Chưa thể bắt đầu';
+    if (r.status==='DRAFT') return 'Chưa gửi';
+    if (r.status==='RETURNED') return 'Bổ sung hồ sơ';
+    if (r.status==='PENDING') return 'Đang xử lý';
+    if (r.decidedAt) return 'Hoàn tất ' + fmtDate(r.decidedAt,true);
+    return 'Đã kết thúc';
+  };
   return (
     <>
       <div className="table-scroll request-table">
@@ -98,7 +106,7 @@ export function RequestTable({
                 </td>
                 {!compact &&
                   (showApprover ? (
-                    <td>{r.currentStep || (r.blocked ? 'Chưa thể bắt đầu' : r.status==='DRAFT'?'Chưa gửi':r.status==='RETURNED'?'Bổ sung hồ sơ':r.status==='PENDING'?'Đang xử lý':r.decidedAt ? 'Hoàn tất ' + fmtDate(r.decidedAt,true) : 'Đã kết thúc')}</td>
+                    <td>{r.currentStep || (progressLabel(r))}</td>
                   ) : (
                     <td>
                       <div className="person-cell">

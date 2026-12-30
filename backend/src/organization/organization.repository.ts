@@ -137,9 +137,9 @@ export class OrganizationRepository {
           const parentChanged = nextParentId !== current.parentId;
           const typeChanged = nextType !== current.type;
 
-          if (nextParentId && (parentChanged || typeChanged)) {
+          const validateParent = async (parentId: string) => {
             const parent = await tx.organizationalUnit.findUnique({
-              where: { id: nextParentId },
+              where: { id: parentId },
               select: { id: true, parentId: true, type: true, status: true },
             });
             if (!parent) return { kind: 'invalid-parent' } as const;
@@ -164,45 +164,59 @@ export class OrganizationRepository {
             if (unitLevels[parent.type] >= unitLevels[nextType]) {
               return { kind: 'parent-type-conflict', type: nextType } as const;
             }
+          };
+          if (nextParentId && (parentChanged || typeChanged)) {
+            const error = await validateParent(nextParentId);
+            if (error) return error;
           }
 
-          if (typeChanged) {
-            if (nextType !== 'COMPANY' && current.type === 'COMPANY') {
-              const executive = await tx.position.findFirst({
-                where: {
-                  type: 'EXECUTIVE',
-                  OR: [
-                    { organizationalUnitId: id },
-                    {
-                      assignments: {
-                        some: {
-                          organizationalUnitId: id,
-                          OR: [
-                            { endedAt: null },
-                            { endedAt: { gt: new Date() } },
-                          ],
+          const validateUnitType = async () => {
+            if (typeChanged) {
+              if (nextType !== 'COMPANY' && current.type === 'COMPANY') {
+                const executive = await tx.position.findFirst({
+                  where: {
+                    type: 'EXECUTIVE',
+                    OR: [
+                      { organizationalUnitId: id },
+                      {
+                        assignments: {
+                          some: {
+                            organizationalUnitId: id,
+                            OR: [
+                              { endedAt: null },
+                              { endedAt: { gt: new Date() } },
+                            ],
+                          },
                         },
                       },
-                    },
-                  ],
+                    ],
+                  },
+                  select: { id: true },
+                });
+                if (executive) return { kind: 'executive-unit' } as const;
+              }
+              const invalidChildTypes = (
+                Object.keys(unitLevels) as OrganizationalUnitType[]
+              ).filter(
+                (childType) => unitLevels[childType] <= unitLevels[nextType],
+              );
+              const child = await tx.organizationalUnit.findFirst({
+                where: {
+                  parentId: current.id,
+                  type: { in: invalidChildTypes },
                 },
-                select: { id: true },
+                orderBy: [{ type: 'asc' }, { id: 'asc' }],
+                select: { type: true },
               });
-              if (executive) return { kind: 'executive-unit' } as const;
+              if (child)
+                return {
+                  kind: 'child-type-conflict',
+                  type: child.type,
+                } as const;
             }
-            const invalidChildTypes = (
-              Object.keys(unitLevels) as OrganizationalUnitType[]
-            ).filter(
-              (childType) => unitLevels[childType] <= unitLevels[nextType],
-            );
-            const child = await tx.organizationalUnit.findFirst({
-              where: { parentId: current.id, type: { in: invalidChildTypes } },
-              orderBy: [{ type: 'asc' }, { id: 'asc' }],
-              select: { type: true },
-            });
-            if (child)
-              return { kind: 'child-type-conflict', type: child.type } as const;
-          }
+          };
+          const validateUnitTypeError = await validateUnitType();
+          if (validateUnitTypeError) return validateUnitTypeError;
 
           const unit = await tx.organizationalUnit.update({
             where: { id: current.id },
@@ -394,34 +408,38 @@ export class OrganizationRepository {
                 ? current.organizationalUnitId
                 : (organizationalUnitId?.toLowerCase() ?? null),
           };
-          if (
-            scope.type !== current.type ||
-            scope.organizationalUnitId !== current.organizationalUnitId
-          ) {
-            if (!(await validPositionScope(tx, scope)))
-              return { kind: 'invalid-scope' } as const;
-            if (scope.organizationalUnitId || scope.type === 'EXECUTIVE') {
-              const incompatible = await tx.employeeAssignment.findFirst({
-                where: {
-                  positionId: id,
-                  OR: [{ endedAt: null }, { endedAt: { gt: new Date() } }],
-                  ...(scope.organizationalUnitId
-                    ? {
-                        organizationalUnitId: {
-                          not: scope.organizationalUnitId,
-                        },
-                      }
-                    : {
-                        organizationalUnit: {
-                          type: { not: 'COMPANY' as const },
-                        },
-                      }),
-                },
-                select: { id: true },
-              });
-              if (incompatible) return { kind: 'scope-in-use' } as const;
+          const validatePositionScope = async () => {
+            if (
+              scope.type !== current.type ||
+              scope.organizationalUnitId !== current.organizationalUnitId
+            ) {
+              if (!(await validPositionScope(tx, scope)))
+                return { kind: 'invalid-scope' } as const;
+              if (scope.organizationalUnitId || scope.type === 'EXECUTIVE') {
+                const incompatible = await tx.employeeAssignment.findFirst({
+                  where: {
+                    positionId: id,
+                    OR: [{ endedAt: null }, { endedAt: { gt: new Date() } }],
+                    ...(scope.organizationalUnitId
+                      ? {
+                          organizationalUnitId: {
+                            not: scope.organizationalUnitId,
+                          },
+                        }
+                      : {
+                          organizationalUnit: {
+                            type: { not: 'COMPANY' as const },
+                          },
+                        }),
+                  },
+                  select: { id: true },
+                });
+                if (incompatible) return { kind: 'scope-in-use' } as const;
+              }
             }
-          }
+          };
+          const validatePositionScopeError = await validatePositionScope();
+          if (validatePositionScopeError) return validatePositionScopeError;
 
           if (type === 'STAFF' && current.type !== 'STAFF') {
             const now = new Date();

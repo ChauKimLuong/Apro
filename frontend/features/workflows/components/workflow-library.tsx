@@ -101,6 +101,124 @@ export function WorkflowLibrary({
       giữ phiên bản đã gửi.
     </HelpPopover>
   );
+  const renderVersions = (versions: (typeof rows)[number]) => {
+    const item = versions.find(v=>v.status==='ACTIVE') ?? versions.find(v=>v.status==='DRAFT') ?? versions[0];
+    const drafts = versions.filter(v=>v.status==='DRAFT' && v.id!==item.id);
+    const steps = (item.published_definition || item.draft_definition)?.steps ?? [];
+    const available = ['ACTIVE', 'INACTIVE'].includes(item.form_status);
+    const receiving = item.status === 'ACTIVE' && item.form_status !== 'INACTIVE';
+    const displayStatus = receiving
+      ? 'ACTIVE'
+      : item.form_status === 'INACTIVE' || item.published_version
+        ? 'INACTIVE'
+        : 'DRAFT';
+    const describeReceiving = () => {
+      if (item.form_status === 'INACTIVE') return 'Biểu mẫu ngừng hoạt động';
+      if (receiving) return 'Đang nhận đơn';
+      if (item.published_version) return 'Đã ngừng nhận đơn';
+      return 'Chưa ban hành';
+    };
+    const receivingLabel = describeReceiving();
+    return (
+      <article className="workflow-catalog-card catalog-card cloud-surface" key={item.id}>
+        <CatalogCardCanopy
+          code={item.code}
+          version={undefined}
+          status={displayStatus}
+          statusLabel={receivingLabel}
+        >
+          <div className="workflow-catalog-flow" aria-hidden="true">
+            <span><TbFileDescription size={15} /></span>
+            <i />
+            <span><TbGitBranch size={15} /></span>
+            <i />
+            <span><TbCircleCheck size={15} /></span>
+          </div>
+        </CatalogCardCanopy>
+        <h2 tabIndex={0} title={item.name}>{item.name}</h2>
+        <p className="workflow-catalog-facts">
+          Mẫu v{item.template_version} · {item.status==='DRAFT'?'Bản nháp':'Quy trình v'+item.published_version} · {steps.length} bước{steps.some(s=>s.when) && ` · ${steps.filter(s=>s.when).length} bước có điều kiện`}
+        </p>
+        {steps.length ? (
+          <WorkflowStepStrip steps={steps} />
+        ) : (
+          <p className="workflow-catalog-no-steps">
+            Chưa có bước phê duyệt được cấu hình.
+          </p>
+        )}
+        <div className="workflow-catalog-footer">
+        {drafts.map((draft) => (
+          <button key={draft.id} type="button" className="button workflow-catalog-draft"
+            disabled={busy} onClick={() => onOpen(draft.id)}>
+            {canEdit ? 'Sửa nháp' : 'Xem nháp'} · {draft.draft_definition?.steps.length ?? 0} bước
+          </button>
+        ))}
+          <button
+            type="button"
+            className={'button workflow-catalog-open' + (item.status === 'ACTIVE' ? ' primary' : '')}
+            disabled={busy || !available}
+            onClick={() => onOpen(item.id)}
+          >
+            {item.status === 'ACTIVE' ? 'Xem quy trình' : canEdit && item.status === 'DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
+            <TbArrowRight size={17} aria-hidden="true" />
+          </button>
+        </div>
+      </article>
+    );
+  };
+
+  const renderWorkflows = () => {
+    if (loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (error && !workflows.length) {
+      return (
+        <div className="panel cloud-surface directory-retry">
+          <button type="button" className="button" onClick={onRetry}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (rows.length) {
+      return (
+        <>
+          <div className="workflow-catalog-grid catalog-grid">
+            {rows.slice((current - 1) * 6, current * 6).map(renderVersions)}
+          </div>
+          <div className="panel cloud-surface workflow-catalog-pagination">
+            <Pagination
+              page={current}
+              pageSize={6}
+              total={rows.length}
+              onChange={(next) => onFiltersChange({ ...filters, page: next })}
+            />
+          </div>
+        </>
+      );
+    }
+    return (
+      <div className="panel cloud-surface">
+        <Empty
+          title={hasFilters ? 'Không tìm thấy quy trình' : 'Chưa có quy trình'}
+          description={
+            hasFilters
+              ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+              : 'Quy trình của biểu mẫu đã được thẩm định sẽ xuất hiện tại đây để cấu hình.'
+          }
+          action={
+            hasFilters && (
+              <button type="button" className="button" onClick={clearFilters}>
+                Xóa bộ lọc
+              </button>
+            )
+          }
+        />
+      </div>
+    );
+  };
   return (
     <section className="directory-page workspace-list workflow-library-page" aria-label="Quy trình phê duyệt">
       <PageHeader hideTitle title="Quy trình phê duyệt" />
@@ -139,111 +257,7 @@ export function WorkflowLibrary({
           {pageActions}
         </div>
       </div>
-      {loading ? (
-        <Loading />
-      ) : error && !workflows.length ? (
-        <div className="panel cloud-surface directory-retry">
-          <button type="button" className="button" onClick={onRetry}>
-            Thử lại
-          </button>
-        </div>
-      ) : rows.length ? (
-        <>
-          <div className="workflow-catalog-grid catalog-grid">
-            {rows.slice((current - 1) * 6, current * 6).map((versions) => {
-              const item = versions.find(v=>v.status==='ACTIVE') ?? versions.find(v=>v.status==='DRAFT') ?? versions[0];
-              const drafts = versions.filter(v=>v.status==='DRAFT' && v.id!==item.id);
-              const steps = (item.published_definition || item.draft_definition)?.steps ?? [];
-              const available = ['ACTIVE', 'INACTIVE'].includes(item.form_status);
-              const receiving = item.status === 'ACTIVE' && item.form_status !== 'INACTIVE';
-              const displayStatus = receiving
-                ? 'ACTIVE'
-                : item.form_status === 'INACTIVE' || item.published_version
-                  ? 'INACTIVE'
-                  : 'DRAFT';
-              const receivingLabel = item.form_status === 'INACTIVE'
-                ? 'Biểu mẫu ngừng hoạt động'
-                : receiving
-                  ? 'Đang nhận đơn'
-                  : item.published_version
-                    ? 'Đã ngừng nhận đơn'
-                    : 'Chưa ban hành';
-              return (
-                <article className="workflow-catalog-card catalog-card cloud-surface" key={item.id}>
-                  <CatalogCardCanopy
-                    code={item.code}
-                    version={undefined}
-                    status={displayStatus}
-                    statusLabel={receivingLabel}
-                  >
-                    <div className="workflow-catalog-flow" aria-hidden="true">
-                      <span><TbFileDescription size={15} /></span>
-                      <i />
-                      <span><TbGitBranch size={15} /></span>
-                      <i />
-                      <span><TbCircleCheck size={15} /></span>
-                    </div>
-                  </CatalogCardCanopy>
-                  <h2 tabIndex={0} title={item.name}>{item.name}</h2>
-                  <p className="workflow-catalog-facts">
-                    Mẫu v{item.template_version} · {item.status==='DRAFT'?'Bản nháp':'Quy trình v'+item.published_version} · {steps.length} bước{steps.some(s=>s.when) && ` · ${steps.filter(s=>s.when).length} bước có điều kiện`}
-                  </p>
-                  {steps.length ? (
-                    <WorkflowStepStrip steps={steps} />
-                  ) : (
-                    <p className="workflow-catalog-no-steps">
-                      Chưa có bước phê duyệt được cấu hình.
-                    </p>
-                  )}
-                  <div className="workflow-catalog-footer">
-                  {drafts.map((draft) => (
-                    <button key={draft.id} type="button" className="button workflow-catalog-draft"
-                      disabled={busy} onClick={() => onOpen(draft.id)}>
-                      {canEdit ? 'Sửa nháp' : 'Xem nháp'} · {draft.draft_definition?.steps.length ?? 0} bước
-                    </button>
-                  ))}
-                    <button
-                      type="button"
-                      className={'button workflow-catalog-open' + (item.status === 'ACTIVE' ? ' primary' : '')}
-                      disabled={busy || !available}
-                      onClick={() => onOpen(item.id)}
-                    >
-                      {item.status === 'ACTIVE' ? 'Xem quy trình' : canEdit && item.status === 'DRAFT' ? 'Cấu hình quy trình' : 'Xem quy trình'}
-                      <TbArrowRight size={17} aria-hidden="true" />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          <div className="panel cloud-surface workflow-catalog-pagination">
-            <Pagination
-              page={current}
-              pageSize={6}
-              total={rows.length}
-              onChange={(next) => onFiltersChange({ ...filters, page: next })}
-            />
-          </div>
-        </>
-      ) : (
-        <div className="panel cloud-surface">
-          <Empty
-            title={hasFilters ? 'Không tìm thấy quy trình' : 'Chưa có quy trình'}
-            description={
-              hasFilters
-                ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
-                : 'Quy trình của biểu mẫu đã được thẩm định sẽ xuất hiện tại đây để cấu hình.'
-            }
-            action={
-              hasFilters && (
-                <button type="button" className="button" onClick={clearFilters}>
-                  Xóa bộ lọc
-                </button>
-              )
-            }
-          />
-        </div>
-      )}
+      {renderWorkflows()}
     </section>
   );
 }

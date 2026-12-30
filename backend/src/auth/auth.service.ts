@@ -92,23 +92,7 @@ export class AuthService {
       Math.min(sessionExpiry, temporaryExpiry ?? sessionExpiry),
     );
 
-    const device =
-      (/Edg\//.test(agent)
-        ? 'Edge'
-        : /Chrome/.test(agent)
-          ? 'Chrome'
-          : /Firefox/.test(agent)
-            ? 'Firefox'
-            : /Safari/.test(agent)
-              ? 'Safari'
-              : 'Trình duyệt') +
-      (/Windows/.test(agent)
-        ? ' · Windows'
-        : /Macintosh/.test(agent)
-          ? ' · macOS'
-          : /Linux/.test(agent)
-            ? ' · Linux'
-            : '');
+    const device = browserLabel(agent) + platformLabel(agent);
     const sessionCreated = await this.authRepository.createSession(
       { tokenHash, userId: user.id, expiresAt, device },
       user.passwordHash,
@@ -296,4 +280,17 @@ function validateNewPasswordLength(password: string): void {
       message: 'Mật khẩu mới không được vượt quá 72 byte',
     });
   }
+}
+function browserLabel(agent: string) {
+  if (/Edg\//.test(agent)) return 'Edge';
+  if (/Chrome/.test(agent)) return 'Chrome';
+  if (/Firefox/.test(agent)) return 'Firefox';
+  if (/Safari/.test(agent)) return 'Safari';
+  return 'Trình duyệt';
+}
+function platformLabel(agent: string) {
+  if (/Windows/.test(agent)) return ' · Windows';
+  if (/Macintosh/.test(agent)) return ' · macOS';
+  if (/Linux/.test(agent)) return ' · Linux';
+  return '';
 }

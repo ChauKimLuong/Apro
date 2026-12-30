@@ -423,13 +423,13 @@ export class ApprovalInboxRepository {
           return { kind: 'reject_forbidden', decision } as const;
         }
 
-        if (
+        const isReplay = () =>
           task.stepRun.round === task.stepRun.request.currentRound &&
           task.status === decision &&
           task.actorAssignmentId === actorAssignmentId &&
           task.decisionComment === comment &&
-          task.feedback === feedback
-        ) {
+          task.feedback === feedback;
+        if (isReplay()) {
           const currentStep = await this.execution.findLatestStep(
             tx,
             task.requestId,
@@ -486,30 +486,37 @@ export class ApprovalInboxRepository {
           },
         });
 
-        if (decision === 'REVISION_REQUESTED') {
-          await this.execution.requestRevision(tx, task, at);
-        } else {
-          const mode = task.stepRun.step.mode;
-          const completesWithOneDecision =
-            decision === 'APPROVED' ? mode === 'ANY' : mode === 'ALL';
-          const stepFinished =
-            completesWithOneDecision ||
-            (await tx.approvalTask.count({
-              where: { stepRunId: task.stepRunId, status: { not: decision } },
-            })) === 0;
-          if (stepFinished) {
-            if (decision === 'APPROVED') {
-              await this.execution.completeApprovedStep(tx, task.stepRunId, at);
-            } else {
-              await this.execution.completeRejectedStep(
-                tx,
-                task.stepRunId,
-                task.requestId,
-                at,
-              );
+        const advanceStep = async () => {
+          if (decision === 'REVISION_REQUESTED') {
+            await this.execution.requestRevision(tx, task, at);
+          } else {
+            const mode = task.stepRun.step.mode;
+            const completesWithOneDecision =
+              decision === 'APPROVED' ? mode === 'ANY' : mode === 'ALL';
+            const stepFinished =
+              completesWithOneDecision ||
+              (await tx.approvalTask.count({
+                where: { stepRunId: task.stepRunId, status: { not: decision } },
+              })) === 0;
+            if (stepFinished) {
+              if (decision === 'APPROVED') {
+                await this.execution.completeApprovedStep(
+                  tx,
+                  task.stepRunId,
+                  at,
+                );
+              } else {
+                await this.execution.completeRejectedStep(
+                  tx,
+                  task.stepRunId,
+                  task.requestId,
+                  at,
+                );
+              }
             }
           }
-        }
+        };
+        await advanceStep();
 
         const decided = await tx.approvalTask.findUniqueOrThrow({
           where: { id: taskId },

@@ -143,6 +143,14 @@ export function RequestLookup({ id }: { id?: string }) {
   );
 }
 
+function saveAttachment(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function LookupList() {
   const { actor } = useSession();
   const action = useAction();
@@ -262,6 +270,127 @@ function LookupList() {
   const forms = options.data?.forms ?? [];
   const units = options.data?.units ?? [];
 
+  const renderLookupResults = () => {
+    if (loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (data.error) {
+      return (
+        <div className="directory-retry">
+          <button type="button" className="button" onClick={data.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (!data.data?.items.length) {
+      return (
+        <Empty
+          title={hasFilters ? 'Không tìm thấy yêu cầu' : 'Chưa có yêu cầu đã gửi'}
+          description={
+            hasFilters
+              ? 'Thử thay đổi từ khóa, khoảng ngày hoặc xóa bộ lọc để xem lại danh sách.'
+              : 'Các yêu cầu đã gửi trong phạm vi tra cứu sẽ hiển thị tại đây.'
+          }
+          action={
+            hasFilters ? (
+              <button type="button" className="button" onClick={clearFilters}>
+                Xóa bộ lọc
+              </button>
+            ) : undefined
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <DirectoryTableScroll label="Kết quả tra cứu yêu cầu" stickyActions={false}>
+          <table className="lookup-table">
+            <thead>
+              <tr>
+                <th scope="col">Yêu cầu</th>
+                <th scope="col">Người gửi</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col">Gửi lần đầu</th>
+                <th scope="col">
+                  <span className="sr-only">Chi tiết</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.data.items.map((row) => {
+                const detailHref =
+                  route +
+                  '/' +
+                  row.id +
+                  '?' +
+                  new URLSearchParams({ returnTo: currentHref }).toString();
+                const code = requestReference(row.id);
+                const requesterName = row.requester.user.fullName;
+                const unitName = row.requester.organizationalUnit.name;
+
+                return (
+                  <tr
+                    key={row.id}
+                    onClick={(event) => {
+                      if (
+                        event.defaultPrevented ||
+                        event.ctrlKey ||
+                        event.metaKey ||
+                        window.getSelection()?.toString() ||
+                        (event.target as HTMLElement).closest('a,button,input')
+                      )
+                        return;
+                      event.currentTarget
+                        .querySelector<HTMLAnchorElement>('a.table-title')
+                        ?.click();
+                    }}
+                  >
+                    <td>
+                      <Link className="table-title" href={detailHref}>
+                        {row.templateRevision.name.toLocaleUpperCase('vi')}
+                      </Link>
+                      <span className="subtext">
+                        <span className="mono">{code}</span> · Phiên bản {row.templateVersion}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="person-cell">
+                        <Avatar name={requesterName} small />
+                        <div>
+                          <b>{requesterName}</b>
+                          <span className="subtext">{unitName}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <Badge status={displayStatus(row.status)} />
+                    </td>
+                    <td className="nowrap muted">{fmtDate(row.submittedAt, true)}</td>
+                    <td>
+                      <Link
+                        className="icon-button"
+                        href={detailHref}
+                        aria-label={`Xem ${code} - ${row.templateRevision.name}`}
+                      >
+                        <TbArrowRight size={18} aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </DirectoryTableScroll>
+        <Pagination
+          {...data.data}
+          onChange={(nextPage) => updateFilters({ page: String(nextPage) })}
+        />
+      </>
+    );
+  };
   return (
     <section className="directory-page workspace-list lookup-page" aria-label="Tra cứu yêu cầu">
       <PageHeader hideTitle title="Tra cứu yêu cầu" />
@@ -385,116 +514,7 @@ function LookupList() {
       </div>
 
       <div className="panel directory-results lookup-results" aria-busy={loading}>
-        {loading ? (
-          <Loading />
-        ) : data.error ? (
-          <div className="directory-retry">
-            <button type="button" className="button" onClick={data.reload}>
-              Thử lại
-            </button>
-          </div>
-        ) : !data.data?.items.length ? (
-          <Empty
-            title={hasFilters ? 'Không tìm thấy yêu cầu' : 'Chưa có yêu cầu đã gửi'}
-            description={
-              hasFilters
-                ? 'Thử thay đổi từ khóa, khoảng ngày hoặc xóa bộ lọc để xem lại danh sách.'
-                : 'Các yêu cầu đã gửi trong phạm vi tra cứu sẽ hiển thị tại đây.'
-            }
-            action={
-              hasFilters ? (
-                <button type="button" className="button" onClick={clearFilters}>
-                  Xóa bộ lọc
-                </button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <>
-            <DirectoryTableScroll label="Kết quả tra cứu yêu cầu" stickyActions={false}>
-              <table className="lookup-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Yêu cầu</th>
-                    <th scope="col">Người gửi</th>
-                    <th scope="col">Trạng thái</th>
-                    <th scope="col">Gửi lần đầu</th>
-                    <th scope="col">
-                      <span className="sr-only">Chi tiết</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.data.items.map((row) => {
-                    const detailHref =
-                      route +
-                      '/' +
-                      row.id +
-                      '?' +
-                      new URLSearchParams({ returnTo: currentHref }).toString();
-                    const code = requestReference(row.id);
-                    const requesterName = row.requester.user.fullName;
-                    const unitName = row.requester.organizationalUnit.name;
-
-                    return (
-                      <tr
-                        key={row.id}
-                        onClick={(event) => {
-                          if (
-                            event.defaultPrevented ||
-                            event.ctrlKey ||
-                            event.metaKey ||
-                            window.getSelection()?.toString() ||
-                            (event.target as HTMLElement).closest('a,button,input')
-                          )
-                            return;
-                          event.currentTarget
-                            .querySelector<HTMLAnchorElement>('a.table-title')
-                            ?.click();
-                        }}
-                      >
-                        <td>
-                          <Link className="table-title" href={detailHref}>
-                            {row.templateRevision.name.toLocaleUpperCase('vi')}
-                          </Link>
-                          <span className="subtext">
-                            <span className="mono">{code}</span> · Phiên bản {row.templateVersion}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="person-cell">
-                            <Avatar name={requesterName} small />
-                            <div>
-                              <b>{requesterName}</b>
-                              <span className="subtext">{unitName}</span>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <Badge status={displayStatus(row.status)} />
-                        </td>
-                        <td className="nowrap muted">{fmtDate(row.submittedAt, true)}</td>
-                        <td>
-                          <Link
-                            className="icon-button"
-                            href={detailHref}
-                            aria-label={`Xem ${code} - ${row.templateRevision.name}`}
-                          >
-                            <TbArrowRight size={18} aria-hidden="true" />
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </DirectoryTableScroll>
-            <Pagination
-              {...data.data}
-              onChange={(nextPage) => updateFilters({ page: String(nextPage) })}
-            />
-          </>
-        )}
+        {renderLookupResults()}
       </div>
     </section>
   );
@@ -643,12 +663,7 @@ function LookupDetail({ id }: { id: string }) {
                                   const response = await aproFetch(
                                     `${apiPath}/${id}/submissions/${submission.round}/attachments/${attachment.id}`,
                                   );
-                                  const url = URL.createObjectURL(await response.blob());
-                                  const link = document.createElement('a');
-                                  link.href = url;
-                                  link.download = attachment.fileName;
-                                  link.click();
-                                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                  saveAttachment(await response.blob(), attachment.fileName);
                                 })
                               }
                             >

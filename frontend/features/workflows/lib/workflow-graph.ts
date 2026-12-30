@@ -33,18 +33,16 @@ export function workflowStepName(name: string) {
 export function selectorTitle(s: Selector, d: WorkflowDirectory) {
   const name = (items: DirectoryItem[], id?: string, key: 'name' | 'full_name' = 'name') =>
     items.find((x) => x.id === id)?.[key] || 'Chưa chọn';
+  const selectorName = () => {
+    if (s.type === 'DIRECT_MANAGER') return 'Quản lý trực tiếp' + (s.fallbackAssignmentId ? ' · Dự phòng ' + name(d.assignments, s.fallbackAssignmentId, 'full_name') : '');
+    if (s.type === 'MANAGER_LEVEL') return `Quản lý cấp ${s.level || 1}`;
+    if (s.type === 'POSITION') return name(d.positions, s.positionId);
+    if (s.type === 'ASSIGNMENT') return name(d.assignments, s.assignmentId, 'full_name');
+    if (s.type === 'ROLE') return name(d.roles, s.roleId);
+    return 'Trưởng đơn vị';
+  };
   const title =
-    s.type === 'DIRECT_MANAGER'
-      ? 'Quản lý trực tiếp' + (s.fallbackAssignmentId ? ' · Dự phòng ' + name(d.assignments, s.fallbackAssignmentId, 'full_name') : '')
-      : s.type === 'MANAGER_LEVEL'
-        ? `Quản lý cấp ${s.level || 1}`
-        : s.type === 'POSITION'
-          ? name(d.positions, s.positionId)
-          : s.type === 'ASSIGNMENT'
-            ? name(d.assignments, s.assignmentId, 'full_name')
-            : s.type === 'ROLE'
-              ? name(d.roles, s.roleId)
-              : 'Trưởng đơn vị';
+    selectorName();
   return title + (s.unitId ? ' · ' + name(d.units, s.unitId) : '');
 }
 export function conditionTitle(rule: Rule, fields: Pick<Field, 'key' | 'label'>[]) {
@@ -120,13 +118,15 @@ export function buildWorkflowGraph(
     const result = revealedStepCount === undefined || index < revealedStepCount
       ? simulatedStep
       : undefined;
-    const state: FlowNodeData['state'] = result
-      ? result.error
-        ? 'error'
-        : result.condition.matched
-          ? 'matched'
-          : 'skipped'
-      : undefined;
+    const simulationState = () : FlowNodeData['state'] => {
+      if (result) {
+        if (result.error) return 'error';
+        if (result.condition.matched) return 'matched';
+        return 'skipped';
+      }
+      return undefined;
+    };
+    const state: FlowNodeData['state'] = simulationState();
     const selected = s.id === selectedStepId;
     const base = { stepId: s.id, stepIndex: index, selected, state };
     const participants: string[] =
@@ -138,20 +138,20 @@ export function buildWorkflowGraph(
           )
         : s.assignees.map((a) => selectorTitle(a, directory));
     let gate: string | undefined, skip: string | undefined;
-    if (s.when) {
+    const addConditionNodes = (when: NonNullable<typeof s.when>) => {
       gate = 'gate:' + s.id;
       skip = 'skip:' + s.id;
       add(gate, center - 155, y, 310, 190, {
         ...base,
         kind: 'condition',
         title: `Điều kiện bước ${index + 1}`,
-        subtitle: workflowStepName(s.name) + (s.when.conditions.length < 2 ? '' : s.when.mode === 'ALL' ? ' · Đồng thời thỏa tất cả' : ' · Thỏa ít nhất một'),
-        lines: s.when.conditions
+        subtitle: workflowStepName(s.name) + (when.conditions.length < 2 ? '' : when.mode === 'ALL' ? ' · Đồng thời thỏa tất cả' : ' · Thỏa ít nhất một'),
+        lines: when.conditions
           .slice(0, 2)
           .map((r) => conditionTitle(r, fields))
           .concat(
-            s.when.conditions.length > 2
-              ? [`+ ${s.when.conditions.length - 2} điều kiện khác`]
+            when.conditions.length > 2
+              ? [`+ ${when.conditions.length - 2} điều kiện khác`]
               : [],
           ),
       });
@@ -174,7 +174,7 @@ export function buildWorkflowGraph(
       edge(gate, skip, {
         sourceHandle: 'no',
         targetHandle: 'side',
-        label: result ? (result.condition.matched ? 'Sai · không đi' : 'Sai') : 'Sai',
+        label: result?.condition.matched ? 'Sai · không đi' : 'Sai',
         className: 'wf-edge-skip',
         style: {
           stroke: state === 'skipped' ? '#2563eb' : '#9ca9bc',
@@ -183,98 +183,108 @@ export function buildWorkflowGraph(
         },
       });
       y += 280;
-    }
+    };
+    if (s.when) addConditionNodes(s.when);
     const main = 'step:' + s.id;
     const parallel = participants.length > 1;
-    add(main, center - 155, y, 310, 200, {
-      ...base,
-      kind: 'approval',
-      title: workflowStepName(s.name),
-      subtitle:
-        result?.error ||
-        (s.when ? `Chạy khi điều kiện bước ${index + 1} đúng` : 'Luôn chạy · Không có điều kiện'),
-      lines: parallel ? undefined : participants,
-      policy: parallel
-        ? `${s.mode} · Duyệt song song`
-        : s.mode === 'ALL'
-          ? 'Tất cả cùng duyệt'
-          : 'Một người duyệt là đủ',
-      sla: s.sla
-        ? `${s.sla.minutes >= 60 ? (s.sla.minutes / 60).toLocaleString('vi-VN') + ' giờ' : s.sla.minutes + ' phút'} · nhắc trước ${s.sla.remindBeforeMinutes} phút`
-        : undefined,
-    });
-    edge(
-      gate || last,
-      main,
-      gate
-        ? {
-            label: 'Đúng',
-            style: {
-              stroke: state === 'skipped' ? '#b5bfcd' : '#328571',
-              strokeWidth: 1.8,
-              opacity: state === 'skipped' ? 0.4 : 1,
-            },
-          }
-        : {},
-    );
-    y += 280;
-    let output = main;
-    if (parallel) {
-      participants.forEach((title: string, i: number) => {
-        const id = `person:${s.id}:${i}`;
-        add(id, center + (i - (participants.length - 1) / 2) * 300 - 125, y, 250, 100, {
-          ...base,
-          kind: 'participant',
-          title,
-          subtitle: result
-            ? 'Người dự kiến được giao'
-            : simulatedStep?.condition.matched && !simulatedStep.error
-              ? 'Chờ đến bước này'
-              : 'Quy tắc người duyệt',
-          selected,
-        });
-        edge(main, id, {
-          style: { stroke: state === 'skipped' ? '#bbc4d1' : '#6b66c9', strokeWidth: 1.7 },
-        });
-      });
-      const join = 'join:' + s.id;
-      add(join, center - 140, y + 200, 280, 86, {
+    const addApprovalNode = () => {
+      add(main, center - 155, y, 310, 200, {
         ...base,
-        kind: 'join',
-        title: s.mode === 'ALL' ? 'Chờ tất cả đồng ý' : 'Một người đồng ý là đủ',
+        kind: 'approval',
+        title: workflowStepName(s.name),
         subtitle:
-          s.mode === 'ALL' ? 'Đủ kết quả mới sang bước tiếp' : 'Hủy nhiệm vụ dư khi có đồng ý',
-        policy: s.mode,
+          result?.error ||
+          (s.when ? `Chạy khi điều kiện bước ${index + 1} đúng` : 'Luôn chạy · Không có điều kiện'),
+        lines: parallel ? undefined : participants,
+        policy: parallel
+          ? `${s.mode} · Duyệt song song`
+          : s.mode === 'ALL'
+            ? 'Tất cả cùng duyệt'
+            : 'Một người duyệt là đủ',
+        sla: s.sla
+          ? `${s.sla.minutes >= 60 ? (s.sla.minutes / 60).toLocaleString('vi-VN') + ' giờ' : s.sla.minutes + ' phút'} · nhắc trước ${s.sla.remindBeforeMinutes} phút`
+          : undefined,
       });
-      participants.forEach((_: string, i: number) =>
-        edge(`person:${s.id}:${i}`, join, { style: { stroke: '#6b66c9', strokeWidth: 1.7 } }),
+      edge(
+        gate || last,
+        main,
+        gate
+          ? {
+              label: 'Đúng',
+              style: {
+                stroke: state === 'skipped' ? '#b5bfcd' : '#328571',
+                strokeWidth: 1.8,
+                opacity: state === 'skipped' ? 0.4 : 1,
+              },
+            }
+          : {},
       );
-      output = join;
-      y += 370;
-    }
-    if (gate && skip) {
-      const merge = 'merge:' + s.id;
-      add(merge, center - 50, y, 100, 48, {
-        ...base,
-        kind: 'merge',
-        title: 'Tiếp tục',
-        selected: false,
-      });
-      edge(output, merge);
-      edge(skip, merge, {
-        sourceHandle: 'out',
-        targetHandle: 'side',
-        type: 'bypass',
-        className: 'wf-edge-skip',
-        style: {
-          stroke: state === 'skipped' ? '#2563eb' : '#9ca9bc',
-          strokeWidth: 1.7,
-          strokeDasharray: '6 5',
-        },
-      });
-      output = merge;
-      y += 120;
-    }
+      y += 280;
+    };
+    addApprovalNode();
+    let output = main;
+    const addParallelBranch = () => {
+      if (parallel) {
+        participants.forEach((title: string, i: number) => {
+          const id = `person:${s.id}:${i}`;
+          add(id, center + (i - (participants.length - 1) / 2) * 300 - 125, y, 250, 100, {
+            ...base,
+            kind: 'participant',
+            title,
+            subtitle: result
+              ? 'Người dự kiến được giao'
+              : simulatedStep?.condition.matched && !simulatedStep.error
+                ? 'Chờ đến bước này'
+                : 'Quy tắc người duyệt',
+            selected,
+          });
+          edge(main, id, {
+            style: { stroke: state === 'skipped' ? '#bbc4d1' : '#6b66c9', strokeWidth: 1.7 },
+          });
+        });
+        const join = 'join:' + s.id;
+        add(join, center - 140, y + 200, 280, 86, {
+          ...base,
+          kind: 'join',
+          title: s.mode === 'ALL' ? 'Chờ tất cả đồng ý' : 'Một người đồng ý là đủ',
+          subtitle:
+            s.mode === 'ALL' ? 'Đủ kết quả mới sang bước tiếp' : 'Hủy nhiệm vụ dư khi có đồng ý',
+          policy: s.mode,
+        });
+        participants.forEach((_: string, i: number) =>
+          edge(`person:${s.id}:${i}`, join, { style: { stroke: '#6b66c9', strokeWidth: 1.7 } }),
+        );
+        output = join;
+        y += 370;
+      }
+    };
+    addParallelBranch();
+    const mergeBranches = () => {
+      if (gate && skip) {
+        const merge = 'merge:' + s.id;
+        add(merge, center - 50, y, 100, 48, {
+          ...base,
+          kind: 'merge',
+          title: 'Tiếp tục',
+          selected: false,
+        });
+        edge(output, merge);
+        edge(skip, merge, {
+          sourceHandle: 'out',
+          targetHandle: 'side',
+          type: 'bypass',
+          className: 'wf-edge-skip',
+          style: {
+            stroke: state === 'skipped' ? '#2563eb' : '#9ca9bc',
+            strokeWidth: 1.7,
+            strokeDasharray: '6 5',
+          },
+        });
+        output = merge;
+        y += 120;
+      }
+    };
+    mergeBranches();
     last = output;
   });
   add('end', center - 145, y, 290, 86, {
