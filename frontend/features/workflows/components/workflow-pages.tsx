@@ -698,8 +698,8 @@ export function Workflows() {
         </button>
       )}
       <div className="wf-workbench">
-        renderDocumentBar()
-        renderViewControls()
+        {renderDocumentBar()}
+        {renderViewControls()}
         <WorkflowSplitPane mode={viewMode} inspectorOpen={propertiesOpen}>
           <section className="workflow-step-list" aria-label="Sơ đồ và các bước phê duyệt">
             <div className="workflow-section-heading" hidden={viewMode === 'flow'}>

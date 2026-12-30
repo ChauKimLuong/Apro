@@ -1602,9 +1602,9 @@ export function AiAdmin() {
 
       {tab === 0 && (
         <>
-          renderUsageMetrics()
+          {renderUsageMetrics()}
 
-          renderCharts()
+          {renderCharts()}
 
           {rankedEmployees.length > 0 && (
             renderEmployeeUsage()

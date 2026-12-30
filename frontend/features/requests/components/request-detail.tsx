@@ -416,7 +416,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
         )}
       </div>
       <div className="request-detail-layout">
-        renderDocument()
+        {renderDocument()}
         <aside className="request-detail-aside no-print">
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">

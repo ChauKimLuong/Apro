@@ -1178,7 +1178,7 @@ export function FormBuilder({ id }: { id?: string }) {
           event.stopPropagation();
         }}
       >
-        renderStudioHeader()
+        {renderStudioHeader()}
         {!preview && <ErrorBox message={action.error}/>}
         {renderWorkspace()}
       </div>

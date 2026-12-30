@@ -574,7 +574,7 @@ export function RequestEditor({ draft, onSaved }: { draft?: RequestItem; onSaved
               </fieldset>
             </section>
           </div>
-          renderApprovalPanel()
+          {renderApprovalPanel()}
         </div>
       </div>
       {aiScope === localKey && aiTemplateId && aiTemplateVersion && (
