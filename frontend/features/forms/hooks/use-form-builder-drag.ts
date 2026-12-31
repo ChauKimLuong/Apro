@@ -44,17 +44,20 @@ function scrollNearEdge(x: number, y: number) {
     if (point > end - zone) return Math.ceil((point - end + zone) / 3);
     return 0;
   };
+  function scrollVertical(element: Element, rect: DOMRect) {
+    const before = element.scrollTop;
+    const top = element === viewport ? 0 : Math.max(0, rect.top);
+    const bottom = element === viewport ? innerHeight : Math.min(innerHeight, rect.bottom);
+    element.scrollTop += speed(y, top, bottom);
+    return before !== element.scrollTop;
+  }
   let scrolledY = false;
   let scrolledX = false;
   for (let element: Element | null = from; element; element = element.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
     if (!scrolledY && element.scrollHeight > element.clientHeight && (element === viewport || /auto|scroll/.test(overflowY))) {
-      const before = element.scrollTop;
-      const top = element === viewport ? 0 : Math.max(0, rect.top);
-      const bottom = element === viewport ? innerHeight : Math.min(innerHeight, rect.bottom);
-      element.scrollTop += speed(y, top, bottom);
-      scrolledY = before !== element.scrollTop;
+      scrolledY = scrollVertical(element, rect);
     }
     if (!scrolledX && element.scrollWidth > element.clientWidth && /auto|scroll/.test(overflowX)) {
       const before = element.scrollLeft;

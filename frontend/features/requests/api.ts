@@ -183,6 +183,12 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
     : blockedStep?.blockedReason === 'NO_ELIGIBLE_APPROVER'
       ? 'Bước “' + blockedStep.name + '” chưa có đủ người duyệt phù hợp.'
       : 'Bước duyệt đang bị tạm dừng.';
+  const instanceStatus = () => {
+    if (blocked) return 'BLOCKED';
+    if (request.status === 'PENDING') return 'RUNNING';
+    if (request.status === 'DRAFT') return 'BLOCKED';
+    return request.status;
+  };
   return {
     canRetryApproval: blocked && !!progress.workflowVersion,
     ...request, blocked, canCancel: detail.canCancel, canEdit: detail.canEdit, canSubmit: detail.canSubmit,
@@ -195,7 +201,7 @@ export async function loadOwnRequest(id: string, actor: Actor, signal?: AbortSig
     instance: progress.workflowVersion ? {
       id: detail.request.workflow?.id ?? id, current_round: progress.currentRound,
       workflow_version: progress.workflowVersion,
-      status: blocked ? 'BLOCKED' : request.status === 'PENDING' ? 'RUNNING' : request.status === 'DRAFT' ? 'BLOCKED' : request.status,
+      status: instanceStatus(),
       blocked_reason: blocked ? reason : null,
       definition: { schemaVersion: 1, steps },
     } : null,

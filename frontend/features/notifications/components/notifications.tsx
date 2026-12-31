@@ -170,6 +170,94 @@ export function Notifications() {
       </button>}
     </>
   );
+  const renderNotifications = () => {
+    if (resource.loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (resource.error) {
+      return (
+        <div className="directory-retry">
+          <button type="button" className="button" onClick={resource.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (visible.length) {
+      return (
+        <>
+          <div>
+            {visible.map((item) => {
+              const approved = item.type.includes('APPROVED'),
+                rejected = item.type.includes('REJECTED');
+              const Icon = approved ? TbCircleCheck : rejected ? TbCircleX : TbBell;
+              return (
+                <button
+                  type="button"
+                  className={`notice-row ${!item.read_at ? 'is-unread' : ''}`}
+                  disabled={action.busy}
+                  key={item.id}
+                  onClick={() => open(item)}
+                >
+                  <span
+                    className={`notice-icon ${approved ? 'is-approved' : rejected ? 'is-rejected' : ''}`}
+                  >
+                    <Icon size={22} aria-hidden="true" />
+                  </span>
+                  <span className="notice-content">
+                    <span className="notice-heading">
+                      <strong>{item.title}</strong>
+                      {!item.read_at && <span className="notice-unread-label">Chưa đọc</span>}
+                    </span>
+                    <span className="notice-message">{item.message}</span>
+                    {item.due_at && <span className="tag">Hạn xử lý · {fmtDate(item.due_at,true)}</span>}
+                    <time dateTime={item.created_at}>{fmtDate(item.created_at, true)}</time>
+                  </span>
+                  {(item.request_id || item.form_template_id) && (
+                    <TbArrowRight className="notice-arrow" size={18} aria-hidden="true" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <Pagination page={current} total={rows.length} pageSize={10} onChange={setPage} />
+        </>
+      );
+    }
+    return (
+      <Empty
+        title={
+          query || kind
+            ? 'Không tìm thấy thông báo'
+            : filter === 'unread'
+              ? 'Bạn đã đọc hết thông báo'
+              : 'Chưa có thông báo'
+        }
+        description={
+          query || kind
+            ? 'Thử từ khóa khác hoặc chọn tất cả nội dung.'
+            : 'Khi có cập nhật về yêu cầu hoặc công việc, thông báo sẽ xuất hiện tại đây.'
+        }
+        action={
+          (query || kind) && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setKind('');
+                setSearch('');
+                setPage(1);
+              }}
+            >
+              Xóa bộ lọc
+            </button>
+          )
+        }
+      />
+    );
+  };
   return (
     <section className="directory-page notifications-page" aria-label="Thông báo">
       <PageHeader hideTitle title="Thông báo" />
@@ -236,83 +324,7 @@ export function Notifications() {
         <div className="toolbar-actions">{pageActions}</div>
       </div>
       <div className="panel notices-results" aria-busy={resource.loading}>
-        {resource.loading ? (
-          <Loading />
-        ) : resource.error ? (
-          <div className="directory-retry">
-            <button type="button" className="button" onClick={resource.reload}>
-              Thử lại
-            </button>
-          </div>
-        ) : visible.length ? (
-          <>
-            <div>
-              {visible.map((item) => {
-                const approved = item.type.includes('APPROVED'),
-                  rejected = item.type.includes('REJECTED');
-                const Icon = approved ? TbCircleCheck : rejected ? TbCircleX : TbBell;
-                return (
-                  <button
-                    type="button"
-                    className={`notice-row ${!item.read_at ? 'is-unread' : ''}`}
-                    disabled={action.busy}
-                    key={item.id}
-                    onClick={() => open(item)}
-                  >
-                    <span
-                      className={`notice-icon ${approved ? 'is-approved' : rejected ? 'is-rejected' : ''}`}
-                    >
-                      <Icon size={22} aria-hidden="true" />
-                    </span>
-                    <span className="notice-content">
-                      <span className="notice-heading">
-                        <strong>{item.title}</strong>
-                        {!item.read_at && <span className="notice-unread-label">Chưa đọc</span>}
-                      </span>
-                      <span className="notice-message">{item.message}</span>
-                      {item.due_at && <span className="tag">Hạn xử lý · {fmtDate(item.due_at,true)}</span>}
-                      <time dateTime={item.created_at}>{fmtDate(item.created_at, true)}</time>
-                    </span>
-                    {(item.request_id || item.form_template_id) && (
-                      <TbArrowRight className="notice-arrow" size={18} aria-hidden="true" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <Pagination page={current} total={rows.length} pageSize={10} onChange={setPage} />
-          </>
-        ) : (
-          <Empty
-            title={
-              query || kind
-                ? 'Không tìm thấy thông báo'
-                : filter === 'unread'
-                  ? 'Bạn đã đọc hết thông báo'
-                  : 'Chưa có thông báo'
-            }
-            description={
-              query || kind
-                ? 'Thử từ khóa khác hoặc chọn tất cả nội dung.'
-                : 'Khi có cập nhật về yêu cầu hoặc công việc, thông báo sẽ xuất hiện tại đây.'
-            }
-            action={
-              (query || kind) && (
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => {
-                    setKind('');
-                    setSearch('');
-                    setPage(1);
-                  }}
-                >
-                  Xóa bộ lọc
-                </button>
-              )
-            }
-          />
-        )}
+        {renderNotifications()}
       </div>
     </section>
   );

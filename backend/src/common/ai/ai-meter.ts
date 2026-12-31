@@ -272,8 +272,7 @@ export class AiMeter {
         c.feature === 'form' ? s.formOutput : s.fillOutput,
         ...rules.map((o) => o.tokens - used - (s.strict ? estimate : 0)),
       );
-      let reserved: number | null = null;
-      if (s.strict && !disabled && !delay) {
+      const reserveBudget = async () => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(8837741)`;
         const month = new Date(today + 7 * 3600000);
         month.setUTCDate(1);
@@ -287,8 +286,11 @@ export class AiMeter {
         if (cap < 1) delay = today + 86400000 - Date.now();
         else if ((sum._sum.cost ?? 0) + cost > s.budget)
           delay = +month - 7 * 3600000 - Date.now();
-        else reserved = cost;
-      }
+        else return cost;
+        return null;
+      };
+      const reserved =
+        s.strict && !disabled && !delay ? await reserveBudget() : null;
       const status = disabled ? 'DISABLED' : delay > 0 ? 'LIMIT' : 'PENDING';
       const row = await tx.aiUsage.create({
         data: {

@@ -39,20 +39,26 @@ import type { Definition, WorkflowDirectory, WorkflowSimulation } from '../types
 const WorkflowNode = memo(function WorkflowNode({ data }: NodeProps<FlowNode>) {
   const kind = data.kind,
     tiny = kind === 'merge';
+  const iconForNode = () => {
+    if (kind === 'start') return TbPlayerPlayFilled;
+    if (kind === 'end') return TbCircleCheckFilled;
+    if (kind === 'condition') return GitBranch;
+    if (kind === 'participant') return UserCircle;
+    if (kind === 'join') return UsersThree;
+    if (kind === 'skip') return ArrowRight;
+    return UsersThree;
+  };
   const Icon =
-    kind === 'start'
-      ? TbPlayerPlayFilled
-      : kind === 'end'
-        ? TbCircleCheckFilled
-        : kind === 'condition'
-          ? GitBranch
-          : kind === 'participant'
-            ? UserCircle
-            : kind === 'join'
-              ? UsersThree
-              : kind === 'skip'
-                ? ArrowRight
-                : UsersThree;
+    iconForNode();
+  const nodeCaption = () => {
+    if (kind === 'approval') return `BƯỚC ${(data.stepIndex || 0) + 1}`;
+    if (kind === 'condition') return `TRƯỚC BƯỚC ${(data.stepIndex || 0) + 1}`;
+    if (kind === 'join') return `KẾT QUẢ BƯỚC ${(data.stepIndex || 0) + 1}`;
+    if (kind === 'participant') return `NGƯỜI DUYỆT · BƯỚC ${(data.stepIndex || 0) + 1}`;
+    if (kind === 'skip') return 'NHÁNH BỎ QUA';
+    if (kind === 'start') return 'ĐẦU VÀO';
+    return 'KẾT THÚC';
+  };
   return (
     <div
       className={`wf-node wf-node-${kind}${data.selected ? ' is-active' : ''}${data.state ? ' is-' + data.state : ''}${data.playbackCurrent ? ' is-playback-current' : ''}`}
@@ -74,19 +80,7 @@ const WorkflowNode = memo(function WorkflowNode({ data }: NodeProps<FlowNode>) {
             <Icon size={19} />
           </span>
           <span className="wf-node-eyebrow">
-            {kind === 'approval'
-              ? `BƯỚC ${(data.stepIndex || 0) + 1}`
-              : kind === 'condition'
-                ? `TRƯỚC BƯỚC ${(data.stepIndex || 0) + 1}`
-                : kind === 'join'
-                  ? `KẾT QUẢ BƯỚC ${(data.stepIndex || 0) + 1}`
-                  : kind === 'participant'
-                    ? `NGƯỜI DUYỆT · BƯỚC ${(data.stepIndex || 0) + 1}`
-                    : kind === 'skip'
-                      ? 'NHÁNH BỎ QUA'
-                      : kind === 'start'
-                        ? 'ĐẦU VÀO'
-                        : 'KẾT THÚC'}
+            {nodeCaption()}
           </span>
           {data.state && (
             <span className="wf-node-state">
@@ -205,13 +199,14 @@ export function WorkflowCanvas({
   const isSimulating = useEffectEvent(() => simulation !== null);
   useEffect(() => {
     if (!flow || !focusNodeIds) return;
+    const focusNodes = focusNodeIds.split('|').map(id => ({ id }));
     let frame = 0;
     const fit = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (isSimulating()) return;
         void flow.fitView({
-          nodes: focusNodeIds.split('|').map(id => ({ id })),
+          nodes: focusNodes,
           padding: 0.12,
           minZoom: 0.4,
           maxZoom: 1,

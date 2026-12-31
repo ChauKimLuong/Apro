@@ -183,6 +183,160 @@ export function People() {
       )}
     </>
   );
+  const renderEmployees = () => {
+    if (people.initialLoading) {
+      return (
+        <Loading />
+      );
+    }
+    if (people.error) {
+      return (
+        <div className="directory-retry">
+          <button type="button" className="button" onClick={people.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (!rows.length) {
+      return (
+        <Empty
+          title={hasFilters ? 'Không tìm thấy nhân sự' : 'Chưa có nhân sự'}
+          description={
+            hasFilters
+              ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+              : 'Thêm tài khoản và phân công công tác để bắt đầu.'
+          }
+          action={
+            hasFilters && (
+              <button type="button" className="button" onClick={clearFilters}>
+                Xóa bộ lọc
+              </button>
+            )
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <DirectoryTableScroll label="Bảng nhân sự">
+          <table>
+            <thead>
+              <tr>
+                <th>Nhân sự</th>
+                <th>Đơn vị / chức danh</th>
+                <th>Quản lý trực tiếp</th>
+                <th>Vai trò đang có</th>
+                <th>Trạng thái</th>
+                <th>
+                  <span className="sr-only">Chi tiết</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRows.map((p) => {
+                const activeAssignments = p.assignments.filter(activeAssignment);
+                const a =
+                  activeAssignments.find((assignment: any) =>
+                    unit ? assignment.unit_id === unit : assignment.is_primary,
+                  ) || activeAssignments[0];
+                const roles = currentRoles(a?.roles);
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      <button
+                        className="person-cell row-button"
+                        type="button"
+                        onClick={() => openPerson(p)}
+                      >
+                        <Avatar id={p.user_id} name={p.full_name} />
+                        <div>
+                          <span className="person-name-row">
+                            <b>{p.full_name}</b>
+                            {p.employee_code && (
+                              <span className="person-code">{p.employee_code}</span>
+                            )}
+                          </span>
+                          <span className="subtext">{p.email}</span>
+                        </div>
+                      </button>
+                    </td>
+                    <td>
+                      {a ? (
+                        <>
+                          <b>{a.unit_name}</b>
+                          <span className="subtext">{a.position_name}</span>
+                          {activeAssignments.length > 1 && (
+                            <span className="directory-assignment-note">
+                              +{activeAssignments.length - 1} phân công khác
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="muted">Chưa phân công</span>
+                      )}
+                    </td>
+                    <td>{a?.manager_name || <span className="muted">—</span>}</td>
+                    <td>
+                      <div className="tag-wrap">
+                        {roles.length ? (
+                          <>
+                            {roles.slice(0, 2).map((r: any) => (
+                              <span className="tag" key={r.id}>
+                                {r.name}
+                              </span>
+                            ))}
+                            {roles.length > 2 && (
+                              <span
+                                className="tag tag-more"
+                                title={roles.map((r: any) => r.name).join(', ')}
+                              >
+                                +{roles.length - 2} vai trò
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="muted">Chưa có vai trò</span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <Badge status={p.status} />
+                    </td>
+                    <td>
+                      <button
+                        className="icon-button"
+                        type="button"
+                        title={'Xem hồ sơ ' + p.full_name}
+                        aria-label={'Chi tiết ' + p.full_name}
+                        onClick={() => openPerson(p)}
+                      >
+                        <ArrowRight size={18} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </DirectoryTableScroll>
+        <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
+      </>
+    );
+  };
+
+  const deliveryMessage = (account: NonNullable<typeof createdAccount>) => {
+    if (account.emailDelivery === 'SENT') {
+      return (
+        <p>{account.mailpit
+          ? 'Thư cấp tài khoản đã vào Mailpit trên máy thử nghiệm. Mật khẩu tạm có hiệu lực trong 24 giờ.'
+          : 'Máy chủ email đã nhận thư cấp tài khoản. Mật khẩu tạm có hiệu lực trong 24 giờ.'}</p>
+      );
+    }
+    return (
+      <ErrorBox message="Chưa gửi được thư cấp mật khẩu. Khi dịch vụ email hoạt động lại, dùng Quên mật khẩu để đặt mật khẩu mới." />
+    );
+  };
   return (
     <section className="directory-page workspace-list people-directory" aria-label="Nhân sự và phân công">
       <h1 className="sr-only">Nhân sự & phân công</h1>
@@ -237,136 +391,7 @@ export function People() {
         <div className="toolbar-actions">{pageActions}</div>
       </div>
       <div className="panel directory-results" aria-busy={people.loading}>
-        {people.initialLoading ? (
-          <Loading />
-        ) : people.error ? (
-          <div className="directory-retry">
-            <button type="button" className="button" onClick={people.reload}>
-              Thử lại
-            </button>
-          </div>
-        ) : !rows.length ? (
-          <Empty
-            title={hasFilters ? 'Không tìm thấy nhân sự' : 'Chưa có nhân sự'}
-            description={
-              hasFilters
-                ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
-                : 'Thêm tài khoản và phân công công tác để bắt đầu.'
-            }
-            action={
-              hasFilters && (
-                <button type="button" className="button" onClick={clearFilters}>
-                  Xóa bộ lọc
-                </button>
-              )
-            }
-          />
-        ) : (
-          <>
-            <DirectoryTableScroll label="Bảng nhân sự">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nhân sự</th>
-                    <th>Đơn vị / chức danh</th>
-                    <th>Quản lý trực tiếp</th>
-                    <th>Vai trò đang có</th>
-                    <th>Trạng thái</th>
-                    <th>
-                      <span className="sr-only">Chi tiết</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRows.map((p) => {
-                    const activeAssignments = p.assignments.filter(activeAssignment);
-                    const a =
-                      activeAssignments.find((assignment: any) =>
-                        unit ? assignment.unit_id === unit : assignment.is_primary,
-                      ) || activeAssignments[0];
-                    const roles = currentRoles(a?.roles);
-                    return (
-                      <tr key={p.id}>
-                        <td>
-                          <button
-                            className="person-cell row-button"
-                            type="button"
-                            onClick={() => openPerson(p)}
-                          >
-                            <Avatar id={p.user_id} name={p.full_name} />
-                            <div>
-                              <span className="person-name-row">
-                                <b>{p.full_name}</b>
-                                {p.employee_code && (
-                                  <span className="person-code">{p.employee_code}</span>
-                                )}
-                              </span>
-                              <span className="subtext">{p.email}</span>
-                            </div>
-                          </button>
-                        </td>
-                        <td>
-                          {a ? (
-                            <>
-                              <b>{a.unit_name}</b>
-                              <span className="subtext">{a.position_name}</span>
-                              {activeAssignments.length > 1 && (
-                                <span className="directory-assignment-note">
-                                  +{activeAssignments.length - 1} phân công khác
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <span className="muted">Chưa phân công</span>
-                          )}
-                        </td>
-                        <td>{a?.manager_name || <span className="muted">—</span>}</td>
-                        <td>
-                          <div className="tag-wrap">
-                            {roles.length ? (
-                              <>
-                                {roles.slice(0, 2).map((r: any) => (
-                                  <span className="tag" key={r.id}>
-                                    {r.name}
-                                  </span>
-                                ))}
-                                {roles.length > 2 && (
-                                  <span
-                                    className="tag tag-more"
-                                    title={roles.map((r: any) => r.name).join(', ')}
-                                  >
-                                    +{roles.length - 2} vai trò
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="muted">Chưa có vai trò</span>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          <Badge status={p.status} />
-                        </td>
-                        <td>
-                          <button
-                            className="icon-button"
-                            type="button"
-                            title={'Xem hồ sơ ' + p.full_name}
-                            aria-label={'Chi tiết ' + p.full_name}
-                            onClick={() => openPerson(p)}
-                          >
-                            <ArrowRight size={18} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </DirectoryTableScroll>
-            <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
-          </>
-        )}
+        {renderEmployees()}
       </div>
       {mode === 'new' && (
         <Modal title="Thêm nhân sự" onClose={() => setMode(null)}>
@@ -434,13 +459,7 @@ export function People() {
             <p>
               Email đăng nhập <strong>{createdAccount.email}</strong>
             </p>
-            {createdAccount.emailDelivery === 'SENT' ? (
-              <p>{createdAccount.mailpit
-                ? 'Thư cấp tài khoản đã vào Mailpit trên máy thử nghiệm. Mật khẩu tạm có hiệu lực trong 24 giờ.'
-                : 'Máy chủ email đã nhận thư cấp tài khoản. Mật khẩu tạm có hiệu lực trong 24 giờ.'}</p>
-            ) : (
-              <ErrorBox message="Chưa gửi được thư cấp mật khẩu. Khi dịch vụ email hoạt động lại, dùng Quên mật khẩu để đặt mật khẩu mới." />
-            )}
+            {deliveryMessage(createdAccount)}
             <AccountAccessLinks mailpit={createdAccount.mailpit} />
           </div>
           <div className="modal-actions">

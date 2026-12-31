@@ -221,6 +221,418 @@ export function Roles() {
       </button>}
     </>
   );
+  const renderGrantRow = (row: (typeof visibleRows)[number], index: number) => {
+    const showPerson=visibleRows[index-1]?.assignment.id!==row.assignment.id;
+    let span=1;
+    while(showPerson && visibleRows[index+span]?.assignment.id===row.assignment.id)span++;
+    const rowStatus = grantStatus(row);
+    const ownAdmin =
+      row.assignment.id === actor.assignmentId && row.code === 'SYSTEM_ADMIN';
+    return (
+      <tr key={row.id}>
+        {showPerson && <td rowSpan={span}>
+          <div className="person-cell">
+            <Avatar id={row.assignment.id} name={row.assignment.full_name} small />
+            <div>
+              <span className="person-name-row">
+                <b>{row.assignment.full_name}</b>
+                {row.assignment.employeeCode && (
+                  <span className="person-code">
+                    {row.assignment.employeeCode}
+                  </span>
+                )}
+              </span>
+              <span className="subtext">{row.assignment.position_name}</span>
+              <span className="subtext">{row.assignment.unit_name}</span>
+            </div>
+          </div>
+        </td>}
+        <td>
+          <b>{row.name}</b>
+        </td>
+        <td>
+          <span className="roles-scope">
+            {row.scope_type === 'ORGANIZATION'
+              ? 'Toàn tổ chức'
+              : row.assignment.unit_name}
+          </span>
+          <span className="subtext">
+            {row.scope_type === 'ORGANIZATION'
+              ? 'Mọi đơn vị'
+              : 'Đơn vị của phân công'}
+          </span>
+        </td>
+        <td>
+          <span className="nowrap">
+            {row.valid_until ? fmtDate(row.valid_until) : 'Không thời hạn'}
+          </span>
+          {row.valid_from && (
+            <span className="subtext">Từ {fmtDate(row.valid_from)}</span>
+          )}
+        </td>
+        <td>
+          <span className={`roles-status ${rowStatus}`}>
+            <span aria-hidden="true" />
+            {statusLabels[rowStatus]}
+          </span>
+        </td>
+        <td>
+          {['active', 'scheduled'].includes(rowStatus) && (
+            <button
+              type="button"
+              className="button small-button danger-outline roles-revoke"
+              disabled={action.busy || ownAdmin}
+              title={
+                ownAdmin
+                  ? 'Không thể thu hồi quyền quản trị đang sử dụng'
+                  : undefined
+              }
+              aria-label={`Thu hồi ${row.name} của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? 'toàn tổ chức' : row.assignment.unit_name}`}
+              onClick={async () => {
+                if (
+                  await confirm(
+                    'Thu hồi vai trò?',
+                    `Thu hồi “${row.name}” của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? `toàn tổ chức (phân công tại ${row.assignment.unit_name})` : row.assignment.unit_name}? Các quyền từ vai trò này sẽ ngừng hiệu lực ngay.`,
+                  )
+                )
+                  action.run(async () => {
+                    await api('employee-assignments/' + row.assignment.id + '/role-assignments/' + row.id + '/revoke', 'PATCH');
+                    people.reload();
+                    await refresh();
+                  }, 'Đã thu hồi vai trò.');
+              }}
+            >
+              Thu hồi
+            </button>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const renderAssignments = () => {
+    if (loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (error) {
+      return (
+        <div className="directory-retry">
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              roles.reload();
+              people.reload();
+            }}
+          >
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (!rows.length) {
+      return (
+        <Empty
+          title={hasFilters ? 'Không tìm thấy phân quyền' : 'Chưa có phân quyền nhân sự'}
+          description={
+            hasFilters
+              ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+              : 'Chọn một phân công đang hoạt động để cấp vai trò cho nhân sự.'
+          }
+          action={
+            hasFilters ? (
+              <button type="button" className="button" onClick={clearFilters}>
+                Xóa bộ lọc
+              </button>
+            ) : undefined
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Nhân sự / phân công</th>
+                <th>Vai trò</th>
+                <th>Phạm vi</th>
+                <th>Thời hạn</th>
+                <th>Trạng thái</th>
+                <th>
+                  <span className="sr-only">Thao tác</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRows.map(renderGrantRow)}
+            </tbody>
+          </table>
+        </div>
+        <Pagination
+          page={activePage}
+          total={rows.length}
+          pageSize={10}
+          onChange={setPage}
+        />
+      </>
+    );
+  };
+
+  const renderRoleCatalog = () => {
+    if (roles.loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (roles.error) {
+      return (
+        <div className="panel directory-retry">
+          <button type="button" className="button" onClick={roles.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (!selectedRole) {
+      return (
+        <div className="panel">
+          <Empty
+            title="Không có vai trò phù hợp"
+            description="Thử tìm theo tên vai trò hoặc tên quyền khác."
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="roles-catalog">
+        <div className="panel roles-list" role="group" aria-label="Chọn vai trò">
+          {catalog.map((role) => (
+            <button
+              type="button"
+              key={role.id}
+              aria-pressed={role.id === selectedRole.id}
+              onClick={() => setSelectedRoleId(role.id)}
+            >
+              <span className="roles-symbol">
+                <TbShieldCheck size={21} aria-hidden="true" />
+              </span>
+              <span>
+                <b>{role.name}</b>
+                <small>
+                  {role.permissions.length} quyền ·{' '}
+                  {role.is_active ? 'Đang sử dụng' : 'Ngừng sử dụng'}
+                </small>
+              </span>
+              <TbChevronRight size={17} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+        <article className="panel roles-detail" aria-label={`Chi tiết ${selectedRole.name}`}>
+          <div className="roles-detail-heading">
+            <div>
+              <span className="roles-code">{selectedRole.code}</span>
+              <h2>{selectedRole.name}</h2>
+              {selectedRole.description && selectedRole.description !== selectedRole.name && (
+                <p>{selectedRole.description}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="button"
+              disabled={
+                !selectedRole.is_active || loading || Boolean(error) || !assignments.length
+              }
+              onClick={() => openGrant(selectedRole.id)}
+            >
+              <TbPlus size={17} aria-hidden="true" />
+              Cấp vai trò này
+            </button>
+          </div>
+          <div
+            key={selectedRole.id}
+            className="roles-detail-body"
+            role="region"
+            aria-label={`Quyền của ${selectedRole.name}`}
+            tabIndex={0}
+          >
+            <h3>
+              Quyền được cấp <span>{selectedRole.permissions.length}</span>
+            </h3>
+            <PermissionList permissions={selectedRole.permissions} />
+            {selectedRole.code.startsWith('CUSTOM_') && <div className="actions">
+              <button type="button" className="button" onClick={() => {
+                action.setError('');
+                setPermissionSearch('');
+                setRoleEditor({ id: selectedRole.id, code: selectedRole.code, name: selectedRole.name, description: selectedRole.description ?? '', permissions: selectedRole.permissions.map((item) => item.code) });
+              }}>Sửa vai trò</button>
+              <button type="button" className="button" disabled={action.busy} onClick={async () => {
+                if (!(await confirm('Đổi trạng thái vai trò?', selectedRole.name))) return;
+                await action.run(async () => {
+                  await api('system-roles/' + selectedRole.id + '/status', 'PATCH', { isActive: !selectedRole.is_active });
+                  roles.reload();
+                  people.reload();
+                  await refresh();
+                }, 'Đã cập nhật trạng thái vai trò.');
+              }}>{selectedRole.is_active ? 'Ngừng vai trò' : 'Kích hoạt vai trò'}</button>
+            </div>}
+          </div>
+        </article>
+      </div>
+    );
+  };
+
+  const renderGrantDialog = () => {
+    return <Modal title="Cấp vai trò" onClose={closeGrant}>
+      <form
+        className="directory-dialog-form roles-grant-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if ((form.validUntil && form.validUntil < minDate) || duplicate || action.busy || !formRole?.is_active || !formAssignment) return;
+          if (
+            await action.run(async () => {
+              await api('employee-assignments/' + form.assignmentId + '/role-assignments', 'POST', {
+                systemRoleId: form.roleId,
+                scopeType: form.scopeType === 'ORGANIZATION' ? 'GLOBAL' : form.scopeType,
+                ...(form.validUntil ? { validUntil: new Date(form.validUntil + 'T23:59:59+07:00').toISOString() } : {}),
+              });
+              people.reload();
+              await refresh();
+            }, 'Đã cấp vai trò.')
+          )
+            setGrant(false);
+        }}
+      >
+        <p className="roles-intro">
+          Chọn người nhận và vai trò, sau đó kiểm tra phạm vi áp dụng.
+        </p>
+        <fieldset disabled={action.busy}>
+          <AssignmentPicker label="Nhân sự / phân công *" items={assignments} required
+            value={form.assignmentId} onChange={assignmentId=>setForm({...form,assignmentId})}/>
+          <label className="field-label">
+            Vai trò *
+            <select
+              required
+              value={form.roleId}
+              onChange={(event) => {
+                const role = roles.data?.find((item) => item.id === event.target.value);
+                setForm({
+                  ...form,
+                  roleId: event.target.value,
+                  scopeType:
+                    role && organizationRoles.includes(role.code)
+                      ? 'ORGANIZATION'
+                      : 'ORGANIZATIONAL_UNIT',
+                });
+              }}
+            >
+              <option value="">Chọn vai trò</option>
+              {roles.data
+                ?.filter((role) => role.is_active)
+                .map((role) => (
+                  <option key={role.id} value={role.id}>
+                    {role.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {formRole && (
+            <details className="roles-grant-permissions">
+              <summary>Xem {formRole.permissions.length} quyền của vai trò</summary>
+              <PermissionList permissions={formRole.permissions} />
+            </details>
+          )}
+          <div className="form-fields">
+            <label className="field-label">
+              Phạm vi áp dụng
+              <select
+                disabled={forcedScope || action.busy}
+                value={form.scopeType}
+                onChange={(event) => setForm({ ...form, scopeType: event.target.value })}
+              >
+                <option value="ORGANIZATIONAL_UNIT">Đơn vị của phân công</option>
+                <option value="ORGANIZATION">Toàn tổ chức</option>
+              </select>
+              <small>
+                {forcedScope
+                  ? 'Vai trò quản trị yêu cầu phạm vi toàn tổ chức.'
+                  : form.scopeType === 'ORGANIZATION'
+                    ? 'Quyền áp dụng trên mọi đơn vị trong tổ chức.'
+                    : formAssignment
+                      ? `Áp dụng tại ${formAssignment.unit_name}.`
+                      : 'Phạm vi theo đơn vị của phân công được chọn.'}
+              </small>
+            </label>
+            <div className="field-label">
+              <label htmlFor="grant-expiry">Ngày hết hiệu lực</label>
+              <div className="roles-expiry-control">
+                <DatePicker
+                  id="grant-expiry"
+                  value={form.validUntil}
+                  onChange={(value) => setForm({ ...form, validUntil: value })}
+                />
+                {form.validUntil && (
+                  <button
+                    className="icon-button"
+                    type="button"
+                    aria-label="Xóa ngày hết hiệu lực"
+                    title="Xóa ngày"
+                    onClick={() => setForm({ ...form, validUntil: '' })}
+                  >
+                    <TbX size={15} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <small>{form.validUntil && form.validUntil < minDate ? 'Chọn từ ngày mai trở đi.' : 'Để trống nếu cấp không thời hạn.'}</small>
+            </div>
+          </div>
+        </fieldset>
+        {formRole && formAssignment && (
+          <div className="roles-grant-summary">
+            <TbShieldCheck size={21} aria-hidden="true" />
+            <p>
+              <b>{formAssignment.full_name}</b> ({formAssignment.position_name} · {formAssignment.unit_name}) sẽ nhận vai trò <b>{formRole.name}</b> trong
+              phạm vi{' '}
+              <b>
+                {form.scopeType === 'ORGANIZATION' ? 'toàn tổ chức' : formAssignment.unit_name}
+              </b>
+              {form.validUntil
+                ? `, đến ngày ${fmtDate(form.validUntil)}.`
+                : ', không thời hạn.'}
+            </p>
+          </div>
+        )}
+        {duplicate && (
+          <p className="roles-duplicate" role="alert">
+            Phân công này đã có vai trò đang hoặc sắp có hiệu lực. Hãy kiểm tra lại danh sách
+            phân quyền.
+          </p>
+        )}
+        <ErrorBox message={action.error} />
+        <div className="modal-actions">
+          <button className="button" type="button" disabled={action.busy} onClick={closeGrant}>
+            Hủy
+          </button>
+          <button
+            className="button primary"
+            disabled={!!(form.validUntil && form.validUntil < minDate) || action.busy || duplicate || !formRole || !formAssignment}
+          >
+            {action.busy ? 'Đang cấp vai trò…' : 'Cấp vai trò'}
+          </button>
+        </div>
+      </form>
+    </Modal>;
+  };
+  function togglePermission(code: string, checked: boolean) {
+    if (!roleEditor) return;
+    const permissions = checked
+      ? [...roleEditor.permissions, code]
+      : roleEditor.permissions.filter((value) => value !== code);
+    setRoleEditor({ ...roleEditor, permissions });
+  }
   return (
     <section
       className="directory-page workspace-list roles-page"
@@ -300,153 +712,7 @@ export function Roles() {
             <div className="toolbar-actions">{pageActions}</div>
           </div>
           <div className="panel directory-results" aria-busy={loading}>
-            {loading ? (
-              <Loading />
-            ) : error ? (
-              <div className="directory-retry">
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => {
-                    roles.reload();
-                    people.reload();
-                  }}
-                >
-                  Thử lại
-                </button>
-              </div>
-            ) : !rows.length ? (
-              <Empty
-                title={hasFilters ? 'Không tìm thấy phân quyền' : 'Chưa có phân quyền nhân sự'}
-                description={
-                  hasFilters
-                    ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
-                    : 'Chọn một phân công đang hoạt động để cấp vai trò cho nhân sự.'
-                }
-                action={
-                  hasFilters ? (
-                    <button type="button" className="button" onClick={clearFilters}>
-                      Xóa bộ lọc
-                    </button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <>
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Nhân sự / phân công</th>
-                        <th>Vai trò</th>
-                        <th>Phạm vi</th>
-                        <th>Thời hạn</th>
-                        <th>Trạng thái</th>
-                        <th>
-                          <span className="sr-only">Thao tác</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleRows.map((row,index) => {
-                        const showPerson=visibleRows[index-1]?.assignment.id!==row.assignment.id;
-                        let span=1;
-                        while(showPerson && visibleRows[index+span]?.assignment.id===row.assignment.id)span++;
-                        const rowStatus = grantStatus(row);
-                        const ownAdmin =
-                          row.assignment.id === actor.assignmentId && row.code === 'SYSTEM_ADMIN';
-                        return (
-                          <tr key={row.id}>
-                            {showPerson && <td rowSpan={span}>
-                              <div className="person-cell">
-                                <Avatar id={row.assignment.id} name={row.assignment.full_name} small />
-                                <div>
-                                  <span className="person-name-row">
-                                    <b>{row.assignment.full_name}</b>
-                                    {row.assignment.employeeCode && (
-                                      <span className="person-code">
-                                        {row.assignment.employeeCode}
-                                      </span>
-                                    )}
-                                  </span>
-                                  <span className="subtext">{row.assignment.position_name}</span>
-                                  <span className="subtext">{row.assignment.unit_name}</span>
-                                </div>
-                              </div>
-                            </td>}
-                            <td>
-                              <b>{row.name}</b>
-                            </td>
-                            <td>
-                              <span className="roles-scope">
-                                {row.scope_type === 'ORGANIZATION'
-                                  ? 'Toàn tổ chức'
-                                  : row.assignment.unit_name}
-                              </span>
-                              <span className="subtext">
-                                {row.scope_type === 'ORGANIZATION'
-                                  ? 'Mọi đơn vị'
-                                  : 'Đơn vị của phân công'}
-                              </span>
-                            </td>
-                            <td>
-                              <span className="nowrap">
-                                {row.valid_until ? fmtDate(row.valid_until) : 'Không thời hạn'}
-                              </span>
-                              {row.valid_from && (
-                                <span className="subtext">Từ {fmtDate(row.valid_from)}</span>
-                              )}
-                            </td>
-                            <td>
-                              <span className={`roles-status ${rowStatus}`}>
-                                <span aria-hidden="true" />
-                                {statusLabels[rowStatus]}
-                              </span>
-                            </td>
-                            <td>
-                              {['active', 'scheduled'].includes(rowStatus) && (
-                                <button
-                                  type="button"
-                                  className="button small-button danger-outline roles-revoke"
-                                  disabled={action.busy || ownAdmin}
-                                  title={
-                                    ownAdmin
-                                      ? 'Không thể thu hồi quyền quản trị đang sử dụng'
-                                      : undefined
-                                  }
-                                  aria-label={`Thu hồi ${row.name} của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? 'toàn tổ chức' : row.assignment.unit_name}`}
-                                  onClick={async () => {
-                                    if (
-                                      await confirm(
-                                        'Thu hồi vai trò?',
-                                        `Thu hồi “${row.name}” của ${row.assignment.full_name} trên ${row.scope_type === 'ORGANIZATION' ? `toàn tổ chức (phân công tại ${row.assignment.unit_name})` : row.assignment.unit_name}? Các quyền từ vai trò này sẽ ngừng hiệu lực ngay.`,
-                                      )
-                                    )
-                                      action.run(async () => {
-                                        await api('employee-assignments/' + row.assignment.id + '/role-assignments/' + row.id + '/revoke', 'PATCH');
-                                        people.reload();
-                                        await refresh();
-                                      }, 'Đã thu hồi vai trò.');
-                                  }}
-                                >
-                                  Thu hồi
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <Pagination
-                  page={activePage}
-                  total={rows.length}
-                  pageSize={10}
-                  onChange={setPage}
-                />
-              </>
-            )}
+            {renderAssignments()}
           </div>
         </>
       ) : (
@@ -463,97 +729,7 @@ export function Roles() {
             </span>
             <div className="toolbar-actions">{pageActions}</div>
           </div>
-          {roles.loading ? (
-            <Loading />
-          ) : roles.error ? (
-            <div className="panel directory-retry">
-              <button type="button" className="button" onClick={roles.reload}>
-                Thử lại
-              </button>
-            </div>
-          ) : !selectedRole ? (
-            <div className="panel">
-              <Empty
-                title="Không có vai trò phù hợp"
-                description="Thử tìm theo tên vai trò hoặc tên quyền khác."
-              />
-            </div>
-          ) : (
-            <div className="roles-catalog">
-              <div className="panel roles-list" role="group" aria-label="Chọn vai trò">
-                {catalog.map((role) => (
-                  <button
-                    type="button"
-                    key={role.id}
-                    aria-pressed={role.id === selectedRole.id}
-                    onClick={() => setSelectedRoleId(role.id)}
-                  >
-                    <span className="roles-symbol">
-                      <TbShieldCheck size={21} aria-hidden="true" />
-                    </span>
-                    <span>
-                      <b>{role.name}</b>
-                      <small>
-                        {role.permissions.length} quyền ·{' '}
-                        {role.is_active ? 'Đang sử dụng' : 'Ngừng sử dụng'}
-                      </small>
-                    </span>
-                    <TbChevronRight size={17} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-              <article className="panel roles-detail" aria-label={`Chi tiết ${selectedRole.name}`}>
-                <div className="roles-detail-heading">
-                  <div>
-                    <span className="roles-code">{selectedRole.code}</span>
-                    <h2>{selectedRole.name}</h2>
-                    {selectedRole.description && selectedRole.description !== selectedRole.name && (
-                      <p>{selectedRole.description}</p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={
-                      !selectedRole.is_active || loading || Boolean(error) || !assignments.length
-                    }
-                    onClick={() => openGrant(selectedRole.id)}
-                  >
-                    <TbPlus size={17} aria-hidden="true" />
-                    Cấp vai trò này
-                  </button>
-                </div>
-                <div
-                  key={selectedRole.id}
-                  className="roles-detail-body"
-                  role="region"
-                  aria-label={`Quyền của ${selectedRole.name}`}
-                  tabIndex={0}
-                >
-                  <h3>
-                    Quyền được cấp <span>{selectedRole.permissions.length}</span>
-                  </h3>
-                  <PermissionList permissions={selectedRole.permissions} />
-                  {selectedRole.code.startsWith('CUSTOM_') && <div className="actions">
-                    <button type="button" className="button" onClick={() => {
-                      action.setError('');
-                      setPermissionSearch('');
-                      setRoleEditor({ id: selectedRole.id, code: selectedRole.code, name: selectedRole.name, description: selectedRole.description ?? '', permissions: selectedRole.permissions.map((item) => item.code) });
-                    }}>Sửa vai trò</button>
-                    <button type="button" className="button" disabled={action.busy} onClick={async () => {
-                      if (!(await confirm('Đổi trạng thái vai trò?', selectedRole.name))) return;
-                      await action.run(async () => {
-                        await api('system-roles/' + selectedRole.id + '/status', 'PATCH', { isActive: !selectedRole.is_active });
-                        roles.reload();
-                        people.reload();
-                        await refresh();
-                      }, 'Đã cập nhật trạng thái vai trò.');
-                    }}>{selectedRole.is_active ? 'Ngừng vai trò' : 'Kích hoạt vai trò'}</button>
-                  </div>}
-                </div>
-              </article>
-            </div>
-          )}
+          {renderRoleCatalog()}
         </>
       )}
 
@@ -621,10 +797,8 @@ export function Roles() {
                 })).map(([group,items])=><section key={group}><strong>{group}</strong>
                 {items?.map((item) => (
                 <label className="checkbox-label" key={item.code}>
-                  <input type="checkbox" checked={roleEditor.permissions.includes(item.code)} onChange={(event) => {
-                    const permissions = event.target.checked ? [...roleEditor.permissions, item.code] : roleEditor.permissions.filter((code) => code !== item.code);
-                    setRoleEditor({ ...roleEditor, permissions });
-                  }} /> {item.name}
+                  <input type="checkbox" checked={roleEditor.permissions.includes(item.code)}
+                    onChange={(event) => togglePermission(item.code, event.target.checked)} /> {item.name}
                 </label>
               ))}</section>)}
               </div>
@@ -642,145 +816,7 @@ export function Roles() {
         </Modal>
       )}
       {grant && (
-        <Modal title="Cấp vai trò" onClose={closeGrant}>
-          <form
-            className="directory-dialog-form roles-grant-form"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              if ((form.validUntil && form.validUntil < minDate) || duplicate || action.busy || !formRole?.is_active || !formAssignment) return;
-              if (
-                await action.run(async () => {
-                  await api('employee-assignments/' + form.assignmentId + '/role-assignments', 'POST', {
-                    systemRoleId: form.roleId,
-                    scopeType: form.scopeType === 'ORGANIZATION' ? 'GLOBAL' : form.scopeType,
-                    ...(form.validUntil ? { validUntil: new Date(form.validUntil + 'T23:59:59+07:00').toISOString() } : {}),
-                  });
-                  people.reload();
-                  await refresh();
-                }, 'Đã cấp vai trò.')
-              )
-                setGrant(false);
-            }}
-          >
-            <p className="roles-intro">
-              Chọn người nhận và vai trò, sau đó kiểm tra phạm vi áp dụng.
-            </p>
-            <fieldset disabled={action.busy}>
-              <AssignmentPicker label="Nhân sự / phân công *" items={assignments} required
-                value={form.assignmentId} onChange={assignmentId=>setForm({...form,assignmentId})}/>
-              <label className="field-label">
-                Vai trò *
-                <select
-                  required
-                  value={form.roleId}
-                  onChange={(event) => {
-                    const role = roles.data?.find((item) => item.id === event.target.value);
-                    setForm({
-                      ...form,
-                      roleId: event.target.value,
-                      scopeType:
-                        role && organizationRoles.includes(role.code)
-                          ? 'ORGANIZATION'
-                          : 'ORGANIZATIONAL_UNIT',
-                    });
-                  }}
-                >
-                  <option value="">Chọn vai trò</option>
-                  {roles.data
-                    ?.filter((role) => role.is_active)
-                    .map((role) => (
-                      <option key={role.id} value={role.id}>
-                        {role.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {formRole && (
-                <details className="roles-grant-permissions">
-                  <summary>Xem {formRole.permissions.length} quyền của vai trò</summary>
-                  <PermissionList permissions={formRole.permissions} />
-                </details>
-              )}
-              <div className="form-fields">
-                <label className="field-label">
-                  Phạm vi áp dụng
-                  <select
-                    disabled={forcedScope || action.busy}
-                    value={form.scopeType}
-                    onChange={(event) => setForm({ ...form, scopeType: event.target.value })}
-                  >
-                    <option value="ORGANIZATIONAL_UNIT">Đơn vị của phân công</option>
-                    <option value="ORGANIZATION">Toàn tổ chức</option>
-                  </select>
-                  <small>
-                    {forcedScope
-                      ? 'Vai trò quản trị yêu cầu phạm vi toàn tổ chức.'
-                      : form.scopeType === 'ORGANIZATION'
-                        ? 'Quyền áp dụng trên mọi đơn vị trong tổ chức.'
-                        : formAssignment
-                          ? `Áp dụng tại ${formAssignment.unit_name}.`
-                          : 'Phạm vi theo đơn vị của phân công được chọn.'}
-                  </small>
-                </label>
-                <div className="field-label">
-                  <label htmlFor="grant-expiry">Ngày hết hiệu lực</label>
-                  <div className="roles-expiry-control">
-                    <DatePicker
-                      id="grant-expiry"
-                      value={form.validUntil}
-                      onChange={(value) => setForm({ ...form, validUntil: value })}
-                    />
-                    {form.validUntil && (
-                      <button
-                        className="icon-button"
-                        type="button"
-                        aria-label="Xóa ngày hết hiệu lực"
-                        title="Xóa ngày"
-                        onClick={() => setForm({ ...form, validUntil: '' })}
-                      >
-                        <TbX size={15} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  <small>{form.validUntil && form.validUntil < minDate ? 'Chọn từ ngày mai trở đi.' : 'Để trống nếu cấp không thời hạn.'}</small>
-                </div>
-              </div>
-            </fieldset>
-            {formRole && formAssignment && (
-              <div className="roles-grant-summary">
-                <TbShieldCheck size={21} aria-hidden="true" />
-                <p>
-                  <b>{formAssignment.full_name}</b> ({formAssignment.position_name} · {formAssignment.unit_name}) sẽ nhận vai trò <b>{formRole.name}</b> trong
-                  phạm vi{' '}
-                  <b>
-                    {form.scopeType === 'ORGANIZATION' ? 'toàn tổ chức' : formAssignment.unit_name}
-                  </b>
-                  {form.validUntil
-                    ? `, đến ngày ${fmtDate(form.validUntil)}.`
-                    : ', không thời hạn.'}
-                </p>
-              </div>
-            )}
-            {duplicate && (
-              <p className="roles-duplicate" role="alert">
-                Phân công này đã có vai trò đang hoặc sắp có hiệu lực. Hãy kiểm tra lại danh sách
-                phân quyền.
-              </p>
-            )}
-            <ErrorBox message={action.error} />
-            <div className="modal-actions">
-              <button className="button" type="button" disabled={action.busy} onClick={closeGrant}>
-                Hủy
-              </button>
-              <button
-                className="button primary"
-                disabled={!!(form.validUntil && form.validUntil < minDate) || action.busy || duplicate || !formRole || !formAssignment}
-              >
-                {action.busy ? 'Đang cấp vai trò…' : 'Cấp vai trò'}
-              </button>
-            </div>
-          </form>
-        </Modal>
+        renderGrantDialog()
       )}
     </section>
   );
