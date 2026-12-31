@@ -59,6 +59,29 @@ class Operations(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(dict(r, backend='b'), {}, {})
 
+    @patch('compatibility.subprocess.check_output')
+    def test_reviewed_dev_lock(self, blob):
+        lock = 'backend/package-lock.json'
+        before = {lock: 'old', 'backend/prisma': 'same'}
+        after = {lock: 'new', 'backend/prisma': 'same'}
+        record = dict(run=1, backend='a', frontend='b',
+                      backendDevLockReview={'from': 'old', 'to': 'new', 'reason': 'test'})
+
+        def content(dev, prod):
+            return json.dumps({'packages': {'tool': {'dev': True, 'version': dev},
+                                            'app': {'version': prod}}})
+
+        blob.side_effect = [content(1, 1), content(2, 1)]
+        validate(record, before, after)
+        blob.side_effect = [content(1, 1), content(2, 2)]
+        with self.assertRaises(ValueError):
+            validate(record, before, after)
+        for path in before:
+            with self.assertRaises(ValueError):
+                validate(record, before, {**after, path: 'unexpected'})
+        with self.assertRaises(ValueError):
+            validate(record, {**before, lock: 'other'}, after)
+
     @patch('watch.inspect_tls', return_value={'level':'warning','days':20})
     @patch('watch.urllib.request.urlopen')
     def test_notifications(self, http, tls):
