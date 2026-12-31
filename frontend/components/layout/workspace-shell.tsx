@@ -118,18 +118,17 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   const section = isRequestLookup
     ? active?.label || 'Quản trị'
     : active?.group || 'Không gian làm việc';
+  const fallbackPageTitle = () => {
+    if (path === '/notifications') return 'Thông báo';
+    if (path === '/settings') return 'Cài đặt tài khoản';
+    if (path === '/help') return 'Hướng dẫn & Hỗ trợ';
+    if (path === '/profile') return 'Hồ sơ cá nhân';
+    return 'Không gian làm việc';
+  };
   const current = isRequestLookup
     ? 'Tra cứu yêu cầu'
     : active?.label ||
-      (path === '/notifications'
-        ? 'Thông báo'
-        : path === '/settings'
-          ? 'Cài đặt tài khoản'
-          : path === '/help'
-            ? 'Hướng dẫn & Hỗ trợ'
-            : path === '/profile'
-              ? 'Hồ sơ cá nhân'
-              : 'Không gian làm việc');
+      (fallbackPageTitle());
   let content = children;
   if (active?.permission && !allowed(active.permission))
     content = (

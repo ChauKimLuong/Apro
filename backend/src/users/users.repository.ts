@@ -460,50 +460,54 @@ export class UsersRepository {
             return { kind: 'assignment-not-active' } as const;
           }
 
-          if (managerAssignmentId !== null) {
-            const linkFields = {
-              id: true,
-              userId: true,
-              managerAssignmentId: true,
-            } satisfies Prisma.EmployeeAssignmentSelect;
+          const validateManager = async () => {
+            if (managerAssignmentId !== null) {
+              const linkFields = {
+                id: true,
+                userId: true,
+                managerAssignmentId: true,
+              } satisfies Prisma.EmployeeAssignmentSelect;
 
-            const manager = await tx.employeeAssignment.findUnique({
-              where: {
-                ...activeAssignmentWhere(now),
-                id: managerAssignmentId,
-                user: { status: 'ACTIVE' },
-                organizationalUnit: { status: 'ACTIVE' },
-                position: { status: 'ACTIVE' },
-              },
-              select: linkFields,
-            });
+              const manager = await tx.employeeAssignment.findUnique({
+                where: {
+                  ...activeAssignmentWhere(now),
+                  id: managerAssignmentId,
+                  user: { status: 'ACTIVE' },
+                  organizationalUnit: { status: 'ACTIVE' },
+                  position: { status: 'ACTIVE' },
+                },
+                select: linkFields,
+              });
 
-            if (!manager) return { kind: 'invalid-manager' } as const;
-            if (manager.userId === assignment.userId) {
-              return { kind: 'self-manager' } as const;
-            }
-
-            const visited = new Set([assignment.id]);
-            let cursor: typeof manager | null = manager;
-
-            while (cursor) {
-              if (
-                visited.has(cursor.id) ||
-                cursor.userId === assignment.userId
-              ) {
-                return { kind: 'manager-cycle' } as const;
+              if (!manager) return { kind: 'invalid-manager' } as const;
+              if (manager.userId === assignment.userId) {
+                return { kind: 'self-manager' } as const;
               }
 
-              visited.add(cursor.id);
-              const nextId: string | null = cursor.managerAssignmentId;
-              cursor = nextId
-                ? await tx.employeeAssignment.findUnique({
-                    where: { id: nextId },
-                    select: linkFields,
-                  })
-                : null;
+              const visited = new Set([assignment.id]);
+              let cursor: typeof manager | null = manager;
+
+              while (cursor) {
+                if (
+                  visited.has(cursor.id) ||
+                  cursor.userId === assignment.userId
+                ) {
+                  return { kind: 'manager-cycle' } as const;
+                }
+
+                visited.add(cursor.id);
+                const nextId: string | null = cursor.managerAssignmentId;
+                cursor = nextId
+                  ? await tx.employeeAssignment.findUnique({
+                      where: { id: nextId },
+                      select: linkFields,
+                    })
+                  : null;
+              }
             }
-          }
+          };
+          const validateManagerError = await validateManager();
+          if (validateManagerError) return validateManagerError;
 
           const updated = await tx.employeeAssignment.update({
             where: { id: assignment.id },
@@ -614,37 +618,41 @@ export class UsersRepository {
           });
           if (!current) return { kind: 'not-found' } as const;
           const { userId } = current;
-          if (
-            current.type === 'TEMPORARY' ||
-            (!current.isPrimary && current.type !== 'CONCURRENT')
-          ) {
-            return { kind: 'not-transferable' } as const;
-          }
-          if (
-            current.startedAt >= now ||
-            (current.endedAt && current.endedAt <= now)
-          ) {
-            return { kind: 'changed' } as const;
-          }
-          if (
-            current.organizationalUnitId === organizationalUnitId &&
-            current.positionId === positionId
-          ) {
-            return { kind: 'unchanged' } as const;
-          }
-          // A perpetual local requester grant follows the primary assignment.
-          if (
-            current.roleAssignments.some(
-              (g) =>
-                !current.isPrimary ||
-                g.systemRole.code !== 'REQUESTER' ||
-                g.scopeType !== 'ORGANIZATIONAL_UNIT' ||
-                g.validFrom > now ||
-                g.validUntil !== null,
-            )
-          ) {
-            return { kind: 'linked' } as const;
-          }
+          const validateTransfer = () => {
+            if (
+              current.type === 'TEMPORARY' ||
+              (!current.isPrimary && current.type !== 'CONCURRENT')
+            ) {
+              return { kind: 'not-transferable' } as const;
+            }
+            if (
+              current.startedAt >= now ||
+              (current.endedAt && current.endedAt <= now)
+            ) {
+              return { kind: 'changed' } as const;
+            }
+            if (
+              current.organizationalUnitId === organizationalUnitId &&
+              current.positionId === positionId
+            ) {
+              return { kind: 'unchanged' } as const;
+            }
+            // A perpetual local requester grant follows the primary assignment.
+            if (
+              current.roleAssignments.some(
+                (g) =>
+                  !current.isPrimary ||
+                  g.systemRole.code !== 'REQUESTER' ||
+                  g.scopeType !== 'ORGANIZATIONAL_UNIT' ||
+                  g.validFrom > now ||
+                  g.validUntil !== null,
+              )
+            ) {
+              return { kind: 'linked' } as const;
+            }
+          };
+          const validateTransferError = validateTransfer();
+          if (validateTransferError) return validateTransferError;
 
           if (!(await canAssignPosition(tx, input)))
             return { kind: 'invalid-target' } as const;
@@ -672,37 +680,43 @@ export class UsersRepository {
           });
           if (overlap) return { kind: 'overlap' } as const;
 
-          if (acting) {
-            if (
-              current.position.type === 'STAFF' ||
-              current.position.status !== 'ACTIVE' ||
-              current.organizationalUnit.status !== 'ACTIVE'
-            ) {
-              return { kind: 'invalid-acting-position' } as const;
-            }
-            if (acting.endsAt <= now)
-              return { kind: 'invalid-acting-period' } as const;
+          const validateActingAssignment = async () => {
+            if (acting) {
+              if (
+                current.position.type === 'STAFF' ||
+                current.position.status !== 'ACTIVE' ||
+                current.organizationalUnit.status !== 'ACTIVE'
+              ) {
+                return { kind: 'invalid-acting-position' } as const;
+              }
+              if (acting.endsAt <= now)
+                return { kind: 'invalid-acting-period' } as const;
 
-            const actingUser = await tx.user.findUnique({
-              where: { id: acting.userId, status: 'ACTIVE' },
-              select: { id: true },
-            });
-            if (!actingUser || actingUser.id === userId) {
-              return { kind: 'invalid-acting-user' } as const;
-            }
+              const actingUser = await tx.user.findUnique({
+                where: { id: acting.userId, status: 'ACTIVE' },
+                select: { id: true },
+              });
+              if (!actingUser || actingUser.id === userId) {
+                return { kind: 'invalid-acting-user' } as const;
+              }
 
-            const actingOverlap = await tx.employeeAssignment.findFirst({
-              where: {
-                userId: acting.userId,
-                organizationalUnitId: current.organizationalUnitId,
-                positionId: current.positionId,
-                startedAt: { lt: acting.endsAt },
-                OR: [{ endedAt: null }, { endedAt: { gt: now } }],
-              },
-              select: { id: true },
-            });
-            if (actingOverlap) return { kind: 'acting-overlap' } as const;
-          }
+              const actingOverlap = await tx.employeeAssignment.findFirst({
+                where: {
+                  userId: acting.userId,
+                  organizationalUnitId: current.organizationalUnitId,
+                  positionId: current.positionId,
+                  startedAt: { lt: acting.endsAt },
+                  OR: [{ endedAt: null }, { endedAt: { gt: now } }],
+                },
+                select: { id: true },
+              });
+              if (actingOverlap) return { kind: 'acting-overlap' } as const;
+            }
+          };
+          const validateActingAssignmentError =
+            await validateActingAssignment();
+          if (validateActingAssignmentError)
+            return validateActingAssignmentError;
 
           const reportsWhere = {
             managerAssignmentId: current.id,
@@ -748,7 +762,7 @@ export class UsersRepository {
             },
           });
 
-          if (current.isPrimary) {
+          const transferRequesterGrant = async () => {
             if (current.roleAssignments.length) {
               await tx.roleAssignment.updateMany({
                 where: { id: { in: current.roleAssignments.map((g) => g.id) } },
@@ -764,7 +778,8 @@ export class UsersRepository {
             });
             if (!prior || current.roleAssignments.length)
               await grantDefaultRequester(tx, now, assignment.id);
-          }
+          };
+          if (current.isPrimary) await transferRequesterGrant();
           const temporary = acting
             ? await tx.employeeAssignment.create({
                 data: {

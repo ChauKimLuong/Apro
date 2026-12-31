@@ -201,6 +201,27 @@ export class RequestLookupController {
           `
           : [];
       const matches = { in: names.map(({ name }) => name) };
+      const searchFilter = () =>
+        reference
+          ? {
+              id: {
+                gte: reference + '-0000-0000-0000-000000000000',
+                lte: reference + '-ffff-ffff-ffff-ffffffffffff',
+              },
+            }
+          : uuid
+            ? { id: uuid }
+            : term
+              ? {
+                  OR: [
+                    { templateRevision: { name: matches } },
+                    { requester: { user: { fullName: matches } } },
+                    {
+                      requester: { organizationalUnit: { name: matches } },
+                    },
+                  ],
+                }
+              : {};
       const where: Prisma.RequestWhereInput = {
         AND: [
           scope,
@@ -214,26 +235,7 @@ export class RequestLookupController {
               start || end
                 ? { some: { round: 1, submittedAt: { gte: start, lt: end } } }
                 : undefined,
-            ...(reference
-              ? {
-                  id: {
-                    gte: reference + '-0000-0000-0000-000000000000',
-                    lte: reference + '-ffff-ffff-ffff-ffffffffffff',
-                  },
-                }
-              : uuid
-                ? { id: uuid }
-                : term
-                  ? {
-                      OR: [
-                        { templateRevision: { name: matches } },
-                        { requester: { user: { fullName: matches } } },
-                        {
-                          requester: { organizationalUnit: { name: matches } },
-                        },
-                      ],
-                    }
-                  : {}),
+            ...searchFilter(),
           },
         ],
       };

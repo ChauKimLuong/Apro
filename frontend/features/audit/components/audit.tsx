@@ -106,6 +106,8 @@ export function Audit() {
       throw error;
     }
   }, []);
+  const copyId = (value: unknown) =>
+    action.run(() => navigator.clipboard.writeText(String(value)), 'Đã sao chép mã.');
   const resource = useResource<AuditPage>(denied ? null : paramsFor(page), readPage);
   const refreshAccess = useEffectEvent(() => { void refresh(); });
   const reload = resource.reload;
@@ -171,6 +173,111 @@ export function Audit() {
       </button>
     </>
   );
+  const renderAuditLog = (log: AuditPage['items'][number]) => (
+    <article className="audit-event" key={log.id}>
+      <span className="audit-event-icon">
+        {log.event_type.startsWith('WORKFLOW') ? (
+          <TbGitBranch size={20} aria-hidden="true" />
+        ) : (
+          <TbClock size={20} aria-hidden="true" />
+        )}
+      </span>
+      <div className="audit-event-content">
+        <div className="audit-event-heading">
+          <h3>{eventLabels[log.event_type] || log.event_type}</h3>
+          <time dateTime={log.occurred_at}>{auditTime(log.occurred_at)}</time>
+        </div>
+        <div className="audit-event-meta">
+          <strong>{String(log.details?.actingName ?? log.actor_name ?? 'Hệ thống')}</strong>
+          {typeof log.details?.action==='string'&&<span>{log.details.action}</span>}
+          {log.event_type==='TASK_TRANSFERRED' && typeof log.details?.delegatedTo==='string' && <span>Chuyển cho {log.details.delegatedTo}</span>}
+          {log.event_type.startsWith('APPROVAL_TASK_') && typeof log.details?.delegatedBy==='string' && <span>Theo ủy quyền của {log.details.delegatedBy}</span>}
+          {log.form_name && <span>{log.form_name}</span>}
+          {log.request_code && log.request_id && (log.canOpenRequest ? (
+            <Link href={'/requests/' + log.request_id} className="audit-request-link">
+              Mở đơn
+            </Link>
+          ) : (
+            <button type="button" className="text-link" title="Lọc nhật ký theo đơn này"
+              onClick={() => { setSearch(log.request_code!); setEvent(''); setPage(1); }}>
+              Lọc theo đơn
+            </button>
+          ))}
+        </div>
+        {log.details && Object.keys(log.details).length > 0 && (
+          <details className="audit-event-details">
+            <summary>Xem chi tiết sự kiện</summary>
+            <dl>
+              {Object.entries(log.details).filter(([key])=>!isId(key)).map(([key, value]) => (
+                <div key={key}>
+                  <dt>{detailLabels[key] || key}</dt>
+                  <dd>
+                    {value === null ? (
+                      '—'
+                    ) : typeof value === 'object' ? (
+                      <pre>{JSON.stringify(value, null, 2)}</pre>
+                    ) : (
+                      detailValue(key,String(value))
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {Object.keys(log.details).some(isId) && <details>
+              <summary>Dữ liệu kỹ thuật</summary>
+              <dl>{Object.entries(log.details).filter(([key])=>isId(key)).map(([key,value])=>
+                <div key={key}><dt>{detailLabels[key] || key}</dt><dd><code>{String(value)}</code>
+                <button type="button" className="button" onClick={()=>copyId(value)}>Sao chép</button></dd></div>)}</dl>
+            </details>}
+          </details>
+        )}
+      </div>
+    </article>
+  );
+
+  const renderAuditResults = () => {
+    if (loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (resource.error) {
+      return (
+        <div className="directory-retry">
+          <button type="button" className="button" onClick={resource.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (resource.data?.items.length) {
+      return (
+        <>
+          <div className="audit-events">
+            {resource.data.items.map(renderAuditLog)}
+          </div>
+          <Pagination {...resource.data} onChange={setPage} />
+        </>
+      );
+    }
+    return (
+      <Empty
+        title={hasFilters ? 'Không tìm thấy hoạt động' : 'Chưa có hoạt động'}
+        description={
+          hasFilters
+            ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại nhật ký.'
+            : 'Những thay đổi trên yêu cầu và quy trình sẽ được ghi nhận tại đây.'
+        }
+        action={
+          hasFilters && (
+            <button type="button" className="button" onClick={clearFilters}>
+              Xóa bộ lọc
+            </button>
+          )
+        }
+      />
+    );
+  };
   return (
     <section className="directory-page workspace-list activity-audit" aria-label="Nhật ký hoạt động">
       <h1 className="sr-only">Nhật ký hoạt động</h1>
@@ -221,98 +328,7 @@ export function Audit() {
       {!advanced && (actor || day) && <small role="status" style={{overflowWrap:'anywhere'}}>{[actor && 'Người thao tác · ' + actor, day && 'Ngày · ' + day.split('-').reverse().join('/')].filter(Boolean).join(' / ')}</small>}
       <div className="panel audit-results" aria-busy={loading}>
 
-        {loading ? (
-          <Loading />
-        ) : resource.error ? (
-          <div className="directory-retry">
-            <button type="button" className="button" onClick={resource.reload}>
-              Thử lại
-            </button>
-          </div>
-        ) : resource.data?.items.length ? (
-          <>
-            <div className="audit-events">
-              {resource.data.items.map((log) => (
-                <article className="audit-event" key={log.id}>
-                  <span className="audit-event-icon">
-                    {log.event_type.startsWith('WORKFLOW') ? (
-                      <TbGitBranch size={20} aria-hidden="true" />
-                    ) : (
-                      <TbClock size={20} aria-hidden="true" />
-                    )}
-                  </span>
-                  <div className="audit-event-content">
-                    <div className="audit-event-heading">
-                      <h3>{eventLabels[log.event_type] || log.event_type}</h3>
-                      <time dateTime={log.occurred_at}>{auditTime(log.occurred_at)}</time>
-                    </div>
-                    <div className="audit-event-meta">
-                      <strong>{String(log.details?.actingName ?? log.actor_name ?? 'Hệ thống')}</strong>
-                      {typeof log.details?.action==='string'&&<span>{log.details.action}</span>}
-                      {log.event_type==='TASK_TRANSFERRED' && typeof log.details?.delegatedTo==='string' && <span>Chuyển cho {log.details.delegatedTo}</span>}
-                      {log.event_type.startsWith('APPROVAL_TASK_') && typeof log.details?.delegatedBy==='string' && <span>Theo ủy quyền của {log.details.delegatedBy}</span>}
-                      {log.form_name && <span>{log.form_name}</span>}
-                      {log.request_code && log.request_id && (log.canOpenRequest ? (
-                        <Link href={'/requests/' + log.request_id} className="audit-request-link">
-                          Mở đơn
-                        </Link>
-                      ) : (
-                        <button type="button" className="text-link" title="Lọc nhật ký theo đơn này"
-                          onClick={() => { setSearch(log.request_code!); setEvent(''); setPage(1); }}>
-                          Lọc theo đơn
-                        </button>
-                      ))}
-                    </div>
-                    {log.details && Object.keys(log.details).length > 0 && (
-                      <details className="audit-event-details">
-                        <summary>Xem chi tiết sự kiện</summary>
-                        <dl>
-                          {Object.entries(log.details).filter(([key])=>!isId(key)).map(([key, value]) => (
-                            <div key={key}>
-                              <dt>{detailLabels[key] || key}</dt>
-                              <dd>
-                                {value === null ? (
-                                  '—'
-                                ) : typeof value === 'object' ? (
-                                  <pre>{JSON.stringify(value, null, 2)}</pre>
-                                ) : (
-                                  detailValue(key,String(value))
-                                )}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                        {Object.keys(log.details).some(isId) && <details>
-                          <summary>Dữ liệu kỹ thuật</summary>
-                          <dl>{Object.entries(log.details).filter(([key])=>isId(key)).map(([key,value])=>
-                            <div key={key}><dt>{detailLabels[key] || key}</dt><dd><code>{String(value)}</code>
-                            <button type="button" className="button" onClick={()=>action.run(()=>navigator.clipboard.writeText(String(value)), 'Đã sao chép mã.')}>Sao chép</button></dd></div>)}</dl>
-                        </details>}
-                      </details>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-            <Pagination {...resource.data} onChange={setPage} />
-          </>
-        ) : (
-          <Empty
-            title={hasFilters ? 'Không tìm thấy hoạt động' : 'Chưa có hoạt động'}
-            description={
-              hasFilters
-                ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại nhật ký.'
-                : 'Những thay đổi trên yêu cầu và quy trình sẽ được ghi nhận tại đây.'
-            }
-            action={
-              hasFilters && (
-                <button type="button" className="button" onClick={clearFilters}>
-                  Xóa bộ lọc
-                </button>
-              )
-            }
-          />
-        )}
+        {renderAuditResults()}
       </div>
     </section>
   );

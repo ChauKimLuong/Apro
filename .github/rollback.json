@@ -3,5 +3,10 @@
   "commit": "3930bd26299f6ff4155a524a10a41927dfaba414",
   "backend": "sha256:0b145de45b99a2d1f608df258fd763888dd92647e4ffa2770671274128a3ff39",
   "frontend": "sha256:72a98ad3e09b2bbb3d19df61eb2c60085c70bff4e414faae2b11207411771b6e",
-  "run": 52223855887
+  "run": 52223855887,
+  "backendDevLockReview": {
+    "from": "dcff8161b4b606a978a5f3ff8cefde37b2d7947e",
+    "to": "5d0cb5881932469fbbce816a09376abf98da374b",
+    "reason": "GHSA-2xrw-5p2q-h55j: js-yaml 3.15.3 and 4.3.3 are dev-only and pruned from the runtime image."
+  }
 }

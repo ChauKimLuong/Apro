@@ -16,6 +16,9 @@ export function TableInput({
 }) {
   const rows: Record<string, unknown>[] = Array.isArray(value) ? value : [];
   const columns = field.columns ?? [];
+  function updateCell(index: number, key: string, value: string | number) {
+    onChange(rows.map((item, i) => (i === index ? { ...item, [key]: value } : item)));
+  }
   return (
     <div
       className="input-group document-table-editor"
@@ -65,21 +68,10 @@ export function TableInput({
                           ? (row[column.key] as string | number)
                           : ''
                       }
-                      onChange={(e) =>
-                        onChange(
-                          rows.map((item, i) =>
-                            i === index
-                              ? {
-                                  ...item,
-                                  [column.key]:
-                                    column.type === 'NUMBER' && e.target.value !== ''
-                                      ? Number(e.target.value)
-                                      : e.target.value,
-                                }
-                              : item,
-                          ),
-                        )
-                      }
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        updateCell(index, column.key, column.type === 'NUMBER' && value !== '' ? Number(value) : value);
+                      }}
                     />
                   </td>
                 ))}

@@ -111,6 +111,19 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
         }}
       />
     );
+  const copyableValues = (form: Awaited<ReturnType<typeof loadActiveTemplate>>) =>
+    Object.fromEntries(
+      form.fields
+        .filter(
+          (f) =>
+            f.type !== 'SECTION' &&
+            r.fields.some((old) => old.key === f.key && old.type === f.type) &&
+            (f.type !== 'SELECT' ||
+              f.options.some((option) => option === r.form_data[f.key])) &&
+            r.form_data[f.key] !== undefined,
+        )
+        .map((f) => [f.key, r.form_data[f.key]]),
+    );
   async function copy() {
     if (!can(actor, 'REQUEST_CREATE')) return;
     await action.run(async () => {
@@ -120,23 +133,222 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
         'flowpilot:copy:' + actor.assignmentId,
         JSON.stringify({
           templateId: form.id,
-          formData: Object.fromEntries(
-            form.fields
-              .filter(
-                (f) =>
-                  f.type !== 'SECTION' &&
-                  r.fields.some((old) => old.key === f.key && old.type === f.type) &&
-                  (f.type !== 'SELECT' ||
-                    f.options.some((option) => option === r.form_data[f.key])) &&
-                  r.form_data[f.key] !== undefined,
-              )
-              .map((f) => [f.key, r.form_data[f.key]]),
-          ),
+          formData: copyableValues(form),
         }),
       );
       router.push('/requests/new?template=' + form.id);
     });
   }
+  const renderDocument = () => {
+    return <RequestDetailSections
+      key={r.id}
+      sections={[
+        {
+          id: 'document',
+          label: 'Nội dung yêu cầu',
+          printable: true,
+          content: (
+            <div className="document-canvas request-detail-canvas cloud-surface">
+              <div className="document-toolbar no-print">
+                <span>
+                  <FileText size={17} />
+                  Bản xem trước tài liệu
+                </span>
+                <span>A4 · 210 × 297 mm</span>
+              </div>
+              <DocumentViewport>
+                <Paper
+                  name={r.form_name}
+                  code={r.form_code}
+                  fields={r.fields}
+                  values={r.form_data}
+                  request={r}
+                />
+              </DocumentViewport>
+            </div>
+          ),
+        },
+        {
+          id: 'progress',
+          label: 'Tiến trình duyệt',
+          content: r.instance ? (
+            <WorkflowProgress request={r} />
+          ) : r.taskId && r.tasks.length ? (
+            <div className="panel panel-pad"><h2>Bước của bạn · Vòng {r.submissionRound} · Bước {r.tasks[0].step_index}</h2>
+              <p>{r.tasks[0].step_name} · {r.approver_name}</p>
+              {r.tasks[0].delegatedBy && <p>Theo ủy quyền của {r.tasks[0].delegatedBy}</p>}
+              <Badge status={r.tasks[0].status}/>
+              <p className="helper">Hiển thị nhiệm vụ được giao cho bạn trong vòng này.</p>
+            </div>
+          ) : (
+            <div className="panel">
+              <Empty
+                title="Yêu cầu chưa được gửi"
+                description="Tiến trình phê duyệt sẽ xuất hiện sau khi gửi yêu cầu."
+              />
+            </div>
+          ),
+        },
+        {
+          id: 'submissions',
+          label: 'Các lần gửi',
+          content: r.submissions?.length ? (
+            <SubmissionHistory request={r} />
+          ) : (
+            <div className="panel">
+              <Empty
+                title="Chưa có lần gửi nào"
+                description="Dữ liệu từng lần gửi sẽ được lưu tại đây để đối chiếu."
+              />
+            </div>
+          ),
+        },
+        {
+          id: 'collaboration',
+          label: r.attachments?.length ? 'Tệp đính kèm ('+r.attachments.length+')' : 'Không có tệp',
+          content: attachments.render(r, resource.reload),
+        },
+        {
+          id: 'activity',
+          label: 'Lịch sử',
+          content: (
+            <section className="panel panel-pad request-detail-history">
+              <h2>Lịch sử hoạt động</h2>
+              {r.submitted_at && can(actor,'AUDIT_LOG_VIEW') && <Link className="text-link" href={'/audit?requestId='+(r.requestId ?? r.id)}>Xem nhật ký đầy đủ</Link>}
+              {r.logs.length ? (
+                <ol className="timeline">
+                  {r.logs.map((log) => (
+                    <li key={log.id}>
+                      <span className="timeline-dot" />
+                      <b>{eventLabels[log.event_type] || log.event_type}</b>
+                      <p>{log.actor_name}</p>
+                      <time>{fmtDate(log.occurred_at, true)}</time>
+                      {log.details?.comment && <blockquote>{log.details.comment}</blockquote>}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <Empty
+                  title="Chưa có hoạt động"
+                  description="Các thay đổi trên yêu cầu sẽ xuất hiện tại đây."
+                />
+              )}
+            </section>
+          ),
+        },
+      ]}
+    />;
+  };
+
+  const decisionAction = () => {
+    if (action.busy) return 'Đang xử lý…';
+    return 'Xác nhận ' +
+    (decision === 'APPROVED'
+      ? 'phê duyệt'
+      : decision === 'RETURNED'
+        ? 'trả bổ sung'
+        : 'từ chối');
+  };
+
+  const renderDecisionDialog = () => {
+    return <Modal
+      title={
+        decision === 'APPROVED'
+          ? 'Phê duyệt bước này'
+          : decision === 'RETURNED'
+            ? 'Trả đơn để bổ sung'
+            : 'Từ chối bước này'
+      }
+      onClose={() => {
+        if (!action.busy) setDecision(null);
+      }}
+    >
+      <p className="modal-description">
+        <strong style={{overflowWrap:'anywhere'}}>{r.form_name}</strong>
+        <br />
+        {r.requester_name} · {fmtDate(r.created_at, true)}
+        <br />
+        {task?.step_name}
+      </p>
+      {r.request_code && <details className="subtext"><summary>Thông tin tra cứu</summary>{r.request_code}</details>}
+      <p className="modal-description">
+        {decision === 'RETURNED'
+          ? 'Người gửi sẽ bổ sung rồi gửi lại từ bước đầu. Lịch sử và phiên bản quy trình được giữ.'
+          : 'Quyết định và nhận xét của bạn sẽ được lưu vào lịch sử yêu cầu.'}
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          if (decision !== 'APPROVED' && !comment.trim()) {
+            action.setError('Vui lòng nhập nhận xét trước khi xác nhận.');
+            return;
+          }
+          if (
+            await action.run(
+              async () => {
+                if (!task) return;
+                const operation = decision === 'APPROVED' ? 'approve' : decision === 'RETURNED' ? 'request-revision' : 'reject';
+                const body = decision === 'APPROVED'
+                  ? (comment.trim() ? { feedback: comment.trim() } : {})
+                  : { reason: comment.trim() };
+                await api('approval-tasks/' + encodeURIComponent(task.id) + '/' + operation, 'POST', body);
+                resource.setData(await loadTask(id, actor));
+                window.dispatchEvent(new Event('flowpilot:notifications-changed'));
+              },
+              decision === 'APPROVED'
+                ? 'Đã phê duyệt bước này.'
+                : decision === 'RETURNED'
+                  ? 'Đã trả đơn để bổ sung.'
+                  : 'Đã từ chối bước này.',
+            )
+          ) {
+            setDecision(null);
+            setComment('');
+          }
+        }}
+      >
+        <label className="field-label">Gợi ý phản hồi
+        <select disabled={busy} value="" onChange={e=>{if(e.target.value)setComment(old=>[old,e.target.value].filter(Boolean).join(' '))}}>
+        <option value="">Thêm câu có sẵn…</option>
+        {(decision==='APPROVED'?['Đã đối chiếu thông tin và đồng ý.','Đồng ý theo đề xuất.']:['Vui lòng bổ sung chứng từ liên quan.','Thông tin chưa khớp với tài liệu đính kèm.','Nội dung chưa phù hợp với quy định hiện hành.']).map(t=><option key={t}>{t}</option>)}</select></label>
+        <label className="field-label">
+          {decision === 'APPROVED' ? 'Ý kiến gửi người tạo đơn (không bắt buộc)' : 'Lý do *'}
+          <textarea
+            autoFocus
+            disabled={busy}
+            required={decision !== 'APPROVED'}
+            onInvalid={e => e.currentTarget.setCustomValidity('Vui lòng nhập lý do.')}
+            onInput={e => e.currentTarget.setCustomValidity('')}
+            maxLength={1000}
+            rows={4}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={
+              decision === 'REJECTED' ? 'Nêu rõ lý do từ chối…' : 'Ý kiến dành cho người gửi…'
+            }
+          />
+        </label>
+        <ErrorBox message={action.error} />
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="button"
+            disabled={action.busy}
+            onClick={() => setDecision(null)}
+          >
+            Quay lại
+          </button>
+          <button
+            className={'button ' + (decision === 'REJECTED' ? 'danger' : 'primary')}
+            disabled={action.busy}
+          >
+            {decisionAction()}
+          </button>
+        </div>
+      </form>
+    </Modal>;
+  };
   return (
     <section className="request-detail" aria-busy={resource.loading}>
       <div className="request-detail-header cloud-surface no-print">
@@ -204,104 +416,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
         )}
       </div>
       <div className="request-detail-layout">
-        <RequestDetailSections
-          key={r.id}
-          sections={[
-            {
-              id: 'document',
-              label: 'Nội dung yêu cầu',
-              printable: true,
-              content: (
-                <div className="document-canvas request-detail-canvas cloud-surface">
-                  <div className="document-toolbar no-print">
-                    <span>
-                      <FileText size={17} />
-                      Bản xem trước tài liệu
-                    </span>
-                    <span>A4 · 210 × 297 mm</span>
-                  </div>
-                  <DocumentViewport>
-                    <Paper
-                      name={r.form_name}
-                      code={r.form_code}
-                      fields={r.fields}
-                      values={r.form_data}
-                      request={r}
-                    />
-                  </DocumentViewport>
-                </div>
-              ),
-            },
-            {
-              id: 'progress',
-              label: 'Tiến trình duyệt',
-              content: r.instance ? (
-                <WorkflowProgress request={r} />
-              ) : r.taskId && r.tasks.length ? (
-                <div className="panel panel-pad"><h2>Bước của bạn · Vòng {r.submissionRound} · Bước {r.tasks[0].step_index}</h2>
-                  <p>{r.tasks[0].step_name} · {r.approver_name}</p>
-                  {r.tasks[0].delegatedBy && <p>Theo ủy quyền của {r.tasks[0].delegatedBy}</p>}
-                  <Badge status={r.tasks[0].status}/>
-                  <p className="helper">Hiển thị nhiệm vụ được giao cho bạn trong vòng này.</p>
-                </div>
-              ) : (
-                <div className="panel">
-                  <Empty
-                    title="Yêu cầu chưa được gửi"
-                    description="Tiến trình phê duyệt sẽ xuất hiện sau khi gửi yêu cầu."
-                  />
-                </div>
-              ),
-            },
-            {
-              id: 'submissions',
-              label: 'Các lần gửi',
-              content: r.submissions?.length ? (
-                <SubmissionHistory request={r} />
-              ) : (
-                <div className="panel">
-                  <Empty
-                    title="Chưa có lần gửi nào"
-                    description="Dữ liệu từng lần gửi sẽ được lưu tại đây để đối chiếu."
-                  />
-                </div>
-              ),
-            },
-            {
-              id: 'collaboration',
-              label: r.attachments?.length ? 'Tệp đính kèm ('+r.attachments.length+')' : 'Không có tệp',
-              content: attachments.render(r, resource.reload),
-            },
-            {
-              id: 'activity',
-              label: 'Lịch sử',
-              content: (
-                <section className="panel panel-pad request-detail-history">
-                  <h2>Lịch sử hoạt động</h2>
-                  {r.submitted_at && can(actor,'AUDIT_LOG_VIEW') && <Link className="text-link" href={'/audit?requestId='+(r.requestId ?? r.id)}>Xem nhật ký đầy đủ</Link>}
-                  {r.logs.length ? (
-                    <ol className="timeline">
-                      {r.logs.map((log) => (
-                        <li key={log.id}>
-                          <span className="timeline-dot" />
-                          <b>{eventLabels[log.event_type] || log.event_type}</b>
-                          <p>{log.actor_name}</p>
-                          <time>{fmtDate(log.occurred_at, true)}</time>
-                          {log.details?.comment && <blockquote>{log.details.comment}</blockquote>}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <Empty
-                      title="Chưa có hoạt động"
-                      description="Các thay đổi trên yêu cầu sẽ xuất hiện tại đây."
-                    />
-                  )}
-                </section>
-              ),
-            },
-          ]}
-        />
+        {renderDocument()}
         <aside className="request-detail-aside no-print">
           <section className="panel panel-pad request-detail-summary cloud-surface">
             <div className="request-detail-status">
@@ -422,110 +537,7 @@ export function RequestDetail({ id, source = 'requests' }: { id: string; source?
         </div>
       )}
       {decision && (
-        <Modal
-          title={
-            decision === 'APPROVED'
-              ? 'Phê duyệt bước này'
-              : decision === 'RETURNED'
-                ? 'Trả đơn để bổ sung'
-                : 'Từ chối bước này'
-          }
-          onClose={() => {
-            if (!action.busy) setDecision(null);
-          }}
-        >
-          <p className="modal-description">
-            <strong style={{overflowWrap:'anywhere'}}>{r.form_name}</strong>
-            <br />
-            {r.requester_name} · {fmtDate(r.created_at, true)}
-            <br />
-            {task?.step_name}
-          </p>
-          {r.request_code && <details className="subtext"><summary>Thông tin tra cứu</summary>{r.request_code}</details>}
-          <p className="modal-description">
-            {decision === 'RETURNED'
-              ? 'Người gửi sẽ bổ sung rồi gửi lại từ bước đầu. Lịch sử và phiên bản quy trình được giữ.'
-              : 'Quyết định và nhận xét của bạn sẽ được lưu vào lịch sử yêu cầu.'}
-          </p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (busy) return;
-              if (decision !== 'APPROVED' && !comment.trim()) {
-                action.setError('Vui lòng nhập nhận xét trước khi xác nhận.');
-                return;
-              }
-              if (
-                await action.run(
-                  async () => {
-                    if (!task) return;
-                    const operation = decision === 'APPROVED' ? 'approve' : decision === 'RETURNED' ? 'request-revision' : 'reject';
-                    const body = decision === 'APPROVED'
-                      ? (comment.trim() ? { feedback: comment.trim() } : {})
-                      : { reason: comment.trim() };
-                    await api('approval-tasks/' + encodeURIComponent(task.id) + '/' + operation, 'POST', body);
-                    resource.setData(await loadTask(id, actor));
-                    window.dispatchEvent(new Event('flowpilot:notifications-changed'));
-                  },
-                  decision === 'APPROVED'
-                    ? 'Đã phê duyệt bước này.'
-                    : decision === 'RETURNED'
-                      ? 'Đã trả đơn để bổ sung.'
-                      : 'Đã từ chối bước này.',
-                )
-              ) {
-                setDecision(null);
-                setComment('');
-              }
-            }}
-          >
-            <label className="field-label">Gợi ý phản hồi
-            <select disabled={busy} value="" onChange={e=>{if(e.target.value)setComment(old=>[old,e.target.value].filter(Boolean).join(' '))}}>
-            <option value="">Thêm câu có sẵn…</option>
-            {(decision==='APPROVED'?['Đã đối chiếu thông tin và đồng ý.','Đồng ý theo đề xuất.']:['Vui lòng bổ sung chứng từ liên quan.','Thông tin chưa khớp với tài liệu đính kèm.','Nội dung chưa phù hợp với quy định hiện hành.']).map(t=><option key={t}>{t}</option>)}</select></label>
-            <label className="field-label">
-              {decision === 'APPROVED' ? 'Ý kiến gửi người tạo đơn (không bắt buộc)' : 'Lý do *'}
-              <textarea
-                autoFocus
-                disabled={busy}
-                required={decision !== 'APPROVED'}
-                onInvalid={e => e.currentTarget.setCustomValidity('Vui lòng nhập lý do.')}
-                onInput={e => e.currentTarget.setCustomValidity('')}
-                maxLength={1000}
-                rows={4}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder={
-                  decision === 'REJECTED' ? 'Nêu rõ lý do từ chối…' : 'Ý kiến dành cho người gửi…'
-                }
-              />
-            </label>
-            <ErrorBox message={action.error} />
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="button"
-                disabled={action.busy}
-                onClick={() => setDecision(null)}
-              >
-                Quay lại
-              </button>
-              <button
-                className={'button ' + (decision === 'REJECTED' ? 'danger' : 'primary')}
-                disabled={action.busy}
-              >
-                {action.busy
-                  ? 'Đang xử lý…'
-                  : 'Xác nhận ' +
-                    (decision === 'APPROVED'
-                      ? 'phê duyệt'
-                      : decision === 'RETURNED'
-                        ? 'trả bổ sung'
-                        : 'từ chối')}
-              </button>
-            </div>
-          </form>
-        </Modal>
+        renderDecisionDialog()
       )}
     </section>
   );

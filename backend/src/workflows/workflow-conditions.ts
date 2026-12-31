@@ -52,13 +52,35 @@ function validScalar(value: unknown, field: ConditionField): value is Scalar {
   }
 }
 
+function isConditionObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function numericRange(
+  field: ConditionField,
+  value: unknown,
+): [number, number] | undefined {
+  if (field.type !== 'NUMBER' || !Array.isArray(value) || value.length !== 2)
+    return;
+  const [min, max] = value as unknown[];
+  if (
+    typeof min === 'number' &&
+    Number.isFinite(min) &&
+    typeof max === 'number' &&
+    Number.isFinite(max) &&
+    min <= max
+  ) {
+    return [min, max];
+  }
+}
+function supportsOrdering(field: ConditionField) {
+  return field.type === 'NUMBER' || field.type === 'DATE';
+}
 function readCondition(
   input: unknown,
   fields: Map<string, ConditionField>,
 ): WorkflowCondition | undefined {
-  if (typeof input !== 'object' || input === null || Array.isArray(input))
-    return;
-  const { fieldKey, operator, value } = input as Record<string, unknown>;
+  if (!isConditionObject(input)) return;
+  const { fieldKey, operator, value } = input;
   if (typeof fieldKey !== 'string') return;
   const field = fields.get(fieldKey);
   if (!field) return;
@@ -72,31 +94,15 @@ function readCondition(
     case 'GTE':
     case 'LT':
     case 'LTE':
-      if (
-        (field.type === 'NUMBER' || field.type === 'DATE') &&
-        validScalar(value, field)
-      ) {
+      if (supportsOrdering(field) && validScalar(value, field)) {
         return { fieldKey, operator, value };
       }
       break;
-    case 'BETWEEN':
-      if (
-        field.type === 'NUMBER' &&
-        Array.isArray(value) &&
-        value.length === 2
-      ) {
-        const [min, max] = value as unknown[];
-        if (
-          typeof min === 'number' &&
-          Number.isFinite(min) &&
-          typeof max === 'number' &&
-          Number.isFinite(max) &&
-          min <= max
-        ) {
-          return { fieldKey, operator, value: [min, max] };
-        }
-      }
+    case 'BETWEEN': {
+      const range = numericRange(field, value);
+      if (range) return { fieldKey, operator, value: range };
       break;
+    }
     case 'IN':
       if (
         field.type !== 'CHECKBOX' &&
@@ -126,6 +132,9 @@ export function readWorkflowConditions(
   return { kind: 'valid', conditions } as const;
 }
 
+function stringOrder(actual: string, value: string) {
+  return actual === value ? 0 : actual < value ? -1 : 1;
+}
 function matchesCondition(
   actual: Scalar,
   { operator, value }: WorkflowCondition,
@@ -153,7 +162,7 @@ function matchesCondition(
   if (typeof actual === 'number' && typeof value === 'number') {
     order = actual - value;
   } else if (typeof actual === 'string' && typeof value === 'string') {
-    order = actual === value ? 0 : actual < value ? -1 : 1;
+    order = stringOrder(actual, value);
   } else {
     return false;
   }

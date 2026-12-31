@@ -12,6 +12,15 @@ export function setApiAssignment(id: string) {
 
 type Options = { signal?: AbortSignal; unscoped?: boolean };
 
+function notifyLogout(method: string, path: string) {
+  if (method === 'POST' && (path === 'auth/logout' || path === 'auth/password')) {
+    try {
+      localStorage.setItem('apro:logout', String(Date.now()));
+    } catch {
+      // Session polling remains available if this browser blocks storage.
+    }
+  }
+}
 export async function aproFetch(
   path: string,
   method = 'GET',
@@ -42,13 +51,7 @@ export async function aproFetch(
   });
   scope?.throwIfAborted();
   if (response.ok) {
-    if (method === 'POST' && (path === 'auth/logout' || path === 'auth/password')) {
-      try {
-        localStorage.setItem('apro:logout', String(Date.now()));
-      } catch {
-        // Session polling remains available if this browser blocks storage.
-      }
-    }
+    notifyLogout(method, path);
     return response;
   }
   const data = await response.json().catch(() => ({}));

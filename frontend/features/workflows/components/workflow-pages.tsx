@@ -89,11 +89,15 @@ function StepChanges({before,after}:{before:Step[];after:Step[]}) {
 }
 
 export function Workflows() {
+  const directoryPath = () => {
+    if (can(actor, 'WORKFLOW_UPDATE')) return (can(actor,'USER_VIEW') ? 'workflows/directory/people' : 'workflows/directory');
+    return null;
+  };
   const { actor, confirm } = useSession(),
     action = useAction(),
     list = useResource<WorkflowListItem[]>('workflows', useCallback((_path: string, signal: AbortSignal) => loadWorkflows(actor, signal), [actor])),
     directory = useResource<WorkflowDirectory>(
-      can(actor, 'WORKFLOW_UPDATE') ? (can(actor,'USER_VIEW') ? 'workflows/directory/people' : 'workflows/directory') : null,
+      directoryPath(),
       loadWorkflowDirectory,
     );
   const simulationRevision = useRef(0);
@@ -344,11 +348,13 @@ export function Workflows() {
   }
   async function save(): Promise<WorkflowDetail | null> {
     if (!selected || !definition) return null;
+    const missingValue = (rule: NonNullable<(typeof definition.steps)[number]['when']>['conditions'][number]) =>
+      !rule.field || rule.value === '' || (Array.isArray(rule.value) && rule.value.some(value => !value));
     const invalid = definition.steps.findIndex((step,i)=> !step.name.trim() || (i===0 && step.when) ||
       step.assignees.some(rule=> (rule.type==='ASSIGNMENT' && !rule.assignmentId) ||
         (rule.type==='ROLE' && !rule.roleId) || (rule.type==='POSITION' && !rule.positionId)) ||
       (step.sla && (step.sla.minutes<1 || step.sla.minutes>43200 || step.sla.remindBeforeMinutes<0 || step.sla.remindBeforeMinutes>=step.sla.minutes)) ||
-      step.when?.conditions.some(rule=>!rule.field || rule.value==='' || (Array.isArray(rule.value) && rule.value.some(v=>!v))));
+      step.when?.conditions.some(missingValue));
     if(invalid>=0) {
       action.setError('Kiểm tra bước '+(invalid+1)+'. Cần tên, người duyệt và giá trị hợp lệ. Bước đầu luôn chạy, thời gian nhắc phải ngắn hơn hạn.');
       setSelectedStepId(definition.steps[invalid].id); inspect('step');return null;
@@ -390,28 +396,41 @@ export function Workflows() {
     definition.steps.findIndex((s) => s.id === selectedStepId),
   );
   const playbackResult = playbackStep === null ? undefined : simulation?.steps[playbackStep];
-  const visibleSimulation = simulation && playbackStep !== null
-    ? { ...simulation, steps: simulation.steps.slice(0, playbackStep + 1) }
-    : simulation;
+  const simulationToDisplay = () => {
+    if (simulation && playbackStep !== null) return { ...simulation, steps: simulation.steps.slice(0, playbackStep + 1) };
+    return simulation;
+  };
+  const visibleSimulation = simulationToDisplay();
   function goToPlaybackStep(index: number | null) {
     setPlaying(false);
     setPlaybackStep(index);
   }
+  const renderPlaybackStatus = () => {
+    if (playbackResult && playbackStep !== null) {
+      return (
+        <>
+          <b>
+            Bước {playbackStep + 1}/{simulationStepCount} · {workflowStepName(playbackResult.name)}
+          </b>
+          <span>
+            {playbackResult.error ? 'Cần sửa' : playbackResult.condition.matched ? 'Đi qua' : 'Bỏ qua'}
+          </span>
+        </>
+      );
+    }
+    return (
+      <b>Toàn bộ {simulationStepCount} bước</b>
+    );
+  };
+
+  const playbackLabel = () => {
+    if (playbackStep === null) return 'Xem từng bước';
+    return 'Xem toàn bộ';
+  };
   const playback = simulationStepCount > 0 && (
     <div className="wf-playback" role="group" aria-label="Phát lại mô phỏng">
       <div className="wf-playback-step" role="status">
-        {playbackResult && playbackStep !== null ? (
-          <>
-            <b>
-              Bước {playbackStep + 1}/{simulationStepCount} · {workflowStepName(playbackResult.name)}
-            </b>
-            <span>
-              {playbackResult.error ? 'Cần sửa' : playbackResult.condition.matched ? 'Đi qua' : 'Bỏ qua'}
-            </span>
-          </>
-        ) : (
-          <b>Toàn bộ {simulationStepCount} bước</b>
-        )}
+        {renderPlaybackStatus()}
       </div>
       <div className="wf-playback-actions">
         <button
@@ -454,11 +473,215 @@ export function Workflows() {
           className="button small-button"
           onClick={() => goToPlaybackStep(playbackStep === null ? 0 : null)}
         >
-          {playbackStep === null ? 'Xem từng bước' : 'Xem toàn bộ'}
+          {playbackLabel()}
         </button>
       </div>
     </div>
   );
+  const saveStatus = () => {
+    if (dirty) return (recovered ? 'Đã khôi phục bản nháp chưa lưu' : 'Có thay đổi chưa lưu');
+    if (!edit) return 'Chỉ xem';
+    if (selected.draft_definition) return 'Bản nháp đã lưu';
+    return 'Chưa sửa bản nháp';
+  };
+
+  const renderDocumentBar = () => {
+    return <div className="wf-document-bar">
+      <div className="wf-document-identity">
+        <button
+          type="button"
+          className="icon-button wf-editor-back"
+          aria-label="Danh sách quy trình"
+          title="Danh sách quy trình"
+          onClick={async () => {
+            if (
+              !dirty ||
+              (await confirm('Rời bản nháp chưa lưu?', 'Các thay đổi chưa lưu sẽ bị bỏ.'))
+            ) {
+              setExpanded(false);
+              removeEditorDraft(draftPrefix + selected.id);
+              removeEditorDraft(resumeKey);
+              setSelected(null);
+              setDefinition(null);
+              setDirty(false);
+            }
+          }}
+        >
+          <ArrowLeft size={18} />
+        </button>
+        <div className="wf-document-info">
+          <h1 tabIndex={0} title={selected.name}>{selected.name}</h1>
+          <p className="wf-document-facts">
+            <span>Mẫu v{selected.template_version}</span>
+            <span>{published ? `Đang dùng v${published.version}` : 'Chưa ban hành'}</span>
+            <span>{definition.steps.length} bước</span>
+          </p>
+        </div>
+      </div>
+      <div className="actions wf-document-actions">
+        <div className="wf-document-status" role="group" aria-label="Trạng thái nhận đơn">
+          {selected.status !== 'DRAFT' && <Badge status={selected.status} />}
+          {selected.status === 'ACTIVE' && existingDraft && <button className="button" onClick={()=>open(existingDraft.id)}>Mở bản nháp</button>}
+          {selected.status === 'ACTIVE' && !existingDraft && can(actor, 'WORKFLOW_UPDATE') && (
+            <button
+              className={
+                'button wf-receiving-toggle ' +
+                (selected.status === 'ACTIVE' ? 'is-stop' : 'is-start')
+              }
+              disabled={action.busy || dirty}
+              title={dirty ? 'Lưu bản nháp trước khi đổi trạng thái nhận đơn' : undefined}
+              onClick={() =>
+                action.run(
+                  async () =>
+                    load(await copyWorkflow(selected.id)),
+                  'Đã tạo bản nháp chỉnh sửa.',
+                )
+              }
+            >
+              Tạo bản nháp chỉnh sửa
+            </button>
+          )}
+        </div>
+        <span className={'wf-save-state' + (dirty ? ' is-dirty' : '')} role="status">
+          {saveStatus()}
+        </span>
+        {edit && (
+          <button
+            className="button wf-save-draft"
+            disabled={!dirty || action.busy}
+            onClick={save}
+          >
+            <FloppyDisk size={17} /> Lưu nháp
+          </button>
+        )}
+        {(selected.status === 'DRAFT' && can(actor, 'WORKFLOW_MANAGE')) && (
+          <button
+            className="button primary"
+            disabled={action.busy || empty}
+            onClick={() => {
+              inspect('publish');
+            }}
+          >
+            <RocketLaunch size={17} /> Kiểm tra và ban hành
+          </button>
+        )}
+      </div>
+    </div>;
+  };
+
+  const renderViewControls = () => {
+    return <div className="wf-view-bar">
+      <div className="wf-view-switch" role="group" aria-label="Chế độ cấu hình">
+        <button aria-pressed={viewMode === 'flow'} onClick={() => setViewMode('flow')}>
+          <GitBranch size={18} />
+          Sơ đồ
+        </button>
+        <button aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
+          <ListBullets size={18} />
+          Danh sách bước
+        </button>
+      </div>
+      <div className="wf-view-tools">
+        {edit && (
+          <div className="wf-tool-group" role="group" aria-label="Chỉnh sửa quy trình">
+            <button
+              className="button wf-add-step"
+              disabled={action.busy || definition.steps.length >= 30}
+              onClick={addStep}
+            >
+              <Plus size={17} /> Thêm bước
+            </button>
+            <button
+              className="button icon"
+              aria-label="Hoàn tác cấu hình"
+              aria-keyshortcuts="Control+Z Meta+Z"
+              title="Hoàn tác (Ctrl+Z)"
+              disabled={action.busy || !history.current.past.length}
+              onClick={() => travel('undo')}
+            >
+              <ArrowCounterClockwise size={18} />
+            </button>
+            <button
+              className="button icon"
+              aria-label="Làm lại cấu hình"
+              aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z"
+              title="Làm lại (Ctrl+Shift+Z)"
+              disabled={action.busy || !history.current.future.length}
+              onClick={() => travel('redo')}
+            >
+              <ArrowClockwise size={18} />
+            </button>
+          </div>
+        )}
+        {edit && viewMode === 'flow' && (
+          <div className="wf-tool-group" role="group" aria-label="Đổi thứ tự bước xử lý">
+            <button
+              type="button"
+              className="button icon"
+              aria-label="Đưa bước đang chọn lên trước"
+              title="Đưa bước đang chọn lên trước"
+              disabled={action.busy || playbackStep !== null || activeIndex === 0}
+              onClick={() => reorder(activeIndex, -1)}
+            >
+              <TbArrowUp size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="button icon"
+              aria-label="Đưa bước đang chọn xuống sau"
+              title="Đưa bước đang chọn xuống sau"
+              disabled={empty || action.busy || playbackStep !== null || activeIndex === definition.steps.length - 1}
+              onClick={() => reorder(activeIndex, 1)}
+            >
+              <TbArrowDown size={18} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        <div
+          className="wf-tool-group wf-layout-tools"
+          role="group"
+          aria-label="Bố cục trình thiết kế"
+        >
+          <HelpPopover label="Cách cấu hình quy trình">
+            Chọn khối trên sơ đồ để cấu hình người duyệt, điều kiện và thời hạn. Kéo khối để sắp
+            xếp vị trí hiển thị. Dùng mũi tên lên/xuống trên thanh công cụ hoặc trong cấu hình để
+            đổi thứ tự xử lý. Ctrl+Z để hoàn tác.
+          </HelpPopover>
+
+          {viewMode === 'flow' && (
+            <button
+              ref={propertiesToggle}
+              className="button icon"
+              aria-label={propertiesOpen ? 'Thu gọn bảng cấu hình' : 'Mở bảng cấu hình'}
+              title={propertiesOpen ? 'Thu gọn bảng cấu hình' : 'Mở bảng cấu hình'}
+              aria-expanded={propertiesOpen}
+              aria-controls="wf-config-panel"
+              onClick={() => setPropertiesOpen(!propertiesOpen)}
+            >
+              <TbLayoutSidebarRight size={18} />
+            </button>
+          )}
+          <button
+            ref={expandToggle}
+            type="button"
+            className="button icon wf-expand-toggle"
+            aria-label="Chế độ tập trung"
+            aria-pressed={expanded}
+            title={expanded ? 'Thoát chế độ tập trung (Esc)' : 'Bật chế độ tập trung'}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? <TbMinimize size={18} /> : <TbMaximize size={18} />}
+          </button>
+        </div>
+      </div>
+    </div>;
+  };
+
+  const simulationTitle = (validSimulation: NonNullable<typeof simulation>) => {
+    if (validSimulation.valid) return 'Lộ trình dự kiến';
+    return 'Cần kiểm tra cấu hình';
+  };
   return (
     <div
       ref={editor}
@@ -475,199 +698,8 @@ export function Workflows() {
         </button>
       )}
       <div className="wf-workbench">
-        <div className="wf-document-bar">
-          <div className="wf-document-identity">
-            <button
-              type="button"
-              className="icon-button wf-editor-back"
-              aria-label="Danh sách quy trình"
-              title="Danh sách quy trình"
-              onClick={async () => {
-                if (
-                  !dirty ||
-                  (await confirm('Rời bản nháp chưa lưu?', 'Các thay đổi chưa lưu sẽ bị bỏ.'))
-                ) {
-                  setExpanded(false);
-                  removeEditorDraft(draftPrefix + selected.id);
-                  removeEditorDraft(resumeKey);
-                  setSelected(null);
-                  setDefinition(null);
-                  setDirty(false);
-                }
-              }}
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div className="wf-document-info">
-              <h1 tabIndex={0} title={selected.name}>{selected.name}</h1>
-              <p className="wf-document-facts">
-                <span>Mẫu v{selected.template_version}</span>
-                <span>{published ? `Đang dùng v${published.version}` : 'Chưa ban hành'}</span>
-                <span>{definition.steps.length} bước</span>
-              </p>
-            </div>
-          </div>
-          <div className="actions wf-document-actions">
-            <div className="wf-document-status" role="group" aria-label="Trạng thái nhận đơn">
-              {selected.status !== 'DRAFT' && <Badge status={selected.status} />}
-              {selected.status === 'ACTIVE' && existingDraft && <button className="button" onClick={()=>open(existingDraft.id)}>Mở bản nháp</button>}
-              {selected.status === 'ACTIVE' && !existingDraft && can(actor, 'WORKFLOW_UPDATE') && (
-                <button
-                  className={
-                    'button wf-receiving-toggle ' +
-                    (selected.status === 'ACTIVE' ? 'is-stop' : 'is-start')
-                  }
-                  disabled={action.busy || dirty}
-                  title={dirty ? 'Lưu bản nháp trước khi đổi trạng thái nhận đơn' : undefined}
-                  onClick={() =>
-                    action.run(
-                      async () =>
-                        load(await copyWorkflow(selected.id)),
-                      'Đã tạo bản nháp chỉnh sửa.',
-                    )
-                  }
-                >
-                  Tạo bản nháp chỉnh sửa
-                </button>
-              )}
-            </div>
-            <span className={'wf-save-state' + (dirty ? ' is-dirty' : '')} role="status">
-              {dirty
-                ? (recovered ? 'Đã khôi phục bản nháp chưa lưu' : 'Có thay đổi chưa lưu')
-                : !edit
-                  ? 'Chỉ xem'
-                  : selected.draft_definition
-                    ? 'Bản nháp đã lưu'
-                    : 'Chưa sửa bản nháp'}
-            </span>
-            {edit && (
-              <button
-                className="button wf-save-draft"
-                disabled={!dirty || action.busy}
-                onClick={save}
-              >
-                <FloppyDisk size={17} /> Lưu nháp
-              </button>
-            )}
-            {(selected.status === 'DRAFT' && can(actor, 'WORKFLOW_MANAGE')) && (
-              <button
-                className="button primary"
-                disabled={action.busy || empty}
-                onClick={() => {
-                  inspect('publish');
-                }}
-              >
-                <RocketLaunch size={17} /> Kiểm tra và ban hành
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="wf-view-bar">
-          <div className="wf-view-switch" role="group" aria-label="Chế độ cấu hình">
-            <button aria-pressed={viewMode === 'flow'} onClick={() => setViewMode('flow')}>
-              <GitBranch size={18} />
-              Sơ đồ
-            </button>
-            <button aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
-              <ListBullets size={18} />
-              Danh sách bước
-            </button>
-          </div>
-          <div className="wf-view-tools">
-            {edit && (
-              <div className="wf-tool-group" role="group" aria-label="Chỉnh sửa quy trình">
-                <button
-                  className="button wf-add-step"
-                  disabled={action.busy || definition.steps.length >= 30}
-                  onClick={addStep}
-                >
-                  <Plus size={17} /> Thêm bước
-                </button>
-                <button
-                  className="button icon"
-                  aria-label="Hoàn tác cấu hình"
-                  aria-keyshortcuts="Control+Z Meta+Z"
-                  title="Hoàn tác (Ctrl+Z)"
-                  disabled={action.busy || !history.current.past.length}
-                  onClick={() => travel('undo')}
-                >
-                  <ArrowCounterClockwise size={18} />
-                </button>
-                <button
-                  className="button icon"
-                  aria-label="Làm lại cấu hình"
-                  aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z"
-                  title="Làm lại (Ctrl+Shift+Z)"
-                  disabled={action.busy || !history.current.future.length}
-                  onClick={() => travel('redo')}
-                >
-                  <ArrowClockwise size={18} />
-                </button>
-              </div>
-            )}
-            {edit && viewMode === 'flow' && (
-              <div className="wf-tool-group" role="group" aria-label="Đổi thứ tự bước xử lý">
-                <button
-                  type="button"
-                  className="button icon"
-                  aria-label="Đưa bước đang chọn lên trước"
-                  title="Đưa bước đang chọn lên trước"
-                  disabled={action.busy || playbackStep !== null || activeIndex === 0}
-                  onClick={() => reorder(activeIndex, -1)}
-                >
-                  <TbArrowUp size={18} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="button icon"
-                  aria-label="Đưa bước đang chọn xuống sau"
-                  title="Đưa bước đang chọn xuống sau"
-                  disabled={empty || action.busy || playbackStep !== null || activeIndex === definition.steps.length - 1}
-                  onClick={() => reorder(activeIndex, 1)}
-                >
-                  <TbArrowDown size={18} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            <div
-              className="wf-tool-group wf-layout-tools"
-              role="group"
-              aria-label="Bố cục trình thiết kế"
-            >
-              <HelpPopover label="Cách cấu hình quy trình">
-                Chọn khối trên sơ đồ để cấu hình người duyệt, điều kiện và thời hạn. Kéo khối để sắp
-                xếp vị trí hiển thị. Dùng mũi tên lên/xuống trên thanh công cụ hoặc trong cấu hình để
-                đổi thứ tự xử lý. Ctrl+Z để hoàn tác.
-              </HelpPopover>
-
-              {viewMode === 'flow' && (
-                <button
-                  ref={propertiesToggle}
-                  className="button icon"
-                  aria-label={propertiesOpen ? 'Thu gọn bảng cấu hình' : 'Mở bảng cấu hình'}
-                  title={propertiesOpen ? 'Thu gọn bảng cấu hình' : 'Mở bảng cấu hình'}
-                  aria-expanded={propertiesOpen}
-                  aria-controls="wf-config-panel"
-                  onClick={() => setPropertiesOpen(!propertiesOpen)}
-                >
-                  <TbLayoutSidebarRight size={18} />
-                </button>
-              )}
-              <button
-                ref={expandToggle}
-                type="button"
-                className="button icon wf-expand-toggle"
-                aria-label="Chế độ tập trung"
-                aria-pressed={expanded}
-                title={expanded ? 'Thoát chế độ tập trung (Esc)' : 'Bật chế độ tập trung'}
-                onClick={() => setExpanded(!expanded)}
-              >
-                {expanded ? <TbMinimize size={18} /> : <TbMaximize size={18} />}
-              </button>
-            </div>
-          </div>
-        </div>
+        {renderDocumentBar()}
+        {renderViewControls()}
         <WorkflowSplitPane mode={viewMode} inspectorOpen={propertiesOpen}>
           <section className="workflow-step-list" aria-label="Sơ đồ và các bước phê duyệt">
             <div className="workflow-section-heading" hidden={viewMode === 'flow'}>
@@ -875,7 +907,7 @@ export function Workflows() {
                   }
                 })}><Play/>Chạy mô phỏng</button>}
               {simulation && <div aria-live="polite">
-                <h3>{simulation.valid ? 'Lộ trình dự kiến' : 'Cần kiểm tra cấu hình'}</h3>
+                <h3>{simulationTitle(simulation)}</h3>
                 {simulation.steps.map((step,i)=><div key={step.id} className="wf-sim-result">
                   <b>{i+1}. {step.name}</b>
                   <div>{step.error || (step.condition.matched ? 'Đi qua · '+step.assignees.map(a=>a.name).join(', ') : 'Bỏ qua · Không thỏa điều kiện')}</div>

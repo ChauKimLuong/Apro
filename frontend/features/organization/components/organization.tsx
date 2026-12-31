@@ -147,6 +147,372 @@ export function Organization() {
       )}
     </>
   );
+  const renderEmptyDirectory = () => {
+    return <Empty
+      title={
+        hasFilters
+          ? 'Không tìm thấy kết quả'
+          : tab === 'units'
+            ? 'Chưa có đơn vị tổ chức'
+            : 'Chưa có chức danh'
+      }
+      description={
+        hasFilters
+          ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
+          : 'Thêm danh mục để thiết lập cơ cấu và phân công nhân sự.'
+      }
+      action={
+        hasFilters ? (
+          <button type="button" className="button" onClick={clearFilters}>
+            Xóa bộ lọc
+          </button>
+        ) : editable ? (
+          <button type="button" className="button primary" onClick={create}>
+            Thêm {tab === 'units' ? 'đơn vị' : 'chức danh'}
+          </button>
+        ) : undefined
+      }
+    />;
+  };
+
+  const renderDirectoryRow = (r: (typeof visibleRows)[number]) => (
+    <tr key={r.id}>
+      <td>
+        <div className="person-cell" style={hierarchical && r.parent_id ? {paddingInlineStart:Math.min(6,parentPath(r.parent_id).split(' › ').length)*20}:undefined}>
+          {hierarchical && parents.has(r.id) && (
+            <button
+              type="button"
+              className="icon-button org-tree-toggle"
+              aria-expanded={!collapsed.has(r.id)}
+              aria-label={(collapsed.has(r.id) ? 'Mở rộng ' : 'Thu gọn ') + r.name}
+              onClick={() =>
+                setCollapsed((previous) => {
+                  const next = new Set(previous);
+                  if (next.has(r.id)) next.delete(r.id);
+                  else next.add(r.id);
+                  return next;
+                })
+              }
+            >
+              {collapsed.has(r.id) ? (
+                <ChevronRight size={18} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={18} aria-hidden="true" />
+              )}
+            </button>
+          )}
+          {hierarchical && r.parent_id && (
+            <span className="org-tree-branch" aria-hidden="true">
+              <CornerDownRight size={16} />
+            </span>
+          )}
+          <span className="table-icon">
+            {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
+          </span>
+          <div>
+            <b>{r.name}</b>
+            {tab === 'units' ? <span className="subtext mono">{r.code}</span> : (
+              <span className="subtext">{unitsById.get(r.organizationalUnitId)?.name ??
+                (r.type === 'EXECUTIVE' ? 'Cấp công ty' : 'Dùng chung')}</span>
+            )}
+          </div>
+        </div>
+      </td>
+      <td>
+        <span className="directory-type">
+          {(tab === 'units' ? unitTypes : positionTypes)[r.type]}
+        </span>
+      </td>
+      {tab==='units' && <td>{parentPath(r.parent_id) || 'Cấp cao nhất'}</td>}
+      <td>
+        <Badge status={r.status} />
+      </td>
+      {editable && (
+        <td>
+          <button
+            className="button"
+            type="button"
+            title={'Chỉnh sửa ' + r.name}
+            aria-label={'Sửa ' + r.name}
+            onClick={() => {
+              action.setError('');
+              setEditing({
+                ...r,
+                originalStatus: r.status,
+                kind: tab,
+                parentId: r.parent_id || '',
+                rankLevel: r.rank_level,
+              });
+            }}
+          >
+            <PencilSimple size={16} /> Sửa
+          </button>
+        </td>
+      )}
+    </tr>
+  );
+
+  const renderDirectoryResults = () => {
+    if (resource.loading) {
+      return (
+        <Loading />
+      );
+    }
+    if (resource.error) {
+      return (
+        <div className="directory-retry">
+          <button type="button" className="button" onClick={resource.reload}>
+            Thử lại
+          </button>
+        </div>
+      );
+    }
+    if (!rows.length) {
+      return (
+        renderEmptyDirectory()
+      );
+    }
+    return (
+      <>
+        <DirectoryTableScroll label="Bảng cơ cấu tổ chức" stickyActions={editable}>
+          <table>
+            <thead>
+              <tr>
+                <th>{tab === 'units' ? 'Đơn vị' : 'Chức danh'}</th>
+                <th>Phân loại</th>
+                {tab==='units' && <th>Đơn vị cấp trên</th>}
+                <th>Trạng thái</th>
+                {editable && <th><span className="sr-only">Thao tác</span></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRows.map(renderDirectoryRow)}
+            </tbody>
+          </table>
+        </DirectoryTableScroll>
+        <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
+      </>
+    );
+  };
+
+  const renderOrganizationView = () => {
+    if (isWorkplaceTab) return <Workplace section={tab} />;
+    return (
+    diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
+    <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
+      <Search
+        size="large"
+        value={search}
+        onChange={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+        placeholder={
+          tab === 'units' ? 'Tìm theo tên hoặc mã đơn vị…' : 'Tìm theo tên hoặc mã chức danh…'
+        }
+      />
+      <FilterSelect
+        size="large"
+        label="Phân loại danh mục"
+        value={type}
+        onChange={(event) => {
+          setType(event.target.value);
+          setPage(1);
+        }}
+      >
+        <option value="">Tất cả phân loại</option>
+        {Object.entries(tab === 'units' ? unitTypes : positionTypes).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <FilterSelect
+        size="large"
+        label="Trạng thái danh mục"
+        value={status}
+        onChange={(event) => {
+          setStatus(event.target.value);
+          setPage(1);
+        }}
+      >
+        <option value="">Tất cả trạng thái</option>
+        <option value="ACTIVE">Đang hoạt động</option>
+        <option value="INACTIVE">Ngừng hoạt động</option>
+      </FilterSelect>
+      {hasFilters && (
+        <button type="button" className="button" onClick={clearFilters}>
+          Xóa bộ lọc
+        </button>
+      )}
+      <span className="directory-count" role="status">
+        {!resource.loading &&
+          !resource.error &&
+          `${rows.length} ${tab === 'units' ? 'đơn vị' : 'chức danh'}`}
+      </span>
+      <div className="toolbar-actions">{pageActions}</div>
+    </div>
+    <div className="panel directory-results" aria-busy={resource.loading}>
+      {renderDirectoryResults()}
+    </div>
+    </>);
+  };
+
+  const editorSubmitLabel = () => {
+    if (action.busy) return 'Đang lưu…';
+    if (editing.id) return 'Lưu thay đổi';
+    if (editing.kind === 'units') return 'Thêm đơn vị';
+    return 'Thêm chức danh';
+  };
+
+  const renderScopeFields = () => {
+    if (editing.kind === 'units') {
+      return (
+        <label className="field-label">
+          Đơn vị cấp trên
+          <select
+            value={editing.parentId}
+            onChange={(e) => setEditing({ ...editing, parentId: e.target.value })}
+            required={editing.type !== 'COMPANY'}
+            disabled={editing.type === 'COMPANY'}
+          >
+            <option value="">
+              {editing.type === 'COMPANY' ? 'Cấp cao nhất' : 'Chọn đơn vị cấp trên'}
+            </option>
+            {resource.data?.units
+              .filter(
+                (u: any) =>
+                  u.id !== editing.id &&
+                  u.status === 'ACTIVE' &&
+                  (
+                    {
+                      COMPANY: [],
+                      DIVISION: ['COMPANY'],
+                      DEPARTMENT: ['COMPANY', 'DIVISION'],
+                      TEAM: ['DEPARTMENT'],
+                    } as Record<string, string[]>
+                  )[editing.type]?.includes(u.type),
+              )
+              .map((u: any) => (
+                <option value={u.id} key={u.id}>
+                  {u.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      );
+    }
+    return (
+      <label className="field-label">
+        Đơn vị áp dụng
+        <select value={editing.organizationalUnitId ?? ''}
+          onChange={(event) => setEditing({ ...editing, organizationalUnitId: event.target.value })}>
+          <option value="">{editing.type === 'EXECUTIVE' ? 'Chỉ cấp công ty' : 'Dùng chung cho tất cả đơn vị'}</option>
+          {resource.data?.units.filter((unit: any) =>
+            (unit.status === 'ACTIVE' || unit.id === editing.organizationalUnitId) &&
+            (editing.type !== 'EXECUTIVE' || unit.type === 'COMPANY')
+          ).map((unit: any) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+        </select>
+      </label>
+    );
+  };
+
+  const renderUnitEditor = () => {
+    return <Modal
+      title={
+        (editing.id ? 'Chỉnh sửa ' : 'Thêm ') +
+        (editing.kind === 'units' ? 'đơn vị' : 'chức danh')
+      }
+      onClose={() => setEditing(null)}
+    >
+      <form
+        className="directory-dialog-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (
+            await action.run(async () => {
+              await saveOrganizationEntry(editing);
+              resource.reload();
+            }, 'Đã lưu danh mục tổ chức.')
+          )
+            setEditing(null);
+        }}
+      >
+        <label className="field-label">
+          Tên {editing.kind === 'units' ? 'đơn vị' : 'chức danh'} *
+          <input
+            required
+            maxLength={150}
+            value={editing.name}
+            onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+          />
+        </label>
+        <div className="form-fields">
+          <label className="field-label">
+            Phân loại
+            <select
+              value={editing.type}
+              onChange={(e) => {
+                const next = e.target.value;
+                const parentTypes = (
+                  {
+                    COMPANY: [],
+                    DIVISION: ['COMPANY'],
+                    DEPARTMENT: ['COMPANY', 'DIVISION'],
+                    TEAM: ['DEPARTMENT'],
+                  } as Record<string, string[]>
+                )[next];
+                setEditing({
+                  ...editing,
+                  type: next,
+                  organizationalUnitId: editing.kind === 'positions' && next === 'EXECUTIVE' &&
+                    !resource.data?.units.some((u: any) => u.id === editing.organizationalUnitId && u.type === 'COMPANY')
+                    ? '' : editing.organizationalUnitId,
+                  parentId:
+                    editing.kind === 'units'
+                      ? resource.data?.units.find(
+                          (u: any) => u.id === editing.parentId && parentTypes.includes(u.type),
+                        )?.id ||
+                        resource.data?.units.find((u: any) => parentTypes.includes(u.type))
+                          ?.id ||
+                        ''
+                      : editing.parentId,
+                });
+              }}
+            >
+              {Object.entries(editing.kind === 'units' ? unitTypes : positionTypes).map(
+                ([v, l]) => (
+                  <option value={v} key={v}>
+                    {l}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+        </div>
+        {renderScopeFields()}
+        <label className="field-label">
+          Trạng thái
+          <select
+            value={editing.status}
+            onChange={(e) => setEditing({ ...editing, status: e.target.value })}
+          >
+            <option value="ACTIVE">Đang hoạt động</option>
+            <option value="INACTIVE">Ngừng hoạt động</option>
+          </select>
+        </label>
+        <ErrorBox message={action.error} />
+        <div className="modal-actions">
+          <button type="button" className="button" disabled={action.busy} onClick={() => setEditing(null)}>
+            Hủy
+          </button>
+          <button className="button primary" disabled={action.busy}>
+            {editorSubmitLabel()}
+          </button>
+        </div>
+      </form>
+    </Modal>;
+  };
   return (
     <section className="directory-page workspace-list" aria-label="Cơ cấu tổ chức">
       <h1 className="sr-only">Cơ cấu tổ chức</h1>
@@ -214,340 +580,9 @@ export function Organization() {
         <button type="button" aria-pressed={!diagram&&hierarchical} onClick={()=>{setDiagram(false);clearFilters();setTree(true);setPage(1)}}>Cây phân cấp</button>
         <button type="button" aria-pressed={diagram} onClick={()=>{setDiagram(true);clearFilters()}}>Sơ đồ tổ chức</button>
       </div>}</div>
-      {isWorkplaceTab ? <Workplace section={tab} /> : (
-      diagram&&resource.data?<OrgChart roots={resource.data.chart} add={editable?u=>setEditing({name:'',kind:'units',type:u.type==='COMPANY'?'DIVISION':u.type==='DIVISION'?'DEPARTMENT':'TEAM',parentId:u.id,status:'ACTIVE'}):undefined}/>:<>
-      <div className="directory-toolbar" role="group" aria-label="Tìm và lọc danh mục tổ chức">
-        <Search
-          size="large"
-          value={search}
-          onChange={(value) => {
-            setSearch(value);
-            setPage(1);
-          }}
-          placeholder={
-            tab === 'units' ? 'Tìm theo tên hoặc mã đơn vị…' : 'Tìm theo tên hoặc mã chức danh…'
-          }
-        />
-        <FilterSelect
-          size="large"
-          label="Phân loại danh mục"
-          value={type}
-          onChange={(event) => {
-            setType(event.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">Tất cả phân loại</option>
-          {Object.entries(tab === 'units' ? unitTypes : positionTypes).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </FilterSelect>
-        <FilterSelect
-          size="large"
-          label="Trạng thái danh mục"
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE">Đang hoạt động</option>
-          <option value="INACTIVE">Ngừng hoạt động</option>
-        </FilterSelect>
-        {hasFilters && (
-          <button type="button" className="button" onClick={clearFilters}>
-            Xóa bộ lọc
-          </button>
-        )}
-        <span className="directory-count" role="status">
-          {!resource.loading &&
-            !resource.error &&
-            `${rows.length} ${tab === 'units' ? 'đơn vị' : 'chức danh'}`}
-        </span>
-        <div className="toolbar-actions">{pageActions}</div>
-      </div>
-      <div className="panel directory-results" aria-busy={resource.loading}>
-        {resource.loading ? (
-          <Loading />
-        ) : resource.error ? (
-          <div className="directory-retry">
-            <button type="button" className="button" onClick={resource.reload}>
-              Thử lại
-            </button>
-          </div>
-        ) : !rows.length ? (
-          <Empty
-            title={
-              hasFilters
-                ? 'Không tìm thấy kết quả'
-                : tab === 'units'
-                  ? 'Chưa có đơn vị tổ chức'
-                  : 'Chưa có chức danh'
-            }
-            description={
-              hasFilters
-                ? 'Thử từ khóa khác hoặc xóa bộ lọc để xem lại danh sách.'
-                : 'Thêm danh mục để thiết lập cơ cấu và phân công nhân sự.'
-            }
-            action={
-              hasFilters ? (
-                <button type="button" className="button" onClick={clearFilters}>
-                  Xóa bộ lọc
-                </button>
-              ) : editable ? (
-                <button type="button" className="button primary" onClick={create}>
-                  Thêm {tab === 'units' ? 'đơn vị' : 'chức danh'}
-                </button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <>
-            <DirectoryTableScroll label="Bảng cơ cấu tổ chức" stickyActions={editable}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>{tab === 'units' ? 'Đơn vị' : 'Chức danh'}</th>
-                    <th>Phân loại</th>
-                    {tab==='units' && <th>Đơn vị cấp trên</th>}
-                    <th>Trạng thái</th>
-                    {editable && <th><span className="sr-only">Thao tác</span></th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRows.map((r: any) => (
-                    <tr key={r.id}>
-                      <td>
-                        <div className="person-cell" style={hierarchical && r.parent_id ? {paddingInlineStart:Math.min(6,parentPath(r.parent_id).split(' › ').length)*20}:undefined}>
-                          {hierarchical && parents.has(r.id) && (
-                            <button
-                              type="button"
-                              className="icon-button org-tree-toggle"
-                              aria-expanded={!collapsed.has(r.id)}
-                              aria-label={(collapsed.has(r.id) ? 'Mở rộng ' : 'Thu gọn ') + r.name}
-                              onClick={() =>
-                                setCollapsed((previous) => {
-                                  const next = new Set(previous);
-                                  if (next.has(r.id)) next.delete(r.id);
-                                  else next.add(r.id);
-                                  return next;
-                                })
-                              }
-                            >
-                              {collapsed.has(r.id) ? (
-                                <ChevronRight size={18} aria-hidden="true" />
-                              ) : (
-                                <ChevronDown size={18} aria-hidden="true" />
-                              )}
-                            </button>
-                          )}
-                          {hierarchical && r.parent_id && (
-                            <span className="org-tree-branch" aria-hidden="true">
-                              <CornerDownRight size={16} />
-                            </span>
-                          )}
-                          <span className="table-icon">
-                            {tab === 'units' ? <Buildings size={22} /> : <Users size={22} />}
-                          </span>
-                          <div>
-                            <b>{r.name}</b>
-                            {tab === 'units' ? <span className="subtext mono">{r.code}</span> : (
-                              <span className="subtext">{unitsById.get(r.organizationalUnitId)?.name ??
-                                (r.type === 'EXECUTIVE' ? 'Cấp công ty' : 'Dùng chung')}</span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="directory-type">
-                          {(tab === 'units' ? unitTypes : positionTypes)[r.type]}
-                        </span>
-                      </td>
-                      {tab==='units' && <td>{parentPath(r.parent_id) || 'Cấp cao nhất'}</td>}
-                      <td>
-                        <Badge status={r.status} />
-                      </td>
-                      {editable && (
-                        <td>
-                          <button
-                            className="button"
-                            type="button"
-                            title={'Chỉnh sửa ' + r.name}
-                            aria-label={'Sửa ' + r.name}
-                            onClick={() => {
-                              action.setError('');
-                              setEditing({
-                                ...r,
-                                originalStatus: r.status,
-                                kind: tab,
-                                parentId: r.parent_id || '',
-                                rankLevel: r.rank_level,
-                              });
-                            }}
-                          >
-                            <PencilSimple size={16} /> Sửa
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </DirectoryTableScroll>
-            <Pagination page={activePage} total={rows.length} pageSize={10} onChange={setPage} />
-          </>
-        )}
-      </div>
-      </>)}
+      {renderOrganizationView()}
       {editing && (
-        <Modal
-          title={
-            (editing.id ? 'Chỉnh sửa ' : 'Thêm ') +
-            (editing.kind === 'units' ? 'đơn vị' : 'chức danh')
-          }
-          onClose={() => setEditing(null)}
-        >
-          <form
-            className="directory-dialog-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (
-                await action.run(async () => {
-                  await saveOrganizationEntry(editing);
-                  resource.reload();
-                }, 'Đã lưu danh mục tổ chức.')
-              )
-                setEditing(null);
-            }}
-          >
-            <label className="field-label">
-              Tên {editing.kind === 'units' ? 'đơn vị' : 'chức danh'} *
-              <input
-                required
-                maxLength={150}
-                value={editing.name}
-                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-              />
-            </label>
-            <div className="form-fields">
-              <label className="field-label">
-                Phân loại
-                <select
-                  value={editing.type}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    const parentTypes = (
-                      {
-                        COMPANY: [],
-                        DIVISION: ['COMPANY'],
-                        DEPARTMENT: ['COMPANY', 'DIVISION'],
-                        TEAM: ['DEPARTMENT'],
-                      } as Record<string, string[]>
-                    )[next];
-                    setEditing({
-                      ...editing,
-                      type: next,
-                      organizationalUnitId: editing.kind === 'positions' && next === 'EXECUTIVE' &&
-                        !resource.data?.units.some((u: any) => u.id === editing.organizationalUnitId && u.type === 'COMPANY')
-                        ? '' : editing.organizationalUnitId,
-                      parentId:
-                        editing.kind === 'units'
-                          ? resource.data?.units.find(
-                              (u: any) => u.id === editing.parentId && parentTypes.includes(u.type),
-                            )?.id ||
-                            resource.data?.units.find((u: any) => parentTypes.includes(u.type))
-                              ?.id ||
-                            ''
-                          : editing.parentId,
-                    });
-                  }}
-                >
-                  {Object.entries(editing.kind === 'units' ? unitTypes : positionTypes).map(
-                    ([v, l]) => (
-                      <option value={v} key={v}>
-                        {l}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-            </div>
-            {editing.kind === 'units' ? (
-              <label className="field-label">
-                Đơn vị cấp trên
-                <select
-                  value={editing.parentId}
-                  onChange={(e) => setEditing({ ...editing, parentId: e.target.value })}
-                  required={editing.type !== 'COMPANY'}
-                  disabled={editing.type === 'COMPANY'}
-                >
-                  <option value="">
-                    {editing.type === 'COMPANY' ? 'Cấp cao nhất' : 'Chọn đơn vị cấp trên'}
-                  </option>
-                  {resource.data?.units
-                    .filter(
-                      (u: any) =>
-                        u.id !== editing.id &&
-                        u.status === 'ACTIVE' &&
-                        (
-                          {
-                            COMPANY: [],
-                            DIVISION: ['COMPANY'],
-                            DEPARTMENT: ['COMPANY', 'DIVISION'],
-                            TEAM: ['DEPARTMENT'],
-                          } as Record<string, string[]>
-                        )[editing.type]?.includes(u.type),
-                    )
-                    .map((u: any) => (
-                      <option value={u.id} key={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            ) : (
-              <label className="field-label">
-                Đơn vị áp dụng
-                <select value={editing.organizationalUnitId ?? ''}
-                  onChange={(event) => setEditing({ ...editing, organizationalUnitId: event.target.value })}>
-                  <option value="">{editing.type === 'EXECUTIVE' ? 'Chỉ cấp công ty' : 'Dùng chung cho tất cả đơn vị'}</option>
-                  {resource.data?.units.filter((unit: any) =>
-                    (unit.status === 'ACTIVE' || unit.id === editing.organizationalUnitId) &&
-                    (editing.type !== 'EXECUTIVE' || unit.type === 'COMPANY')
-                  ).map((unit: any) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-                </select>
-              </label>
-            )}
-            <label className="field-label">
-              Trạng thái
-              <select
-                value={editing.status}
-                onChange={(e) => setEditing({ ...editing, status: e.target.value })}
-              >
-                <option value="ACTIVE">Đang hoạt động</option>
-                <option value="INACTIVE">Ngừng hoạt động</option>
-              </select>
-            </label>
-            <ErrorBox message={action.error} />
-            <div className="modal-actions">
-              <button type="button" className="button" disabled={action.busy} onClick={() => setEditing(null)}>
-                Hủy
-              </button>
-              <button className="button primary" disabled={action.busy}>
-                {action.busy
-                  ? 'Đang lưu…'
-                  : editing.id
-                    ? 'Lưu thay đổi'
-                    : editing.kind === 'units'
-                      ? 'Thêm đơn vị'
-                      : 'Thêm chức danh'}
-              </button>
-            </div>
-          </form>
-        </Modal>
+        renderUnitEditor()
       )}
     </section>
   );

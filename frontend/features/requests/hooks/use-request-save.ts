@@ -28,6 +28,12 @@ export function useRequestSave(localKey: string, draft?: RequestDetail) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localKey]);
 
+  function recordFailure(error: unknown, submit: boolean) {
+    if (uncertainOutcome(error)) {
+      if (submit) setPendingSubmit(true);
+      else setCreationUnknown(true);
+    } else setPendingSubmit(false);
+  }
   return {
     pendingSubmit,
     creationUnknown,
@@ -49,10 +55,7 @@ export function useRequestSave(localKey: string, draft?: RequestDetail) {
           const result = await saveNewRequest(payload, submit, files, attempt.direct?.key);
           return { id: result.request.id };
         } catch (error) {
-          if (uncertainOutcome(error)) {
-            if (submit) setPendingSubmit(true);
-            else setCreationUnknown(true);
-          } else setPendingSubmit(false);
+          recordFailure(error, submit);
           throw error;
         }
       }
